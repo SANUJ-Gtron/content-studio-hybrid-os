@@ -52,6 +52,8 @@ export class StateStore {
         ? { ...defaults.layoutConfig, ...existing.layoutConfig }
         : defaults.layoutConfig,
       analyticsSeries: Array.isArray(existing.analyticsSeries) ? existing.analyticsSeries : defaults.analyticsSeries,
+      emailOutboxQueue: Array.isArray(existing.emailOutboxQueue) ? existing.emailOutboxQueue : defaults.emailOutboxQueue,
+      autoPilot: { ...defaults.autoPilot, ...(existing.autoPilot || {}) },
       reelsGrowth: { ...defaults.reelsGrowth, ...(existing.reelsGrowth || {}) },
       strategyDirective: { ...defaults.strategyDirective, ...(existing.strategyDirective || {}) },
       plans: Array.isArray(existing.plans) && existing.plans.length > 0 ? existing.plans : defaults.plans,

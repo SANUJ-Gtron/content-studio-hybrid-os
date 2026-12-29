@@ -15,10 +15,13 @@ import {
 } from '../services/aiCoach.js';
 import {
   autoHealEmailSystem,
+  collectPendingRealRecipients,
+  deliverEmailWithRelayFailover,
   dispatchEmailBatch,
   normalizeInboxStatuses,
   RECOMMENDED_MAX_DAILY_CAP,
-  resetDailyInboxCaps
+  resetDailyInboxCaps,
+  runAutoPilotCycle
 } from '../services/emailRotation.js';
 import {
   broadcastCollectiveDirective,
@@ -87,6 +90,14 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       uptimeSeconds: Math.round(process.uptime()),
       directiveId: state.strategyDirective?.id,
       inboxCount: state.inboxes.length,
+      pendingRealEmails: collectPendingRealRecipients(state, 500).length,
+      autoPilot: {
+        enabled: Boolean(state.autoPilot?.enabled),
+        intervalMinutes: state.autoPilot?.intervalMinutes || 15,
+        batchSizePerRun: state.autoPilot?.batchSizePerRun || 3,
+        totalAutoSent: state.autoPilot?.totalAutoSent || 0,
+        lastRunAt: state.autoPilot?.lastRunAt || null
+      },
       reelsLocked: !state.reelsGrowth.approved,
       integrations: getIntegrationStatus(env)
     });
@@ -703,8 +714,8 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
   router.post('/email/send-batch', async (req, res) => {
     const body = req.body || {};
     const state = store.getState();
-    // STRICT MODE GUARDRAIL: TRY/DEMO MODE always simulates and blocks real outbound APIs
-    const isLiveAllowed = state.settings?.appMode === 'live' && body.liveMode === true;
+    // STRICT MODE GUARDRAIL: TRY/DEMO MODE always simulates; LIVE MODE sends real emails to real queued recipients!
+    const isLiveAllowed = state.settings?.appMode === 'live' && body.simulate !== true && !body.simulateFailureOnFirstInbox;
     const report = await dispatchEmailBatch({
       state,
       batchSize: safeNumber(body.batchSize, 5, { min: 1, max: 60 }),
@@ -715,7 +726,195 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       fetchFn
     });
     store.update(() => {});
+    if (isLiveAllowed && report.ok === false) {
+      return res.status(400).json({
+        ok: false,
+        code: report.code || 'LIVE_SEND_FAILED',
+        error: report.error || 'Live email send failed.',
+        modeUsed: 'live',
+        report,
+        ...buildFullPayload(store.getState(), env)
+      });
+    }
     res.json({ ok: true, modeUsed: isLiveAllowed ? 'live' : 'demo_simulation', report, ...buildFullPayload(store.getState(), env) });
+  });
+
+  // 1-Click Live Test Email Diagnostic (Verifies GAS Relay / Brevo / Resend / SMTP right to user's own inbox)
+  router.post('/email/send-test', async (req, res) => {
+    const body = req.body || {};
+    const toEmail = String(body.toEmail || '').trim().toLowerCase();
+    if (!isValidEmail(toEmail)) {
+      return res.status(400).json({ ok: false, error: 'Please enter a valid recipient email address for the test email.' });
+    }
+    const state = store.getState();
+    normalizeInboxStatuses(state.inboxes);
+    const chosenInbox = (body.inboxId && state.inboxes.find((i) => i.id === body.inboxId))
+      || state.inboxes.find((i) => i.status === 'SENDING NOW')
+      || state.inboxes[0];
+    if (!chosenInbox) {
+      return res.status(400).json({ ok: false, error: 'No sending inbox configured.' });
+    }
+
+    const delivery = await deliverEmailWithRelayFailover({
+      fromEmail: chosenInbox.email,
+      fromName: state.settings.agencyName || 'Content Studio',
+      toEmail,
+      subject: `[Live Test ✓] ${state.settings.agencyName || 'Content Studio'} — Email Relay Connected`,
+      body: `Namaste!\n\nThis is a real live test email from ${state.settings.agencyName || 'Content Studio'} — Hybrid OS.\nSender Inbox: ${chosenInbox.label} (${chosenInbox.email})\nMode: ${state.settings.appMode}\nTime (UTC): ${new Date().toISOString()}\n\nYour email relay is live and ready for Auto-Pilot outreach!`,
+      preferredTransport: chosenInbox.transport || '',
+      env,
+      simulate: false,
+      fetchFn
+    });
+
+    store.update((s) => {
+      s.emailFailoverLog.unshift({
+        at: new Date().toISOString(),
+        event: delivery.ok ? 'LIVE_TEST_SENT' : 'LIVE_TEST_FAILED',
+        fromInbox: chosenInbox.label,
+        toInbox: toEmail,
+        detail: delivery.ok
+          ? `LIVE TEST delivered to ${toEmail} from ${chosenInbox.email} via ${delivery.transport} (${delivery.messageId}).`
+          : `LIVE TEST failed from ${chosenInbox.email} to ${toEmail}: ${delivery.error}`
+      });
+      s.emailFailoverLog = s.emailFailoverLog.slice(0, 60);
+    });
+
+    if (!delivery.ok) {
+      return res.status(502).json({
+        ok: false,
+        error: delivery.error || 'Email relay delivery failed.',
+        fromEmail: chosenInbox.email,
+        delivery,
+        ...buildFullPayload(store.getState(), env)
+      });
+    }
+    res.json({
+      ok: true,
+      fromEmail: chosenInbox.email,
+      toEmail,
+      delivery,
+      ...buildFullPayload(store.getState(), env)
+    });
+  });
+
+  // Bulk-Queue Real Prospect Email Recipients for Live Batch & Auto-Pilot
+  router.post('/email/recipients', (req, res) => {
+    const body = req.body || {};
+    const rawLines = Array.isArray(body.recipients)
+      ? body.recipients
+      : String(body.emailsText || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+
+    if (rawLines.length === 0) {
+      return res.status(400).json({ ok: false, error: 'Paste at least 1 real prospect email (1 per line, or "Brand, email@brand.com, Niche, IN").' });
+    }
+
+    const defaultNiche = String(body.niche || 'D2C Brand').trim().slice(0, 80);
+    const defaultMarket = ['IN', 'US', 'UK', 'UAE', 'EU'].includes(String(body.market || '').toUpperCase())
+      ? String(body.market).toUpperCase()
+      : 'IN';
+
+    const result = store.update((s) => {
+      if (!Array.isArray(s.emailOutboxQueue)) s.emailOutboxQueue = [];
+      const existing = new Set(s.emailOutboxQueue.map((x) => String(x.email || '').toLowerCase().trim()));
+      let added = 0;
+      let skipped = 0;
+      const nowIso = new Date().toISOString();
+
+      for (const entry of rawLines) {
+        let name = '';
+        let email = '';
+        let niche = defaultNiche;
+        let market = defaultMarket;
+
+        if (typeof entry === 'object' && entry) {
+          email = String(entry.email || '').trim().toLowerCase();
+          name = String(entry.name || '').trim();
+          niche = String(entry.niche || defaultNiche).trim();
+          market = String(entry.market || defaultMarket).toUpperCase();
+        } else {
+          const parts = String(entry).split(/[,\t|]+/).map((p) => p.trim()).filter(Boolean);
+          const foundEmail = parts.find((p) => isValidEmail(p));
+          if (foundEmail) {
+            email = foundEmail.toLowerCase();
+            const rest = parts.filter((p) => p !== foundEmail);
+            name = rest[0] || '';
+            if (rest[1]) niche = rest[1];
+            if (rest[2] && ['IN', 'US', 'UK', 'UAE', 'EU'].includes(rest[2].toUpperCase())) {
+              market = rest[2].toUpperCase();
+            }
+          }
+        }
+
+        if (!isValidEmail(email) || existing.has(email)) {
+          skipped += 1;
+          continue;
+        }
+        existing.add(email);
+        const derivedName = name || email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+        s.emailOutboxQueue.unshift({
+          id: `outbox-${Date.now()}-${added + 1}`,
+          name: derivedName.slice(0, 80),
+          email,
+          niche: niche.slice(0, 80),
+          market: ['IN', 'US', 'UK', 'UAE', 'EU'].includes(market) ? market : defaultMarket,
+          status: 'Pending',
+          sentAt: null,
+          sentFrom: '',
+          transport: '',
+          messageId: '',
+          lastError: '',
+          isDemo: false,
+          createdAt: nowIso
+        });
+        added += 1;
+      }
+      return { added, skipped };
+    });
+
+    if (result.added === 0) {
+      return res.status(400).json({ ok: false, error: 'No new valid prospect emails found (duplicates or invalid email format).' });
+    }
+    res.status(201).json({ ok: true, ...result, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.delete('/email/recipients/:id', (req, res) => {
+    store.update((s) => {
+      s.emailOutboxQueue = (s.emailOutboxQueue || []).filter((r) => r.id !== req.params.id);
+    });
+    res.json({ ok: true, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.delete('/email/recipients', (req, res) => {
+    const mode = String(req.query.scope || 'sent');
+    store.update((s) => {
+      s.emailOutboxQueue = mode === 'all'
+        ? []
+        : (s.emailOutboxQueue || []).filter((r) => r.status === 'Pending');
+    });
+    res.json({ ok: true, ...buildFullPayload(store.getState(), env) });
+  });
+
+  // Auto-Pilot Scheduler Settings (ON/OFF, Interval, Batch Size per cycle)
+  router.put('/email/autopilot', (req, res) => {
+    const body = req.body || {};
+    const state = store.update((s) => {
+      if (!s.autoPilot) {
+        s.autoPilot = { enabled: false, intervalMinutes: 15, batchSizePerRun: 3, lastRunAt: null, lastCapResetDate: new Date().toISOString().slice(0, 10), lastRunSummary: '', totalAutoSent: 0 };
+      }
+      if (typeof body.enabled === 'boolean') s.autoPilot.enabled = body.enabled;
+      if (body.intervalMinutes !== undefined) {
+        s.autoPilot.intervalMinutes = safeNumber(body.intervalMinutes, s.autoPilot.intervalMinutes || 15, { min: 5, max: 180 });
+      }
+      if (body.batchSizePerRun !== undefined) {
+        s.autoPilot.batchSizePerRun = safeNumber(body.batchSizePerRun, s.autoPilot.batchSizePerRun || 3, { min: 1, max: 15 });
+      }
+      s.autoPilot.lastRunSummary = s.autoPilot.enabled
+        ? `Auto-Pilot ARMED (${s.autoPilot.batchSizePerRun} emails every ${s.autoPilot.intervalMinutes} min in LIVE MODE).`
+        : 'Auto-Pilot paused by user.';
+      return s;
+    });
+    res.json({ ok: true, autoPilot: state.autoPilot, ...buildFullPayload(state, env) });
   });
 
   router.post('/email/reset-caps', (_req, res) => {
@@ -1016,23 +1215,43 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
   });
 
   // =========================================================================
-  // CRON AUTO-HEAL & DAILY CAP RESET ENDPOINT
+  // CRON AUTO-HEAL, DAILY CAP RESET & AUTO-PILOT DISPATCH ENDPOINT (GET + POST)
   // =========================================================================
-  router.post('/cron/tick', (req, res) => {
+  async function handleCronTick(req, res) {
     if (env.CRON_SECRET) {
-      const provided = req.get('x-cron-secret') || (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+      const provided = req.get('x-cron-secret')
+        || (req.get('authorization') || '').replace(/^Bearer\s+/i, '')
+        || String(req.query?.secret || '');
       if (!timingSafeEqualStr(provided, env.CRON_SECRET)) {
         return res.status(401).json({ ok: false, error: 'Unauthorized cron request.' });
       }
     }
-    const resetCaps = Boolean(req.body?.resetDailyCaps);
-    const summary = store.update((s) => {
-      const heal = autoHealEmailSystem(s);
-      if (resetCaps) resetDailyInboxCaps(s);
-      return { heal, resetCaps };
+    const resetCaps = Boolean(req.body?.resetDailyCaps || req.query?.resetDailyCaps === 'true');
+    const forceRun = Boolean(req.body?.forceRun || req.query?.forceRun === 'true');
+    const state = store.getState();
+    const cycle = await runAutoPilotCycle({
+      state,
+      env,
+      fetchFn,
+      forceResetCaps: resetCaps,
+      bypassInterval: forceRun
     });
-    res.json({ ok: true, ...summary });
-  });
+    store.update(() => {});
+    res.json({
+      ok: true,
+      heal: cycle.heal,
+      resetCaps: cycle.capsReset,
+      autoPilot: {
+        skipped: cycle.skipped,
+        reason: cycle.reason || 'DISPATCHED',
+        sentCount: cycle.sentCount,
+        summary: state.autoPilot?.lastRunSummary || ''
+      }
+    });
+  }
+
+  router.post('/cron/tick', handleCronTick);
+  router.get('/cron/tick', handleCronTick);
 
   return router;
 }

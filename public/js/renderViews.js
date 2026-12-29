@@ -331,6 +331,10 @@ export function renderManualTab(state, ui) {
             <input class="input" id="lead-niche" name="niche" placeholder="e.g. Ethnic Wear, Skincare" maxlength="80" />
           </div>
           <div class="field">
+            <label for="lead-email">Prospect Email (Optional — Auto Cold Email)</label>
+            <input class="input mono" id="lead-email" name="email" type="email" placeholder="founder@brand.com" maxlength="120" />
+          </div>
+          <div class="field">
             <label for="lead-channel">DM Platform</label>
             <select class="select" id="lead-channel" name="channel">
               <option value="Instagram Cold DM">Instagram Cold DM</option>
@@ -354,7 +358,7 @@ export function renderManualTab(state, ui) {
               ${planOptionsHtml(focusPlan?.id)}
             </select>
           </div>
-          <div class="field">
+          <div class="field" style="justify-content:flex-end;">
             <button type="submit" class="btn btn-gold btn-full" id="btn-submit-lead">+ Add Client to Queue</button>
           </div>
         </form>
@@ -851,6 +855,12 @@ export function renderApiTab(state, ui) {
   const totalSent = inboxes.reduce((s, i) => s + safeNumber(i.sentToday, 0), 0);
   const demoEmailsActive = hasDemoEmails(state);
   const isLive = state.settings?.appMode === 'live';
+  const outbox = state.emailOutboxQueue || [];
+  const pendingOutbox = outbox.filter((r) => r.status === 'Pending');
+  const sentOutbox = outbox.filter((r) => r.status === 'Sent');
+  const pendingLeadEmails = (state.leads || []).filter((l) => l.status === 'Pending' && !isDemoItem(l) && l.email && l.email.includes('@')).length;
+  const totalReadyToEmail = pendingOutbox.length + pendingLeadEmails;
+  const ap = state.autoPilot || { enabled: false, intervalMinutes: 15, batchSizePerRun: 3, totalAutoSent: 0, lastRunSummary: '' };
   const origin = typeof window !== 'undefined' && window.location.origin !== 'null'
     ? window.location.origin
     : 'https://your-content-studio.onrender.com';
@@ -860,8 +870,8 @@ export function renderApiTab(state, ui) {
 
     <div class="section-head">
       <div>
-        <h2 class="section-title">My Sending Emails &amp; Auto-Failover</h2>
-        <p class="section-sub">Yahan apne cold email IDs edit/change karein. Jaise hi Inbox #1 ki daily limit poori hoti hai, system automatically Inbox #2 → #3 par switch ho jata hai.</p>
+        <h2 class="section-title">Live Cold Email Engine &amp; 24/7 Auto-Pilot</h2>
+        <p class="section-sub">① Pehle 1 Real Test Email khud ko bhej kar verify karein → ② Real client emails queue mein paste karein → ③ <strong>Auto-Pilot ON</strong> karein!</p>
       </div>
       <div class="btn-row">
         <button type="button" class="btn btn-gold" data-action="jump-setup" data-section="setup-emails-card">✏️ Bulk Replace Demo Emails</button>
@@ -872,7 +882,7 @@ export function renderApiTab(state, ui) {
     <div class="policy-banner ${isLive ? 'is-unlocked' : ''}">
       <div>
         ${isLive
-          ? '<strong>● LIVE MODE ACTIVE:</strong> Real configured APIs/relays (Brevo, Resend, Gmail Relay, SMTP, Meta, Razorpay) are armed. Demo webhook simulators below are strictly blocked.'
+          ? `<strong>● LIVE MODE ACTIVE:</strong> Real configured relays armed · <strong>${totalReadyToEmail}</strong> real prospect email(s) ready to send · Auto-Pilot: <strong>${ap.enabled ? 'ON ●' : 'PAUSED'}</strong>.`
           : '<strong>🧪 TRY / DEMO MODE (Safe Sandbox):</strong> All email batches and webhook tests run safely in local simulation — ZERO real outbound emails or live payments are triggered.'}
       </div>
       <button type="button" class="btn btn-sm ${isLive ? 'btn-ghost' : 'btn-emerald'}" data-action="toggle-app-mode">
@@ -882,12 +892,149 @@ export function renderApiTab(state, ui) {
 
     ${demoEmailsActive ? `
       <div class="policy-banner">
-        <div><strong>Demo Emails Abhi Dikhe Rahe Hain:</strong> Niche kisi bhi inbox mein apna real email likh kar <strong>💾 Save</strong> dabayein, ya upar <strong>✏️ Bulk Replace Demo Emails</strong> par click karke ek saath sab badal dein!</div>
+        <div><strong>Demo Emails Abhi Dikhe Rahe Hain:</strong> Niche kisi bhi demo inbox ko delete karein ya apna real email save karein (demo <code>@contentstudio-global.com</code> emails Brevo reject kar dega!).</div>
       </div>
     ` : ''}
 
+    <!-- ======================================================================
+         LIVE COLD EMAIL CONTROL CENTER: TEST EMAIL · PROSPECT QUEUE · AUTO-PILOT
+         ====================================================================== -->
+    <section class="grid-2" id="live-email-control-center">
+      <!-- 1. 1-Click Live Test Email Diagnostic -->
+      <article class="card card-gold">
+        <div class="card-header">
+          <h3 class="card-title">🧪 Step 1: Send 1 Real Test Email (Verify Relay)</h3>
+          <span class="badge badge-gold">Instant Check</span>
+        </div>
+        <p class="muted">Apna personal email daal kar 1 real test email bhejein — turant dikhega ki <strong>Gmail Apps Script</strong> ya <strong>Brevo API</strong> live deliver kar raha hai ya koi exact error aa raha hai.</p>
+        <form id="form-send-test-email" class="form-grid mt-sm" novalidate>
+          <div class="field">
+            <label for="test-to-email">Receive Test Email On *</label>
+            <input class="input mono" id="test-to-email" name="toEmail" type="email" placeholder="yourpersonal@gmail.com" required />
+          </div>
+          <div class="field">
+            <label for="test-from-inbox">Send From Inbox</label>
+            <select class="select" id="test-from-inbox" name="inboxId">
+              ${inboxes.map((ib) => `<option value="${escapeHtml(ib.id)}">${escapeHtml(`${ib.label} — ${ib.email}`)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field" style="grid-column: 1 / -1;">
+            <button type="submit" class="btn btn-gold btn-full" id="btn-send-test-email" ${ui.testEmailLoading ? 'disabled' : ''}>
+              ${ui.testEmailLoading ? 'Sending Real Test Email…' : '📨 Send 1 Real Test Email Now'}
+            </button>
+          </div>
+        </form>
+        ${ui.lastTestEmailResult ? `
+          <div class="pitch-box mt-sm" style="border-color:${ui.lastTestEmailResult.ok ? 'var(--emerald)' : 'var(--crimson)'};">
+            <strong>${ui.lastTestEmailResult.ok ? '✅ LIVE DELIVERED!' : '❌ RELAY ERROR:'}</strong> ${escapeHtml(ui.lastTestEmailResult.message)}
+          </div>
+        ` : ''}
+      </article>
+
+      <!-- 2. True 24/7 Auto-Pilot Scheduler + Render Keep-Alive Cron URL -->
+      <article class="card">
+        <div class="card-header">
+          <h3 class="card-title">🤖 Step 3: 24/7 Auto-Pilot Email Scheduler</h3>
+          <span class="badge ${ap.enabled && isLive ? 'badge-green' : 'badge-amber'}" id="autopilot-status-badge">
+            ${ap.enabled && isLive ? '● AUTO-PILOT RUNNING' : ap.enabled ? 'ARMED (Switch to LIVE)' : 'PAUSED'}
+          </span>
+        </div>
+        <p class="muted">${escapeHtml(ap.lastRunSummary || 'Queue real emails & turn Auto-Pilot ON to automatically send staggered batches across rotated inboxes.')}</p>
+        <form id="form-autopilot-config" class="form-grid form-grid-3 mt-sm" novalidate>
+          <div class="field">
+            <label for="ap-enabled">Auto-Pilot</label>
+            <select class="select" id="ap-enabled" name="enabled">
+              <option value="true" ${ap.enabled ? 'selected' : ''}>● ON (Automated)</option>
+              <option value="false" ${!ap.enabled ? 'selected' : ''}>Paused (Manual)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ap-batch">Emails / Run (1–15)</label>
+            <input class="input" id="ap-batch" name="batchSizePerRun" type="number" min="1" max="15" value="${safeNumber(ap.batchSizePerRun, 3)}" />
+          </div>
+          <div class="field">
+            <label for="ap-interval">Every (Minutes)</label>
+            <input class="input" id="ap-interval" name="intervalMinutes" type="number" min="5" max="180" value="${safeNumber(ap.intervalMinutes, 15)}" />
+          </div>
+          <div class="btn-row" style="grid-column:1 / -1;">
+            <button type="submit" class="btn btn-gold">💾 Save Auto-Pilot</button>
+            <button type="button" class="btn btn-emerald" id="btn-run-autopilot-now" data-action="run-autopilot-now">▶ Run Cycle Now</button>
+            <span class="badge">Total Auto-Sent: ${safeNumber(ap.totalAutoSent, 0)}</span>
+          </div>
+        </form>
+        <div class="helper-hint mt-sm">
+          <strong>Render Free 24/7 Tip:</strong> Render Free sleeps after 15 min idle. Set a FREE ping every 10–15 min on <strong>cron-job.org</strong> to:
+          <div class="btn-row mt-sm">
+            <code class="mono" style="font-size:11.5px; word-break:break-all;">${escapeHtml(origin)}/api/cron/tick</code>
+            <button type="button" class="btn btn-sm btn-outline" data-action="copy-text" data-copy="${escapeHtml(origin)}/api/cron/tick" data-label="Cron Keep-Alive URL">📋 Copy URL</button>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- ======================================================================
+         STEP 2: REAL PROSPECT EMAIL QUEUE (LIVE RECIPIENTS)
+         ====================================================================== -->
+    <section class="card mt-md" id="live-recipient-queue-card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">📬 Step 2: Real Prospect Email Queue (Pending: ${pendingOutbox.length} · Sent: ${sentOutbox.length}${pendingLeadEmails > 0 ? ` · +${pendingLeadEmails} from Leads` : ''})</h3>
+          <span class="muted">LIVE MODE sirf yahan queued real prospect emails par bhejta hai (kabhi fake demo addresses par nahi bhejta!)</span>
+        </div>
+        <div class="btn-row">
+          ${sentOutbox.length > 0 ? '<button type="button" class="btn btn-sm btn-ghost" data-action="clear-sent-recipients">🧹 Clear Sent</button>' : ''}
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <form id="form-add-recipients" class="inbox-card" novalidate>
+          <strong style="color:var(--gold-bright);">Paste Real Prospect Emails (1 per line)</strong>
+          <div class="field">
+            <label for="recipients-textarea">Format: <code>email@brand.com</code> ya <code>Brand Name, email@brand.com, Skincare, IN</code></label>
+            <textarea class="textarea mono" id="recipients-textarea" name="emailsText" rows="4" placeholder="Aarav Silk, hello@aaravsilk.in, Ethnic Wear, IN&#10;founder@shopifybrand.com"></textarea>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="rec-niche">Default Niche</label>
+              <input class="input" id="rec-niche" name="niche" value="D2C Brand" />
+            </div>
+            <div class="field">
+              <label for="rec-market">Default Market</label>
+              <select class="select" id="rec-market" name="market">
+                <option value="IN">🇮🇳 India (INR)</option>
+                <option value="US">🇺🇸 USA (USD)</option>
+                <option value="UK">🇬🇧 UK (British EN)</option>
+                <option value="UAE">🇦🇪 UAE (Luxury)</option>
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-gold btn-full" id="btn-queue-recipients">+ Queue Real Prospect Emails</button>
+        </form>
+
+        <div class="inbox-card">
+          <strong style="color:var(--gold-bright);">Queued Prospects (${outbox.length})</strong>
+          <div class="log-list" style="max-height:240px;">
+            ${outbox.length === 0 ? `
+              <div class="muted">Abhi koi real prospect email queued nahi hai. Left box mein client emails paste karke <strong>+ Queue Real Prospect Emails</strong> dabayein!</div>
+            ` : outbox.slice(0, 30).map((r) => `
+              <div class="log-item" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px;">
+                <div style="min-width:0; flex:1;">
+                  <strong>${escapeHtml(r.name)}</strong> <span class="mono">${escapeHtml(r.email)}</span>
+                  <div class="muted">${escapeHtml(r.niche)} · ${escapeHtml(r.market)}${r.sentFrom ? ` · Sent from ${escapeHtml(r.sentFrom)} (${escapeHtml(r.transport)})` : ''}${r.lastError ? ` · ⚠ ${escapeHtml(r.lastError)}` : ''}</div>
+                </div>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <span class="badge ${r.status === 'Sent' ? 'badge-green' : 'badge-amber'}">${escapeHtml(r.status)}</span>
+                  <button type="button" class="btn btn-sm btn-danger" style="min-height:30px; padding:2px 8px;" data-action="delete-recipient" data-recipient-id="${escapeHtml(r.id)}">✕</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- MULTI-INBOX ROTATION CARDS WITH OBVIOUS SAVE & DELETE BUTTONS -->
-    <section class="card">
+    <section class="card mt-md">
       <div class="card-header">
         <div>
           <h3 class="card-title">Sending Inboxes (${inboxes.length}) · Daily Capacity: ${totalSent} / ${totalCap}</h3>
@@ -895,9 +1042,9 @@ export function renderApiTab(state, ui) {
         </div>
         <div class="btn-row">
           <select class="inline-select" id="batch-size-select" data-action="set-batch-size" aria-label="Email batch size">
-            ${[4, 6, 10, 15, 25].map((n) => `<option value="${n}" ${safeNumber(ui.emailBatchSize, 6) === n ? 'selected' : ''}>${isLive ? 'Live Batch' : 'Sandbox Batch'}: ${n} emails</option>`).join('')}
+            ${[1, 3, 6, 10, 15, 25].map((n) => `<option value="${n}" ${safeNumber(ui.emailBatchSize, 6) === n ? 'selected' : ''}>${isLive ? 'Live Batch' : 'Sandbox Batch'}: ${n} emails</option>`).join('')}
           </select>
-          <button type="button" class="btn btn-sm btn-emerald" id="btn-fire-batch" data-action="fire-email-batch" data-batch-size="${safeNumber(ui.emailBatchSize, 6)}">⚡ ${isLive ? 'Send Live Batch' : 'Simulate Batch'} (${safeNumber(ui.emailBatchSize, 6)})</button>
+          <button type="button" class="btn btn-sm btn-emerald" id="btn-fire-batch" data-action="fire-email-batch" data-batch-size="${safeNumber(ui.emailBatchSize, 6)}">⚡ ${isLive ? `Send Live Batch (${totalReadyToEmail} ready)` : `Simulate Batch (${safeNumber(ui.emailBatchSize, 6)})`}</button>
           <button type="button" class="btn btn-sm btn-ghost" data-action="reset-inbox-caps">🔄 Reset Counts</button>
         </div>
       </div>
@@ -933,6 +1080,7 @@ export function renderApiTab(state, ui) {
                 <span class="muted">Health ${safeNumber(ib.health, 98)}%</span>
               </div>
               ${ib.dailyCap > 50 ? '<span class="badge badge-red">⚠ Cap &gt; 50 risks spam</span>' : ''}
+              ${ib.lastError ? `<div class="muted" style="color:var(--crimson); font-size:11.5px;">⚠ ${escapeHtml(ib.lastError)}</div>` : ''}
             </form>
           `;
         }).join('')}

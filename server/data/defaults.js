@@ -590,6 +590,40 @@ export function createInitialState(env = {}) {
     { day: 'Day 7', label: 'Sun', inrBooked: 2498, inrCollected: 1998, usdBooked: 199, usdCollected: 150, touches: 75, replies: 16, isDemo: true }
   ];
 
+  const envSenderEmails = String(env.DEFAULT_SENDER_EMAILS || '')
+    .split(/[\n,;]+/)
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+
+  const bootInboxes = envSenderEmails.length > 0
+    ? [...new Set(envSenderEmails)].map((email, idx) => ({
+        id: `inbox-env-${idx + 1}`,
+        label: `Inbox #${idx + 1}`,
+        email,
+        provider: env.GAS_EMAIL_RELAY_URL
+          ? 'Gmail Apps Script (HTTPS 443)'
+          : env.BREVO_API_KEY
+            ? 'Brevo API (HTTPS 443)'
+            : env.RESEND_API_KEY
+              ? 'Resend API (HTTPS 443)'
+              : 'Custom SMTP (IPv4 Port 465)',
+        transport: env.GAS_EMAIL_RELAY_URL
+          ? 'https_gas_relay'
+          : env.BREVO_API_KEY
+            ? 'brevo_api'
+            : env.RESEND_API_KEY
+              ? 'resend_api'
+              : 'smtp_ipv4',
+        dailyCap: 15,
+        sentToday: 0,
+        health: 100,
+        consecutiveFailures: 0,
+        status: idx === 0 ? 'SENDING NOW' : 'STANDBY QUEUE',
+        cooldownUntil: null,
+        lastError: ''
+      }))
+    : inboxes;
+
   const initial = {
     schemaVersion: 2,
     updatedAt: nowIso,
@@ -598,7 +632,7 @@ export function createInitialState(env = {}) {
       upiId: env.DEFAULT_UPI_ID || 'contentstudio@upi',
       razorpayLinkBase: 'https://rzp.io/l/content-studio',
       activeCurrency: 'INR',
-      appMode: 'demo', // 'demo' (TRY / DEMO MODE) | 'live' (LIVE MODE)
+      appMode: env.DEFAULT_APP_MODE === 'live' ? 'live' : 'demo', // 'demo' (TRY / DEMO MODE) | 'live' (LIVE MODE)
       fxUsdToInr: env.DEFAULT_FX_USD_TO_INR || 85,
       dailyClientGoal: 20,
       weeklySprintGoal: 10,
@@ -615,15 +649,25 @@ export function createInitialState(env = {}) {
     },
     plans,
     leads: leads.map((l) => ({ ...l, isDemo: true, isSample: true })),
-    inboxes,
+    inboxes: bootInboxes,
+    emailOutboxQueue: [],
+    autoPilot: {
+      enabled: Boolean(env.AUTOPILOT_ENABLED),
+      intervalMinutes: env.AUTOPILOT_INTERVAL_MINUTES || 15,
+      batchSizePerRun: env.AUTOPILOT_BATCH_SIZE || 3,
+      lastRunAt: null,
+      lastCapResetDate: nowIso.slice(0, 10),
+      lastRunSummary: 'Auto-Pilot paused. Queue real prospect emails, test 1 email, then turn Auto-Pilot ON.',
+      totalAutoSent: 0
+    },
     emailFailoverLog: [
       {
         at: nowIso,
         event: 'SYSTEM_READY',
-        fromInbox: 'Inbox #1',
-        toInbox: 'Inbox #2',
-        detail: '6-inbox safe rotation armed. HTTPS port-443 relays prioritized for Render Free compatibility.',
-        isDemo: true
+        fromInbox: bootInboxes[0]?.label || 'Inbox #1',
+        toInbox: bootInboxes[1]?.label || 'Standby',
+        detail: `${bootInboxes.length}-inbox safe rotation armed. HTTPS port-443 relays prioritized for Render Free compatibility.`,
+        isDemo: envSenderEmails.length === 0
       }
     ],
     stalledEmailQueue: [],

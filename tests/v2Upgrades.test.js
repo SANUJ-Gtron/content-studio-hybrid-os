@@ -339,3 +339,124 @@ test('V2-6: All 5 Animated SVG Charts render cleanly at 0 / empty state (zero Na
   assert.equal(iconSvg.includes('>CS<'), false);
   assert.match(iconSvg, /#F7E08B/);
 });
+
+test('V2-7: Live email relay catches silent Google Apps Script HTML/401 traps and automatically fails over to Brevo API', async () => {
+  const sentPayloads = [];
+  const mockFetch = async (url, opts) => {
+    if (url.includes('script.google.com')) {
+      // Simulate classic Google Apps Script Web App trap: HTTP 200 HTML Sign-In page!
+      return {
+        ok: true,
+        status: 200,
+        text: async () => '<!DOCTYPE html><html><head><title>Google Accounts ServiceLogin</title></head></html>'
+      };
+    }
+    if (url.includes('api.brevo.com')) {
+      sentPayloads.push(JSON.parse(opts.body));
+      return {
+        ok: true,
+        status: 201,
+        text: async () => JSON.stringify({ messageId: '<brevo-live-999@smtp-relay.mailin.fr>' })
+      };
+    }
+    return { ok: false, status: 500, text: async () => 'unexpected' };
+  };
+
+  const { server, baseUrl } = await startTestServer({
+    GAS_EMAIL_RELAY_URL: 'https://script.google.com/macros/s/fake-gas/exec',
+    BREVO_API_KEY: 'test-brevo-live-key',
+    DEFAULT_SENDER_EMAILS: 'sender1@myagency.com,sender2@myagency.com',
+    DEFAULT_APP_MODE: 'live'
+  }, mockFetch);
+
+  try {
+    // 1. Verify DEFAULT_SENDER_EMAILS & DEFAULT_APP_MODE=live booted cleanly without demo emails
+    const st = await reqJson(baseUrl, '/api/state');
+    assert.equal(st.json.state.settings.appMode, 'live');
+    assert.equal(st.json.state.inboxes.length, 2);
+    assert.equal(st.json.state.inboxes[0].email, 'sender1@myagency.com');
+
+    // 2. 1-Click Real Test Email catches GAS HTML trap and delivers live via Brevo!
+    const testMail = await reqJson(baseUrl, '/api/email/send-test', {
+      method: 'POST',
+      body: { toEmail: 'owner@gmail.com' }
+    });
+    assert.equal(testMail.status, 200);
+    assert.equal(testMail.json.ok, true);
+    assert.equal(testMail.json.delivery.transport, 'brevo_api');
+    assert.equal(sentPayloads.length, 1);
+    assert.equal(sentPayloads[0].to[0].email, 'owner@gmail.com');
+  } finally {
+    server.close();
+  }
+});
+
+test('V2-8: LIVE MODE blocks fake demo recipients, queues real prospect emails, and dispatches via Auto-Pilot cron without duplicates', async () => {
+  const deliveredTo = [];
+  const mockFetch = async (url, opts) => {
+    if (url.includes('api.brevo.com')) {
+      const payload = JSON.parse(opts.body);
+      deliveredTo.push(payload.to[0].email);
+      return {
+        ok: true,
+        status: 201,
+        text: async () => JSON.stringify({ messageId: `brevo-${deliveredTo.length}` })
+      };
+    }
+    return { ok: false, status: 500, text: async () => 'fail' };
+  };
+
+  const { server, baseUrl } = await startTestServer({
+    BREVO_API_KEY: 'test-brevo-autopilot',
+    DEFAULT_SENDER_EMAILS: 'real1@gmail.com,real2@gmail.com',
+    DEFAULT_APP_MODE: 'live',
+    START_CLEAN: 'true'
+  }, mockFetch);
+
+  try {
+    // 1. LIVE batch with 0 queued real emails MUST return 400 NO_REAL_RECIPIENTS (never fake bounce addresses!)
+    const emptyBatch = await reqJson(baseUrl, '/api/email/send-batch', {
+      method: 'POST',
+      body: { batchSize: 3 }
+    });
+    assert.equal(emptyBatch.status, 400);
+    assert.equal(emptyBatch.json.code, 'NO_REAL_RECIPIENTS');
+    assert.equal(deliveredTo.length, 0);
+
+    // 2. Queue 2 real prospect emails
+    const queued = await reqJson(baseUrl, '/api/email/recipients', {
+      method: 'POST',
+      body: {
+        emailsText: 'Aarav Silk, founder@aaravsilk.in, Ethnic Wear, IN\nfounder@ukboutique.co.uk',
+        niche: 'Boutique',
+        market: 'UK'
+      }
+    });
+    assert.equal(queued.status, 201);
+    assert.equal(queued.json.added, 2);
+
+    // 3. Enable Auto-Pilot and trigger GET /api/cron/tick?forceRun=true
+    const apOn = await reqJson(baseUrl, '/api/email/autopilot', {
+      method: 'PUT',
+      body: { enabled: true, batchSizePerRun: 5, intervalMinutes: 10 }
+    });
+    assert.equal(apOn.status, 200);
+    assert.equal(apOn.json.autoPilot.enabled, true);
+
+    const tick1 = await reqJson(baseUrl, '/api/cron/tick?forceRun=true');
+    assert.equal(tick1.status, 200);
+    assert.equal(tick1.json.ok, true);
+    assert.equal(tick1.json.autoPilot.sentCount, 2);
+    assert.deepEqual(deliveredTo.sort(), ['founder@aaravsilk.in', 'founder@ukboutique.co.uk']);
+
+    // 4. Second cron tick MUST NOT re-send to already Sent prospects!
+    const tick2 = await reqJson(baseUrl, '/api/cron/tick?forceRun=true');
+    assert.equal(tick2.status, 200);
+    assert.equal(tick2.json.autoPilot.sentCount, 0);
+    assert.equal(tick2.json.autoPilot.reason, 'NO_PENDING_RECIPIENTS');
+    assert.equal(deliveredTo.length, 2);
+  } finally {
+    server.close();
+  }
+});
+

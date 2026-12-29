@@ -528,6 +528,16 @@ export function createLocalSeedState() {
       { id: 'inbox-5', label: 'Inbox #5', email: 'uk@contentstudio-global.com', provider: 'Zoho Mail (IPv4 Smart TLS)', transport: 'smtp_ipv4', dailyCap: 15, sentToday: 0, health: 96, consecutiveFailures: 0, status: 'STANDBY QUEUE', cooldownUntil: null, lastError: '' },
       { id: 'inbox-6', label: 'Inbox #6', email: 'scale@contentstudio-global.com', provider: 'Custom SMTP (IPv4 Port 465)', transport: 'smtp_ipv4', dailyCap: 15, sentToday: 0, health: 95, consecutiveFailures: 0, status: 'STANDBY QUEUE', cooldownUntil: null, lastError: '' }
     ],
+    emailOutboxQueue: [],
+    autoPilot: {
+      enabled: false,
+      intervalMinutes: 15,
+      batchSizePerRun: 3,
+      lastRunAt: null,
+      lastCapResetDate: nowIso.slice(0, 10),
+      lastRunSummary: 'Auto-Pilot paused. Queue real prospect emails, test 1 email, then turn Auto-Pilot ON.',
+      totalAutoSent: 0
+    },
     emailFailoverLog: [{ at: nowIso, event: 'SYSTEM_READY', fromInbox: 'Inbox #1', toInbox: 'Inbox #2', detail: '6-inbox safe rotation armed (offline/standalone ready).', isDemo: true }],
     stalledEmailQueue: [],
     webhookEvents: [],

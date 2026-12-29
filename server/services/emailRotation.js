@@ -47,13 +47,26 @@ export function resolveSmtpTransportOptions(env) {
   };
 }
 
+async function safeReadResponsePayload(res) {
+  let text = '';
+  let json = null;
+  if (typeof res?.text === 'function') {
+    text = await res.text().catch(() => '');
+    try { json = text ? JSON.parse(text) : null; } catch { /* plain text or HTML */ }
+  } else if (typeof res?.json === 'function') {
+    json = await res.json().catch(() => null);
+    text = json ? JSON.stringify(json) : '';
+  }
+  return { text: String(text || '').trim(), json };
+}
+
 /**
  * Delivers an email using HTTPS port-443 relays FIRST (bypassing Render Free SMTP port blocks):
- * 1. Gmail Apps Script HTTPS Relay
- * 2. Brevo Transactional HTTPS API
+ * Respects `preferredTransport` first (when configured), then automatically fails over across:
+ * 1. Gmail Apps Script HTTPS Relay (verifies real JSON `{ ok: true }` — catches Google HTML login/401 traps!)
+ * 2. Brevo Transactional HTTPS API (returns detailed error reason if sender is unverified)
  * 3. Resend HTTPS API
  * 4. IPv4 + Smart TLS SMTP fallback
- * In dry-run/simulation mode (or when no live provider keys are set), executes a policy-safe dry delivery.
  */
 export async function deliverEmailWithRelayFailover({
   fromEmail,
@@ -61,6 +74,7 @@ export async function deliverEmailWithRelayFailover({
   toEmail,
   subject,
   body,
+  preferredTransport = '',
   env = {},
   simulate = false,
   simulateFailure = false,
@@ -85,6 +99,14 @@ export async function deliverEmailWithRelayFailover({
   );
 
   if (simulate || !hasLiveProvider) {
+    if (!simulate && !hasLiveProvider) {
+      return {
+        ok: false,
+        mode: 'live',
+        transport: 'no_relay_configured',
+        error: 'No live email relay configured (set GAS_EMAIL_RELAY_URL, BREVO_API_KEY, RESEND_API_KEY, or SMTP credentials in Settings / Render).'
+      };
+    }
     return {
       ok: true,
       mode: 'safe_simulation',
@@ -94,111 +116,130 @@ export async function deliverEmailWithRelayFailover({
   }
 
   const errors = [];
+  const defaultOrder = ['https_gas_relay', 'brevo_api', 'resend_api', 'smtp_ipv4'];
+  const order = preferredTransport && defaultOrder.includes(preferredTransport)
+    ? [preferredTransport, ...defaultOrder.filter((t) => t !== preferredTransport)]
+    : defaultOrder;
 
-  // 1. Gmail Apps Script HTTPS Port-443 Relay
-  if (env.GAS_EMAIL_RELAY_URL && typeof fetchFn === 'function') {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
-    try {
-      const res = await fetchFn(env.GAS_EMAIL_RELAY_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          secret: env.GAS_EMAIL_RELAY_SECRET || '',
-          from: fromEmail,
-          fromName,
+  for (const transport of order) {
+    // 1. Gmail Apps Script HTTPS Port-443 Relay
+    if (transport === 'https_gas_relay' && env.GAS_EMAIL_RELAY_URL && typeof fetchFn === 'function') {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      try {
+        const res = await fetchFn(env.GAS_EMAIL_RELAY_URL, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            secret: env.GAS_EMAIL_RELAY_SECRET || '',
+            from: fromEmail,
+            fromName,
+            to: toEmail,
+            subject,
+            text: body
+          }),
+          signal: controller.signal
+        });
+        const { text, json } = await safeReadResponsePayload(res);
+        // Google Apps Script often returns HTTP 200 HTML Sign-In page or plain text "401" when misconfigured!
+        const isHtmlTrap = /<!doctype|<html|accounts\.google\.com|ServiceLogin/i.test(text);
+        const isAuthRejected = text === '401' || json?.ok === false || json?.error;
+        if (res.ok && !isHtmlTrap && !isAuthRejected && (json?.ok === true || json?.sent === true || text === '')) {
+          return { ok: true, mode: 'live', transport: 'https_gas_relay', messageId: json?.messageId || `gas-${Date.now()}` };
+        }
+        if (isHtmlTrap) {
+          errors.push('GAS Relay returned Google Login/HTML page (redeploy Apps Script Web App with "Who has access: Anyone")');
+        } else if (text === '401') {
+          errors.push('GAS Relay returned 401 (GAS_EMAIL_RELAY_SECRET does not match script secret)');
+        } else {
+          errors.push(`GAS Relay HTTP ${res.status}${text ? `: ${text.slice(0, 120)}` : ''}`);
+        }
+      } catch (err) {
+        errors.push(`GAS Relay error: ${err.message}`);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // 2. Brevo Transactional HTTPS API (Port 443)
+    if (transport === 'brevo_api' && env.BREVO_API_KEY && typeof fetchFn === 'function') {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      try {
+        const res = await fetchFn('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'api-key': env.BREVO_API_KEY
+          },
+          body: JSON.stringify({
+            sender: { name: fromName, email: fromEmail },
+            to: [{ email: toEmail }],
+            subject,
+            textContent: body
+          }),
+          signal: controller.signal
+        });
+        const { text, json } = await safeReadResponsePayload(res);
+        if (res.ok) {
+          return { ok: true, mode: 'live', transport: 'brevo_api', messageId: json?.messageId || `brevo-${Date.now()}` };
+        }
+        const detail = json?.message || json?.code || text.slice(0, 140);
+        errors.push(`Brevo HTTP ${res.status}${detail ? ` (${detail})` : ''}`);
+      } catch (err) {
+        errors.push(`Brevo error: ${err.message}`);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // 3. Resend HTTPS API (Port 443)
+    if (transport === 'resend_api' && env.RESEND_API_KEY && typeof fetchFn === 'function') {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      try {
+        const res = await fetchFn('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${env.RESEND_API_KEY}`
+          },
+          body: JSON.stringify({
+            from: `${fromName} <${fromEmail}>`,
+            to: [toEmail],
+            subject,
+            text: body
+          }),
+          signal: controller.signal
+        });
+        const { text, json } = await safeReadResponsePayload(res);
+        if (res.ok) {
+          return { ok: true, mode: 'live', transport: 'resend_api', messageId: json?.id || `resend-${Date.now()}` };
+        }
+        const detail = json?.message || json?.name || text.slice(0, 140);
+        errors.push(`Resend HTTP ${res.status}${detail ? ` (${detail})` : ''}`);
+      } catch (err) {
+        errors.push(`Resend error: ${err.message}`);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // 4. IPv4 Smart-TLS SMTP Fallback
+    if (transport === 'smtp_ipv4' && env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) {
+      try {
+        const transporter = nodemailer.createTransport(resolveSmtpTransportOptions(env));
+        const info = await transporter.sendMail({
+          from: `"${fromName}" <${fromEmail}>`,
           to: toEmail,
           subject,
           text: body
-        }),
-        signal: controller.signal
-      });
-      if (res.ok) {
-        return { ok: true, mode: 'live', transport: 'https_gas_relay', messageId: `gas-${Date.now()}` };
+        });
+        return { ok: true, mode: 'live', transport: 'smtp_ipv4', messageId: info.messageId || `smtp-${Date.now()}` };
+      } catch (err) {
+        errors.push(`SMTP error: ${err.message}`);
       }
-      errors.push(`GAS Relay HTTP ${res.status}`);
-    } catch (err) {
-      errors.push(`GAS Relay error: ${err.message}`);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  // 2. Brevo Transactional HTTPS API (Port 443)
-  if (env.BREVO_API_KEY && typeof fetchFn === 'function') {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
-    try {
-      const res = await fetchFn('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'api-key': env.BREVO_API_KEY
-        },
-        body: JSON.stringify({
-          sender: { name: fromName, email: fromEmail },
-          to: [{ email: toEmail }],
-          subject,
-          textContent: body
-        }),
-        signal: controller.signal
-      });
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}));
-        return { ok: true, mode: 'live', transport: 'brevo_api', messageId: data.messageId || `brevo-${Date.now()}` };
-      }
-      errors.push(`Brevo HTTP ${res.status}`);
-    } catch (err) {
-      errors.push(`Brevo error: ${err.message}`);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  // 3. Resend HTTPS API (Port 443)
-  if (env.RESEND_API_KEY && typeof fetchFn === 'function') {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
-    try {
-      const res = await fetchFn('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${env.RESEND_API_KEY}`
-        },
-        body: JSON.stringify({
-          from: `${fromName} <${fromEmail}>`,
-          to: [toEmail],
-          subject,
-          text: body
-        }),
-        signal: controller.signal
-      });
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}));
-        return { ok: true, mode: 'live', transport: 'resend_api', messageId: data.id || `resend-${Date.now()}` };
-      }
-      errors.push(`Resend HTTP ${res.status}`);
-    } catch (err) {
-      errors.push(`Resend error: ${err.message}`);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  // 4. IPv4 Smart-TLS SMTP Fallback
-  if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) {
-    try {
-      const transporter = nodemailer.createTransport(resolveSmtpTransportOptions(env));
-      const info = await transporter.sendMail({
-        from: `"${fromName}" <${fromEmail}>`,
-        to: toEmail,
-        subject,
-        text: body
-      });
-      return { ok: true, mode: 'live', transport: 'smtp_ipv4', messageId: info.messageId || `smtp-${Date.now()}` };
-    } catch (err) {
-      errors.push(`SMTP error: ${err.message}`);
     }
   }
 
@@ -238,11 +279,57 @@ export function normalizeInboxStatuses(inboxes) {
 }
 
 /**
+ * Collects real, unsent prospect email targets from `state.emailOutboxQueue` and `state.leads`.
+ * Never returns fake `@branddemo-outreach.com` addresses.
+ */
+export function collectPendingRealRecipients(state, maxCount = 50) {
+  const seen = new Set();
+  const list = [];
+
+  for (const item of state.emailOutboxQueue || []) {
+    if (item.status !== 'Pending') continue;
+    const email = String(item.email || '').trim().toLowerCase();
+    if (!isValidEmail(email) || /@branddemo-outreach\.com$/i.test(email) || seen.has(email)) continue;
+    seen.add(email);
+    list.push({
+      source: 'outbox',
+      sourceId: item.id,
+      name: item.name || email.split('@')[0],
+      niche: item.niche || 'D2C Brand',
+      email,
+      market: item.market || 'IN',
+      britishEnglish: item.market === 'UK'
+    });
+    if (list.length >= maxCount) return list;
+  }
+
+  for (const lead of state.leads || []) {
+    if (lead.status !== 'Pending' || lead.isDemo === true || lead.isSample === true) continue;
+    const email = String(lead.email || '').trim().toLowerCase();
+    if (!isValidEmail(email) || /@branddemo-outreach\.com$/i.test(email) || seen.has(email)) continue;
+    seen.add(email);
+    list.push({
+      source: 'lead',
+      sourceId: lead.id,
+      name: lead.name || email.split('@')[0],
+      niche: lead.niche || 'D2C Brand',
+      email,
+      market: lead.market || 'IN',
+      britishEnglish: Boolean(lead.britishEnglish || lead.market === 'UK')
+    });
+    if (list.length >= maxCount) return list;
+  }
+
+  return list;
+}
+
+/**
  * Mandatory AI Auto-Failover Batch Dispatcher:
+ * - In LIVE MODE (`simulate: false`), STRICTLY sends only to real queued/explicit recipients
+ *   (NEVER invents fake `@branddemo-outreach.com` bounce addresses!).
  * - Never bypasses an inbox's safe daily cap or cooldown state.
  * - Immediately marks Inbox #1 `CAP HIT · COOLDOWN` when cap is reached and switches to #2 -> #3 -> ...
  * - Enforces spintax personalization so no two emails in a batch have identical bodies.
- * - Parks any unsendable emails into `stalledEmailQueue` (never silently dropped) so auto-heal recovers them.
  */
 export async function dispatchEmailBatch({
   state,
@@ -261,14 +348,35 @@ export async function dispatchEmailBatch({
   const activePlan = plan || state.plans.find((p) => p.isFocus && p.currency === state.settings.activeCurrency) || state.plans[0];
   const priceLabel = activePlan.currency === 'USD' ? `$${activePlan.price}` : `₹${activePlan.price}`;
 
-  const defaultRecipients = [];
-  for (let i = 0; i < count; i += 1) {
-    if (recipients[i]) {
-      defaultRecipients.push(recipients[i]);
-    } else {
+  let targetRecipients = [];
+  if (Array.isArray(recipients) && recipients.length > 0) {
+    targetRecipients = recipients.slice(0, count).filter((r) => isValidEmail(r?.email));
+  } else if (!simulate) {
+    // LIVE MODE: strictly pull real unsent prospect emails from queue/leads
+    targetRecipients = collectPendingRealRecipients(state, count);
+    if (targetRecipients.length === 0) {
+      return {
+        ok: false,
+        code: 'NO_REAL_RECIPIENTS',
+        error: 'LIVE MODE mein koi real recipient email queued nahi hai! API Auto tab mein real prospect emails paste karke "+ Queue Real Emails" karein (ya pehle "Send Real Test Email" try karein).',
+        requested: count,
+        sentCount: 0,
+        failedCount: 0,
+        queuedForNextDay: 0,
+        failoverCount: 0,
+        uniqueBodiesCount: 0,
+        failoverEvents: [],
+        sentItems: [],
+        failedItems: [],
+        inboxes: state.inboxes
+      };
+    }
+  } else {
+    // SAFE TRY/DEMO SIMULATION MODE: generate safe simulated targets
+    for (let i = 0; i < count; i += 1) {
       const idx = i + 1;
       const market = idx % 3 === 0 ? 'UK' : idx % 2 === 0 ? 'US' : 'IN';
-      defaultRecipients.push({
+      targetRecipients.push({
         name: `Prospect Studio ${idx}`,
         niche: idx % 2 === 0 ? 'Shopify D2C Brand' : 'Instagram Boutique',
         email: `founder${Date.now().toString().slice(-4)}_${idx}@branddemo-outreach.com`,
@@ -283,24 +391,25 @@ export async function dispatchEmailBatch({
     '{Hi|Hello|Hey} {{name}} team — {noticed|loved seeing} your {{niche}} catalog. ' +
     'We help brands optimize product descriptions, viral hooks, and DM sales scripts in 48h. ' +
     'Our {{planName}} ({{price}}) includes {{deliverables}} (+10% extra copy vs market) + {{bonus}}. ' +
-    'Directive: {{directiveId}}. {Open to|Would you like} a quick FREE sample for 1 product? [Ref #{{seq}}]';
+    '{Open to|Would you like} a quick FREE sample for 1 product?';
 
   const sentItems = [];
+  const failedItems = [];
   const failoverEvents = [];
   const bodyHashes = new Set();
   let queuedForNextDay = 0;
   let simulatedErrorTriggered = false;
 
-  for (let i = 0; i < defaultRecipients.length; i += 1) {
-    const recipient = defaultRecipients[i];
+  for (let i = 0; i < targetRecipients.length; i += 1) {
+    const recipient = targetRecipients[i];
     let delivered = false;
     let attempts = 0;
+    let lastAttemptError = '';
 
     while (!delivered && attempts < state.inboxes.length) {
       normalizeInboxStatuses(state.inboxes);
       const currentInbox = state.inboxes.find((ib) => ib.status === 'SENDING NOW');
       if (!currentInbox) {
-        // All inboxes capped or circuit-open -> queue safely for next cycle (never bypass caps!)
         state.stalledEmailQueue.push({
           id: `stalled-${Date.now()}-${i}`,
           recipient,
@@ -330,10 +439,9 @@ export async function dispatchEmailBatch({
         body = enforceBritishEnglish(body);
       }
 
-      // Guarantee zero duplicate bodies across the batch
       const hash = crypto.createHash('sha256').update(body).digest('hex');
       if (bodyHashes.has(hash)) {
-        body += ` (Tailored note ${i + 1})`;
+        body += `\n\n— ${state.settings.agencyName || 'Content Studio'} (#${i + 1})`;
       }
       bodyHashes.add(crypto.createHash('sha256').update(body).digest('hex'));
 
@@ -346,6 +454,7 @@ export async function dispatchEmailBatch({
         toEmail: recipient.email,
         subject,
         body,
+        preferredTransport: currentInbox.transport || '',
         env,
         simulate,
         simulateFailure: shouldFail,
@@ -353,6 +462,7 @@ export async function dispatchEmailBatch({
       });
 
       if (!delivery.ok) {
+        lastAttemptError = delivery.error;
         currentInbox.consecutiveFailures += 1;
         currentInbox.health = Math.max(40, currentInbox.health - 12);
         currentInbox.lastError = delivery.error;
@@ -366,17 +476,38 @@ export async function dispatchEmailBatch({
           event: 'TRANSPORT_FAILOVER',
           fromInbox: currentInbox.label,
           toInbox: nextInbox ? nextInbox.label : 'QUEUED_FOR_AUTO_HEAL',
-          detail: `${currentInbox.label} hit transport error (${delivery.error}) -> switched to ${nextInbox ? nextInbox.label : 'stalled queue'}.`
+          detail: `${currentInbox.label} (${currentInbox.email}) error: ${delivery.error} -> switched to ${nextInbox ? nextInbox.label : 'stalled queue'}.`
         };
         failoverEvents.push(evt);
         state.emailFailoverLog.unshift(evt);
         continue;
       }
 
+      const sentAt = new Date().toISOString();
       currentInbox.sentToday += 1;
       currentInbox.consecutiveFailures = 0;
       currentInbox.lastError = '';
       delivered = true;
+
+      // Mark queued outbox / lead item as Sent so the same prospect NEVER gets emailed twice
+      if (recipient.source === 'outbox') {
+        const entry = (state.emailOutboxQueue || []).find((x) => x.id === recipient.sourceId);
+        if (entry) {
+          entry.status = 'Sent';
+          entry.sentAt = sentAt;
+          entry.sentFrom = currentInbox.email;
+          entry.transport = delivery.transport;
+          entry.messageId = delivery.messageId;
+          entry.lastError = '';
+        }
+      } else if (recipient.source === 'lead') {
+        const lead = (state.leads || []).find((x) => x.id === recipient.sourceId);
+        if (lead) {
+          lead.status = 'Sent';
+          lead.stage = Math.max(safeNumber(lead.stage, 1), 2);
+          lead.updatedAt = sentAt;
+        }
+      }
 
       sentItems.push({
         inboxId: currentInbox.id,
@@ -385,6 +516,7 @@ export async function dispatchEmailBatch({
         toEmail: recipient.email,
         subject,
         bodyPreview: body,
+        mode: delivery.mode || (simulate ? 'safe_simulation' : 'live'),
         transport: delivery.transport,
         messageId: delivery.messageId
       });
@@ -396,7 +528,7 @@ export async function dispatchEmailBatch({
         normalizeInboxStatuses(state.inboxes);
         const nextInbox = state.inboxes.find((ib) => ib.status === 'SENDING NOW');
         const evt = {
-          at: new Date().toISOString(),
+          at: sentAt,
           event: 'CAP_HIT_AUTO_FAILOVER',
           fromInbox: currentInbox.label,
           toInbox: nextInbox ? nextInbox.label : 'ALL_INBOXES_CAPPED',
@@ -406,30 +538,113 @@ export async function dispatchEmailBatch({
         state.emailFailoverLog.unshift(evt);
       }
     }
+
+    if (!delivered && lastAttemptError) {
+      failedItems.push({ email: recipient.email, error: lastAttemptError });
+      if (recipient.source === 'outbox') {
+        const entry = (state.emailOutboxQueue || []).find((x) => x.id === recipient.sourceId);
+        if (entry) entry.lastError = lastAttemptError;
+      }
+    }
   }
 
-  // Keep log bounded
   state.emailFailoverLog = state.emailFailoverLog.slice(0, 60);
 
-  // Sync Auto-Sender Layer 2 agent count
   const senderAgent = state.executionAgents?.find((a) => a.id === 'exec-sender');
   if (senderAgent && sentItems.length > 0) {
     senderAgent.runsToday += sentItems.length;
     senderAgent.lastRunAt = new Date().toISOString();
     senderAgent.syncedDirectiveId = state.strategyDirective?.id || senderAgent.syncedDirectiveId;
-    senderAgent.outputSummary = `Sent ${sentItems.length} unique spintax emails across rotated inboxes (${failoverEvents.length} auto-failovers).`;
+    senderAgent.outputSummary = `Sent ${sentItems.length} unique ${simulate ? 'simulated' : 'LIVE'} emails across rotated inboxes (${failoverEvents.length} failovers).`;
   }
 
   return {
+    ok: sentItems.length > 0 || queuedForNextDay > 0,
     requested: count,
     sentCount: sentItems.length,
+    failedCount: failedItems.length,
     queuedForNextDay,
     failoverCount: failoverEvents.length,
     uniqueBodiesCount: bodyHashes.size,
     failoverEvents,
     sentItems,
-    inboxes: state.inboxes
+    failedItems,
+    inboxes: state.inboxes,
+    error: sentItems.length === 0 && failedItems.length > 0 ? failedItems[0].error : ''
   };
+}
+
+/**
+ * Runs one full Auto-Pilot automation cycle (used by BOTH the background timer in server/index.js
+ * and external free cron pings to GET/POST /api/cron/tick):
+ * 1. Auto-resets daily inbox caps when a new calendar date begins (or forceResetCaps === true).
+ * 2. Auto-heals transient transport circuits.
+ * 3. If LIVE MODE + Auto-Pilot ON + pending real prospect emails exist, sends a safe staggered batch!
+ */
+export async function runAutoPilotCycle({ state, env = {}, fetchFn = globalThis.fetch, forceResetCaps = false, bypassInterval = false }) {
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const todayDate = nowIso.slice(0, 10);
+
+  if (!state.autoPilot) {
+    state.autoPilot = {
+      enabled: false,
+      intervalMinutes: 15,
+      batchSizePerRun: 3,
+      lastRunAt: null,
+      lastCapResetDate: todayDate,
+      lastRunSummary: 'Auto-Pilot initialized.',
+      totalAutoSent: 0
+    };
+  }
+
+  let capsReset = false;
+  if (forceResetCaps || state.autoPilot.lastCapResetDate !== todayDate) {
+    resetDailyInboxCaps(state);
+    state.autoPilot.lastCapResetDate = todayDate;
+    capsReset = true;
+  }
+
+  const heal = autoHealEmailSystem(state);
+
+  if (state.settings?.appMode !== 'live') {
+    return { skipped: true, reason: 'TRY_DEMO_MODE', capsReset, heal, sentCount: 0 };
+  }
+  if (!state.autoPilot.enabled) {
+    return { skipped: true, reason: 'AUTOPILOT_PAUSED', capsReset, heal, sentCount: 0 };
+  }
+
+  const intervalMs = safeNumber(state.autoPilot.intervalMinutes, 15, { min: 5, max: 180 }) * 60 * 1000;
+  if (!bypassInterval && state.autoPilot.lastRunAt) {
+    const elapsed = Date.now() - new Date(state.autoPilot.lastRunAt).getTime();
+    if (elapsed < intervalMs) {
+      return { skipped: true, reason: 'INTERVAL_COOLDOWN', nextRunInSec: Math.ceil((intervalMs - elapsed) / 1000), capsReset, heal, sentCount: 0 };
+    }
+  }
+
+  const pending = collectPendingRealRecipients(state, safeNumber(state.autoPilot.batchSizePerRun, 3, { min: 1, max: 15 }));
+  if (pending.length === 0) {
+    state.autoPilot.lastRunAt = nowIso;
+    state.autoPilot.lastRunSummary = 'Auto-Pilot active — waiting for new real prospect emails in Cold Email Queue.';
+    return { skipped: true, reason: 'NO_PENDING_RECIPIENTS', capsReset, heal, sentCount: 0 };
+  }
+
+  const report = await dispatchEmailBatch({
+    state,
+    batchSize: pending.length,
+    recipients: pending,
+    env,
+    simulate: false,
+    fetchFn
+  });
+
+  state.autoPilot.lastRunAt = nowIso;
+  state.autoPilot.totalAutoSent = safeNumber(state.autoPilot.totalAutoSent, 0) + report.sentCount;
+  state.autoPilot.lastRunSummary = report.sentCount > 0
+    ? `Auto-sent ${report.sentCount} live email(s) at ${nowIso.slice(11, 16)} UTC (${report.failoverCount} failover).`
+    : `Auto-Pilot attempted ${pending.length} email(s) — ${report.error || 'all inboxes capped or relay error'}.`;
+
+  return { skipped: false, capsReset, heal, report, sentCount: report.sentCount };
 }
 
 /**

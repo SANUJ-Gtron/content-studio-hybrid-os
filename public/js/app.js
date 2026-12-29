@@ -68,7 +68,9 @@ const ui = {
   confirmAction: null,
   voiceListening: false,
   voiceRecognition: null,
-  dragWidgetId: null
+  dragWidgetId: null,
+  testEmailLoading: false,
+  lastTestEmailResult: null
 };
 
 let appState = null;
@@ -784,12 +786,20 @@ async function handleClick(e) {
 
     case 'copy-render-env': {
       const k = loadLocalApiKeys();
+      const realSenders = (appState.inboxes || [])
+        .map((ib) => String(ib.email || '').trim().toLowerCase())
+        .filter((em) => em && !/@contentstudio(\.in|-global\.com)$/i.test(em));
       const lines = [
         `AGENCY_NAME=${appState.settings.agencyName || 'Content Studio'}`,
         `DEFAULT_UPI_ID=${appState.settings.upiId || 'contentstudio@upi'}`,
         `DEFAULT_FX_USD_TO_INR=${appState.settings.fxUsdToInr || 85}`,
+        `DEFAULT_APP_MODE=${appState.settings.appMode || 'live'}`,
+        `AUTOPILOT_ENABLED=${appState.autoPilot?.enabled ? 'true' : 'false'}`,
         'START_CLEAN=true'
       ];
+      if (realSenders.length > 0) {
+        lines.push(`DEFAULT_SENDER_EMAILS=${realSenders.join(',')}`);
+      }
       for (const [envKey, val] of Object.entries(k)) {
         if (String(val || '').trim()) lines.push(`${envKey}=${String(val).trim()}`);
       }
@@ -1052,11 +1062,15 @@ async function handleClick(e) {
     case 'fire-email-batch':
     case 'fire-email-error-test': {
       const isErrTest = action === 'fire-email-error-test';
+      const isLive = appState.settings?.appMode === 'live' && !isErrTest;
       const batchSize = isErrTest ? 3 : safeNumber(ui.emailBatchSize, 6);
       const res = await syncCall('/api/email/send-batch', {
         method: 'POST',
-        body: { batchSize, simulateFailureOnFirstInbox: isErrTest },
+        body: { batchSize, liveMode: isLive, simulate: !isLive, simulateFailureOnFirstInbox: isErrTest },
         localMutator: (s) => {
+          if (isLive) {
+            return { ok: false, error: 'Live email sending requires online server connection (Render).' };
+          }
           let failovers = 0;
           let sent = 0;
           for (let i = 0; i < batchSize; i += 1) {
@@ -1082,12 +1096,66 @@ async function handleClick(e) {
               failovers += 1;
             }
           }
-          return { ok: true, report: { sentCount: sent, failoverCount: failovers } };
+          return { ok: true, modeUsed: 'demo_simulation', report: { sentCount: sent, failoverCount: failovers } };
         }
       });
       if (res.ok) {
         const rep = res.report || {};
-        showToast(`Sent ${rep.sentCount ?? batchSize} emails (${rep.failoverCount ?? 0} auto-failover switch).`, 'success');
+        const modeTag = res.modeUsed === 'live' ? '🚀 LIVE SENT' : '🧪 SANDBOX';
+        const transports = [...new Set((rep.sentItems || []).map((x) => x.transport).filter(Boolean))].join(', ');
+        showToast(
+          `${modeTag}: ${rep.sentCount ?? batchSize} email(s)${transports ? ` via ${transports}` : ''} (${rep.failoverCount ?? 0} failover).`,
+          'success'
+        );
+      }
+      break;
+    }
+
+    case 'delete-recipient': {
+      const rid = actionEl.dataset.recipientId;
+      const res = await syncCall(`/api/email/recipients/${encodeURIComponent(rid)}`, {
+        method: 'DELETE',
+        body: null,
+        localMutator: (s) => {
+          s.emailOutboxQueue = (s.emailOutboxQueue || []).filter((x) => x.id !== rid);
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast('Removed email from queue.', 'info');
+      break;
+    }
+
+    case 'clear-sent-recipients': {
+      const res = await syncCall('/api/email/recipients?scope=sent', {
+        method: 'DELETE',
+        body: null,
+        localMutator: (s) => {
+          s.emailOutboxQueue = (s.emailOutboxQueue || []).filter((x) => x.status === 'Pending');
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast('Cleared sent entries from queue ✓', 'info');
+      break;
+    }
+
+    case 'run-autopilot-now': {
+      const res = await apiFetch('/api/cron/tick', { method: 'POST', body: { forceRun: true } });
+      if (!res.offline && res.ok) {
+        const st = await apiFetch('/api/state', { method: 'GET' });
+        if (!st.offline && st.ok && st.state) {
+          appState = st.state;
+          persistLocalMirror();
+          renderApp();
+        }
+        const ap = res.autoPilot || {};
+        showToast(
+          ap.sentCount > 0
+            ? `🤖 Auto-Pilot sent ${ap.sentCount} LIVE email(s)!`
+            : `Auto-Pilot check: ${ap.summary || ap.reason || 'Idle (enable Auto-Pilot + LIVE MODE + add real emails)'}`,
+          ap.sentCount > 0 ? 'success' : 'info'
+        );
+      } else {
+        showToast(res.error || 'Auto-Pilot requires live backend connection.', 'warning');
       }
       break;
     }
@@ -1404,6 +1472,107 @@ async function handleSubmit(e) {
     return;
   }
 
+  // 0C. 1-Click Live Test Email Diagnostic
+  if (form.id === 'form-send-test-email') {
+    const toEmail = String(data.toEmail || '').trim().toLowerCase();
+    if (!isValidEmail(toEmail)) {
+      showToast('Please enter a valid recipient email address for the test email.', 'error');
+      return;
+    }
+    ui.testEmailLoading = true;
+    ui.lastTestEmailResult = null;
+    renderApp();
+    const res = await apiFetch('/api/email/send-test', {
+      method: 'POST',
+      timeoutMs: 18000,
+      body: { toEmail, inboxId: data.inboxId || '' }
+    });
+    ui.testEmailLoading = false;
+    if (!res.offline && res.state) {
+      appState = res.state;
+      persistLocalMirror();
+    }
+    if (!res.offline && res.ok) {
+      const tr = res.delivery?.transport || 'relay';
+      const msg = `Delivered to ${toEmail} from ${res.fromEmail} via ${tr} (${res.delivery?.messageId || 'ok'}). Check your Inbox / Spam folder!`;
+      ui.lastTestEmailResult = { ok: true, message: msg };
+      showToast(`✅ Real test email sent via ${tr}!`, 'success');
+    } else {
+      const errMsg = res.offline
+        ? 'Offline mode active — open your live Render URL to send real emails.'
+        : (res.error || 'Relay rejected test email.');
+      ui.lastTestEmailResult = { ok: false, message: errMsg };
+      showToast(`Test email failed: ${errMsg}`, 'error');
+    }
+    renderApp();
+    return;
+  }
+
+  // 0D. Bulk Queue Real Prospect Emails
+  if (form.id === 'form-add-recipients') {
+    const emailsText = String(data.emailsText || '').trim();
+    if (!emailsText) {
+      showToast('Paste at least 1 real prospect email (1 per line).', 'error');
+      return;
+    }
+    const res = await syncCall('/api/email/recipients', {
+      method: 'POST',
+      body: { emailsText, niche: data.niche || 'D2C Brand', market: data.market || 'IN' },
+      localMutator: (s) => {
+        if (!Array.isArray(s.emailOutboxQueue)) s.emailOutboxQueue = [];
+        const lines = emailsText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        let added = 0;
+        for (const line of lines) {
+          const parts = line.split(/[,\t|]+/).map((p) => p.trim()).filter(Boolean);
+          const em = parts.find((p) => isValidEmail(p));
+          if (!em || s.emailOutboxQueue.some((x) => x.email === em.toLowerCase())) continue;
+          const rest = parts.filter((p) => p !== em);
+          s.emailOutboxQueue.unshift({
+            id: `outbox-${Date.now()}-${added + 1}`,
+            name: rest[0] || em.split('@')[0],
+            email: em.toLowerCase(),
+            niche: rest[1] || data.niche || 'D2C Brand',
+            market: rest[2] || data.market || 'IN',
+            status: 'Pending',
+            sentAt: null,
+            sentFrom: '',
+            transport: '',
+            lastError: '',
+            isDemo: false
+          });
+          added += 1;
+        }
+        return added > 0 ? { ok: true, added } : { ok: false, error: 'No new valid emails found.' };
+      }
+    });
+    if (res.ok) showToast(`📬 Queued ${res.added || 1} real prospect email(s) ✓`, 'success');
+    return;
+  }
+
+  // 0E. Auto-Pilot Scheduler Settings
+  if (form.id === 'form-autopilot-config') {
+    const enabled = data.enabled === 'true';
+    const batchSizePerRun = safeNumber(data.batchSizePerRun, 3, { min: 1, max: 15 });
+    const intervalMinutes = safeNumber(data.intervalMinutes, 15, { min: 5, max: 180 });
+    const res = await syncCall('/api/email/autopilot', {
+      method: 'PUT',
+      body: { enabled, batchSizePerRun, intervalMinutes },
+      localMutator: (s) => {
+        s.autoPilot = { ...(s.autoPilot || {}), enabled, batchSizePerRun, intervalMinutes };
+        return { ok: true };
+      }
+    });
+    if (res.ok) {
+      showToast(
+        enabled
+          ? `🤖 Auto-Pilot ON: ${batchSizePerRun} live emails every ${intervalMinutes} min!`
+          : 'Auto-Pilot paused.',
+        enabled ? 'success' : 'info'
+      );
+    }
+    return;
+  }
+
   // 1. Bulk Replace All Demo Emails With User's Real Emails
   if (form.id === 'form-replace-all-emails') {
     const emailsText = String(data.emailsText || '').trim();
@@ -1529,7 +1698,7 @@ async function handleSubmit(e) {
           niche: String(data.niche || 'D2C Brand').trim(),
           channel: data.channel || 'Instagram Cold DM',
           handle,
-          email: '',
+          email: isValidEmail(String(data.email || '').trim()) ? String(data.email || '').trim().toLowerCase() : '',
           market: data.market || 'IN',
           currency: cur,
           language: data.market === 'IN' ? 'hinglish' : data.market === 'UK' ? 'english_uk' : 'english_us',

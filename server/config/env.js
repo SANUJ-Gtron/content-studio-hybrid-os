@@ -81,6 +81,11 @@ export function loadEnv(source = process.env) {
     WEBHOOK_SECRET: parseNonEmptyString(source.WEBHOOK_SECRET, ''),
     CRON_SECRET: parseNonEmptyString(source.CRON_SECRET, ''),
     START_CLEAN: parseNonEmptyString(source.START_CLEAN, 'false').toLowerCase() === 'true',
+    DEFAULT_APP_MODE: parseNonEmptyString(source.DEFAULT_APP_MODE, 'demo').toLowerCase() === 'live' ? 'live' : 'demo',
+    DEFAULT_SENDER_EMAILS: parseNonEmptyString(source.DEFAULT_SENDER_EMAILS, ''),
+    AUTOPILOT_ENABLED: parseNonEmptyString(source.AUTOPILOT_ENABLED, 'false').toLowerCase() === 'true',
+    AUTOPILOT_INTERVAL_MINUTES: parsePositiveInt(source.AUTOPILOT_INTERVAL_MINUTES, 15, { min: 5, max: 180 }),
+    AUTOPILOT_BATCH_SIZE: parsePositiveInt(source.AUTOPILOT_BATCH_SIZE, 3, { min: 1, max: 15 }),
     STATE_FILE_PATH: parseNonEmptyString(
       source.STATE_FILE_PATH,
       process.env.VERCEL ? '/tmp/content-studio-state.json' : path.resolve(process.cwd(), 'data/studio-state.json')
