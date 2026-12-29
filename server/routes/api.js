@@ -49,7 +49,8 @@ import {
   processWhatsAppWebhook
 } from './webhooks.js';
 
-import { clearDemoData } from '../data/defaults.js';
+import { clearDemoData, DEFAULT_LAYOUT_WIDGETS, loadDemoData } from '../data/defaults.js';
+import { runMasterAgentCommand } from '../services/masterAgent.js';
 
 function buildFullPayload(state, env) {
   const inFocus = findPlanOrFocus(state.plans, null, 'INR');
@@ -82,6 +83,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       ok: true,
       app: 'Content Studio — Hybrid OS',
       env: env.NODE_ENV,
+      appMode: state.settings?.appMode || 'demo',
       uptimeSeconds: Math.round(process.uptime()),
       directiveId: state.strategyDirective?.id,
       inboxCount: state.inboxes.length,
@@ -100,11 +102,83 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     res.json({ ok: true, ...buildFullPayload(state, env) });
   });
 
-  // Clear all demo/sample data cleanly while preserving user's settings, plans, and real clients
+  // Safely inject sample/demo records (isDemo: true) WITHOUT overwriting genuine records
+  router.post('/state/load-demo', (_req, res) => {
+    const state = store.update((s) => loadDemoData(s, env));
+    res.json({ ok: true, loaded: true, ...buildFullPayload(state, env) });
+  });
+
+  // Clear all demo/sample data cleanly while preserving user's settings, plans, and genuine (isDemo: false) records
   router.post('/state/clear-demo', (req, res) => {
     const wipeAllLeadsAndClients = Boolean(req.body?.wipeAll);
     const state = store.update((s) => clearDemoData(s, { wipeAllLeadsAndClients }));
     res.json({ ok: true, cleared: true, ...buildFullPayload(state, env) });
+  });
+
+  // Persist custom drag-and-drop dashboard layout, widget visibility, density & accent intensity
+  router.put('/layout', (req, res) => {
+    const body = req.body || {};
+    const state = store.update((s) => {
+      if (body.reset === true) {
+        s.layoutConfig = {
+          density: 'spacious',
+          accentIntensity: 'normal',
+          widgets: DEFAULT_LAYOUT_WIDGETS.map((w) => ({ ...w }))
+        };
+        return s;
+      }
+      if (!s.layoutConfig) {
+        s.layoutConfig = { density: 'spacious', accentIntensity: 'normal', widgets: DEFAULT_LAYOUT_WIDGETS.map((w) => ({ ...w })) };
+      }
+      if (['compact', 'spacious'].includes(body.density)) {
+        s.layoutConfig.density = body.density;
+      }
+      if (['normal', 'vibrant', 'minimal'].includes(body.accentIntensity)) {
+        s.layoutConfig.accentIntensity = body.accentIntensity;
+      }
+      if (Array.isArray(body.widgets) && body.widgets.length > 0) {
+        const knownMap = new Map(DEFAULT_LAYOUT_WIDGETS.map((w) => [w.id, w]));
+        const nextWidgets = [];
+        const seen = new Set();
+        for (const item of body.widgets) {
+          if (item && knownMap.has(item.id) && !seen.has(item.id)) {
+            seen.add(item.id);
+            nextWidgets.push({
+              id: item.id,
+              title: knownMap.get(item.id).title,
+              visible: item.visible !== false
+            });
+          }
+        }
+        for (const def of DEFAULT_LAYOUT_WIDGETS) {
+          if (!seen.has(def.id)) nextWidgets.push({ ...def });
+        }
+        s.layoutConfig.widgets = nextWidgets;
+      }
+      return s;
+    });
+    res.json({ ok: true, layoutConfig: state.layoutConfig, ...buildFullPayload(state, env) });
+  });
+
+  // Floating Master AI Control Agent (Text + Voice Commands -> Live State & UI Actions)
+  router.post('/agent/command', async (req, res) => {
+    const command = String(req.body?.command || '').trim();
+    const sessionApiKey = String(req.get('x-gemini-key') || '').trim();
+    const effectiveApiKey = sessionApiKey || env.GEMINI_API_KEY;
+    const state = store.getState();
+
+    const result = await runMasterAgentCommand({
+      command,
+      state,
+      apiKey: effectiveApiKey,
+      model: env.GEMINI_MODEL,
+      timeoutMs: env.GEMINI_TIMEOUT_MS,
+      fetchFn
+    });
+
+    if (!result.ok) return res.status(result.status || 400).json(result);
+    store.update(() => {});
+    res.json({ ...result, ok: true, agent: result, ...buildFullPayload(store.getState(), env) });
   });
 
   // Runtime-only API credentials updater (kept strictly in process memory, NEVER written to disk or returned in plaintext)
@@ -146,7 +220,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     });
   });
 
-  // Update agency settings
+  // Update agency settings & Global Mode (Live vs Try/Demo)
   router.put('/settings', (req, res) => {
     const body = req.body || {};
     const state = store.update((s) => {
@@ -162,6 +236,9 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       if (['INR', 'USD'].includes(body.activeCurrency)) {
         s.settings.activeCurrency = body.activeCurrency;
       }
+      if (['demo', 'live'].includes(body.appMode)) {
+        s.settings.appMode = body.appMode;
+      }
       if (body.fxUsdToInr !== undefined) {
         s.settings.fxUsdToInr = safeNumber(body.fxUsdToInr, s.settings.fxUsdToInr, { min: 1, max: 500 });
       }
@@ -176,6 +253,15 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       }
       if (['hinglish', 'english_us', 'english_uk'].includes(body.defaultLanguage)) {
         s.settings.defaultLanguage = body.defaultLanguage;
+      }
+      if (body.defaultEmailCap !== undefined) {
+        s.settings.defaultEmailCap = safeNumber(body.defaultEmailCap, 15, { min: 1, max: 100 });
+      }
+      if (body.warmupRampEnabled !== undefined) {
+        s.settings.warmupRampEnabled = Boolean(body.warmupRampEnabled);
+      }
+      if (body.enforceUkSpelling !== undefined) {
+        s.settings.enforceUkSpelling = Boolean(body.enforceUkSpelling);
       }
       return s;
     });
@@ -345,6 +431,8 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
         stage: 1,
         lastClientReply: '',
         lastAiReply: '',
+        isDemo: false,
+        isSample: false,
         createdAt: nowIso,
         updatedAt: nowIso
       };
@@ -615,17 +703,19 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
   router.post('/email/send-batch', async (req, res) => {
     const body = req.body || {};
     const state = store.getState();
+    // STRICT MODE GUARDRAIL: TRY/DEMO MODE always simulates and blocks real outbound APIs
+    const isLiveAllowed = state.settings?.appMode === 'live' && body.liveMode === true;
     const report = await dispatchEmailBatch({
       state,
       batchSize: safeNumber(body.batchSize, 5, { min: 1, max: 60 }),
       recipients: Array.isArray(body.recipients) ? body.recipients : [],
       env,
-      simulate: body.liveMode !== true,
+      simulate: !isLiveAllowed,
       simulateFailureOnFirstInbox: Boolean(body.simulateFailureOnFirstInbox),
       fetchFn
     });
     store.update(() => {});
-    res.json({ ok: true, report, ...buildFullPayload(store.getState(), env) });
+    res.json({ ok: true, modeUsed: isLiveAllowed ? 'live' : 'demo_simulation', report, ...buildFullPayload(store.getState(), env) });
   });
 
   router.post('/email/reset-caps', (_req, res) => {
@@ -666,7 +756,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
 
   router.post('/hunts/launch', (req, res) => {
     const huntId = req.body?.huntId || 'ALL';
-    const result = store.update((s) => runParallelHunt(s, huntId));
+    const result = store.update((s) => runParallelHunt(s, huntId, { isDemo: s.settings?.appMode !== 'live' }));
     res.json({ ok: true, huntResult: result, ...buildFullPayload(store.getState(), env) });
   });
 
@@ -877,6 +967,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
           : 'IN',
         rating: safeNumber(body.rating, 5, { min: 1, max: 5 }),
         quote: quote.slice(0, 260),
+        isDemo: false,
         isSample: false, // Real user-added review!
         createdAt: new Date().toISOString()
       };
@@ -894,21 +985,28 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
   });
 
   // =========================================================================
-  // SAFE IN-APP WEBHOOK SIMULATORS (Separate from real HMAC-guarded /webhook/*)
+  // SAFE IN-APP WEBHOOK SIMULATORS (Blocked in LIVE MODE; Try/Demo Mode ONLY)
   // =========================================================================
   router.post('/webhooks/simulate/:kind', (req, res) => {
+    if (store.getState().settings?.appMode === 'live') {
+      return res.status(403).json({
+        ok: false,
+        code: 'SIMULATION_BLOCKED_IN_LIVE_MODE',
+        error: 'Demo webhook simulations are strictly disabled in LIVE MODE. Switch to TRY / DEMO MODE to test simulators.'
+      });
+    }
     const { kind } = req.params;
     const ip = getClientIp(req);
     const result = store.update((s) => {
       switch (kind) {
         case 'new-lead':
-          return processNewLeadWebhook(s, req.body, { ip });
+          return processNewLeadWebhook(s, req.body, { ip, isDemo: true });
         case 'razorpay':
-          return processRazorpayWebhook(s, req.body, { ip });
+          return processRazorpayWebhook(s, req.body, { ip, isDemo: true });
         case 'instagram':
-          return processInstagramCommentWebhook(s, req.body, { ip });
+          return processInstagramCommentWebhook(s, req.body, { ip, isDemo: true });
         case 'whatsapp':
-          return processWhatsAppWebhook(s, req.body, { ip });
+          return processWhatsAppWebhook(s, req.body, { ip, isDemo: true });
         default:
           return { ok: false, status: 400, error: `Unknown webhook simulator: ${kind}` };
       }

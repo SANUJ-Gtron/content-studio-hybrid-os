@@ -112,6 +112,7 @@ export function recordDealWon(state, {
     if (advancePaid) existing.advancePaid = true;
     if (finalPaid) existing.finalPaid = true;
     if (paymentLinkId) existing.paymentLinkId = paymentLinkId;
+    existing.isDemo = false;
     existing.isSample = false;
     existing.updatedAt = nowIso;
     return { ok: true, deduplicated: true, client: existing };
@@ -133,6 +134,7 @@ export function recordDealWon(state, {
     paymentLinkId: String(paymentLinkId || ''),
     clientBrief: '',
     deliveryPackage: null,
+    isDemo: false,
     isSample: false,
     createdAt: nowIso,
     updatedAt: nowIso

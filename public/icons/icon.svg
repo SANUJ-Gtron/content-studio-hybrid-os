@@ -1,11 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Content Studio Crest Logo">
   <defs>
-    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#f5d061"/>
-      <stop offset="100%" stop-color="#d4af37"/>
+    <linearGradient id="cs-gold-main" x1="12%" y1="8%" x2="88%" y2="92%">
+      <stop offset="0%" stop-color="#F7E08B"/>
+      <stop offset="50%" stop-color="#D4AF37"/>
+      <stop offset="100%" stop-color="#9C7214"/>
     </linearGradient>
+    <linearGradient id="cs-gold-bevel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF4C8"/>
+      <stop offset="45%" stop-color="#E5C158"/>
+      <stop offset="100%" stop-color="#7D580E"/>
+    </linearGradient>
+    <radialGradient id="cs-obsidian-glow" cx="50%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#1D2330"/>
+      <stop offset="100%" stop-color="#090B0E"/>
+    </radialGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="#0b0d10"/>
-  <rect x="24" y="24" width="464" height="464" rx="92" fill="#13171e" stroke="url(#gold)" stroke-width="14"/>
-  <text x="256" y="306" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="196" letter-spacing="-8" fill="url(#gold)">CS</text>
+  <!-- Faceted Obsidian Shield Crest -->
+  <rect width="512" height="512" rx="116" fill="url(#cs-obsidian-glow)"/>
+  <path d="M256 32 L434 110 L460 286 L256 476 L52 286 L78 110 Z" fill="none" stroke="url(#cs-gold-main)" stroke-width="14" stroke-linejoin="miter"/>
+  <path d="M256 54 L414 124 L436 278 L256 446 L76 278 L98 124 Z" fill="rgba(212,175,55,0.06)" stroke="url(#cs-gold-bevel)" stroke-width="4" opacity="0.65"/>
+  <!-- Editorial 4-Point Crown Spark -->
+  <path d="M256 76 L267 114 L305 125 L267 136 L256 174 L245 136 L207 125 L245 114 Z" fill="url(#cs-gold-bevel)"/>
+  <!-- Geometric Interlocking Golden Fountain-Pen Nib -->
+  <path d="M256 164 L352 274 L306 396 L206 396 L160 274 Z" fill="url(#cs-gold-main)"/>
+  <path d="M256 164 L352 274 L306 396 L256 396 Z" fill="rgba(0,0,0,0.16)"/>
+  <!-- Precision Nib Split & Breather Aperture -->
+  <line x1="256" y1="164" x2="256" y2="294" stroke="#0B0D10" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="256" cy="306" r="22" fill="#0B0D10" stroke="#F7E08B" stroke-width="5"/>
+  <!-- Lower Quill Collar Accent -->
+  <rect x="196" y="408" width="120" height="18" rx="9" fill="url(#cs-gold-bevel)"/>
 </svg>

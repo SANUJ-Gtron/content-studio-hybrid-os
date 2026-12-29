@@ -5,6 +5,7 @@ const publicDir = path.resolve(process.cwd(), 'public');
 const html = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(publicDir, 'css/styles.css'), 'utf8');
 const engineJs = fs.readFileSync(path.join(publicDir, 'js/clientEngine.js'), 'utf8');
+const chartsJs = fs.readFileSync(path.join(publicDir, 'js/charts.js'), 'utf8');
 const viewsJs = fs.readFileSync(path.join(publicDir, 'js/renderViews.js'), 'utf8');
 const appJs = fs.readFileSync(path.join(publicDir, 'js/app.js'), 'utf8');
 
@@ -18,6 +19,7 @@ const bundledJs = [
   '(function () {',
   '"use strict";',
   stripModuleSyntax(engineJs),
+  stripModuleSyntax(chartsJs),
   stripModuleSyntax(viewsJs),
   stripModuleSyntax(appJs),
   '})();'

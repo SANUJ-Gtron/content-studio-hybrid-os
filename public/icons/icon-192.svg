@@ -1,11 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192" role="img" aria-label="Content Studio App Icon">
   <defs>
-    <linearGradient id="gold192" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#f5d061"/>
-      <stop offset="100%" stop-color="#d4af37"/>
+    <linearGradient id="cs-gold-192" x1="12%" y1="8%" x2="88%" y2="92%">
+      <stop offset="0%" stop-color="#F7E08B"/>
+      <stop offset="50%" stop-color="#D4AF37"/>
+      <stop offset="100%" stop-color="#9C7214"/>
+    </linearGradient>
+    <linearGradient id="cs-bevel-192" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF4C8"/>
+      <stop offset="50%" stop-color="#E5C158"/>
+      <stop offset="100%" stop-color="#7D580E"/>
     </linearGradient>
   </defs>
-  <rect width="192" height="192" rx="42" fill="#0b0d10"/>
-  <rect x="10" y="10" width="172" height="172" rx="34" fill="#13171e" stroke="url(#gold192)" stroke-width="6"/>
-  <text x="96" y="116" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="74" letter-spacing="-3" fill="url(#gold192)">CS</text>
+  <rect width="192" height="192" rx="44" fill="#0B0D10"/>
+  <path d="M96 14 L162 43 L172 108 L96 178 L20 108 L30 43 Z" fill="rgba(212,175,55,0.07)" stroke="url(#cs-gold-192)" stroke-width="6"/>
+  <path d="M96 29 L100 43 L114 47 L100 51 L96 65 L92 51 L78 47 L92 43 Z" fill="url(#cs-bevel-192)"/>
+  <path d="M96 62 L132 103 L115 148 L77 148 L60 103 Z" fill="url(#cs-gold-192)"/>
+  <line x1="96" y1="62" x2="96" y2="110" stroke="#0B0D10" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="96" cy="115" r="8.5" fill="#0B0D10" stroke="#F7E08B" stroke-width="2.5"/>
+  <rect x="74" y="153" width="44" height="7" rx="3.5" fill="url(#cs-bevel-192)"/>
 </svg>

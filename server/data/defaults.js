@@ -580,22 +580,41 @@ export function createInitialState(env = {}) {
     ]
   };
 
+  const analyticsSeries = [
+    { day: 'Day 1', label: 'Mon', inrBooked: 999, inrCollected: 500, usdBooked: 49, usdCollected: 49, touches: 42, replies: 7, isDemo: true },
+    { day: 'Day 2', label: 'Tue', inrBooked: 1998, inrCollected: 1499, usdBooked: 99, usdCollected: 50, touches: 58, replies: 11, isDemo: true },
+    { day: 'Day 3', label: 'Wed', inrBooked: 1499, inrCollected: 999, usdBooked: 99, usdCollected: 99, touches: 64, replies: 13, isDemo: true },
+    { day: 'Day 4', label: 'Thu', inrBooked: 2498, inrCollected: 1998, usdBooked: 199, usdCollected: 100, touches: 72, replies: 15, isDemo: true },
+    { day: 'Day 5', label: 'Fri', inrBooked: 2997, inrCollected: 2498, usdBooked: 99, usdCollected: 99, touches: 81, replies: 18, isDemo: true },
+    { day: 'Day 6', label: 'Sat', inrBooked: 1998, inrCollected: 1499, usdBooked: 148, usdCollected: 148, touches: 68, replies: 14, isDemo: true },
+    { day: 'Day 7', label: 'Sun', inrBooked: 2498, inrCollected: 1998, usdBooked: 199, usdCollected: 150, touches: 75, replies: 16, isDemo: true }
+  ];
+
   const initial = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     updatedAt: nowIso,
     settings: {
       agencyName: env.AGENCY_NAME || 'Content Studio',
       upiId: env.DEFAULT_UPI_ID || 'contentstudio@upi',
       razorpayLinkBase: 'https://rzp.io/l/content-studio',
       activeCurrency: 'INR',
+      appMode: 'demo', // 'demo' (TRY / DEMO MODE) | 'live' (LIVE MODE)
       fxUsdToInr: env.DEFAULT_FX_USD_TO_INR || 85,
       dailyClientGoal: 20,
       weeklySprintGoal: 10,
       conversionRatePct: 2.5,
-      defaultLanguage: 'hinglish'
+      defaultLanguage: 'hinglish',
+      defaultEmailCap: 15,
+      warmupRampEnabled: true,
+      enforceUkSpelling: true
+    },
+    layoutConfig: {
+      density: 'spacious',
+      accentIntensity: 'normal',
+      widgets: DEFAULT_LAYOUT_WIDGETS.map((w) => ({ ...w }))
     },
     plans,
-    leads: leads.map((l) => ({ ...l, isSample: true })),
+    leads: leads.map((l) => ({ ...l, isDemo: true, isSample: true })),
     inboxes,
     emailFailoverLog: [
       {
@@ -603,7 +622,8 @@ export function createInitialState(env = {}) {
         event: 'SYSTEM_READY',
         fromInbox: 'Inbox #1',
         toInbox: 'Inbox #2',
-        detail: '6-inbox safe rotation armed. HTTPS port-443 relays prioritized for Render Free compatibility.'
+        detail: '6-inbox safe rotation armed. HTTPS port-443 relays prioritized for Render Free compatibility.',
+        isDemo: true
       }
     ],
     stalledEmailQueue: [],
@@ -611,9 +631,16 @@ export function createInitialState(env = {}) {
     strategyDirective: initialDirective,
     executionAgents,
     parallelHunts,
-    crmClients,
-    reviews,
-    reelsGrowth
+    crmClients: crmClients.map((c) => ({ ...c, isDemo: true, isSample: true })),
+    reviews: reviews.map((r) => ({ ...r, isDemo: true, isSample: true })),
+    analyticsSeries,
+    reelsGrowth: {
+      ...reelsGrowth,
+      youtubePostedRegistry: reelsGrowth.youtubePostedRegistry.map((x) => ({ ...x, isDemo: true })),
+      instagramPostHistory: reelsGrowth.instagramPostHistory.map((x) => ({ ...x, isDemo: true })),
+      reelsCatalog: reelsGrowth.reelsCatalog.map((x) => ({ ...x, isDemo: true })),
+      activityLog: reelsGrowth.activityLog.map((x) => ({ ...x, isDemo: true }))
+    }
   };
 
   if (env.START_CLEAN) {
@@ -622,28 +649,90 @@ export function createInitialState(env = {}) {
   return initial;
 }
 
+export const DEFAULT_LAYOUT_WIDGETS = [
+  { id: 'widget-revenue-trend', title: 'Revenue & Profit Trend', visible: true },
+  { id: 'widget-funnel', title: 'Outreach-to-Close Funnel', visible: true },
+  { id: 'widget-plan-mix', title: 'Plan Sales Mix', visible: true },
+  { id: 'widget-inbox-health', title: 'Multi-Inbox Health & Safe-Cap', visible: true },
+  { id: 'widget-velocity-gauge', title: 'Weekly Sprint & 20/Day Velocity', visible: true }
+];
+
+function isRecordDemo(rec) {
+  return Boolean(rec && (rec.isDemo === true || rec.isSample === true));
+}
+
 /**
- * Removes all starter demo/sample leads, [SAMPLE] CRM records, [SAMPLE] reviews,
- * demo logs, demo counters, and demo reels records while preserving:
- * - User's agency settings (name, UPI, FX rate, goals)
- * - User's customized pricing plans & Focus Plan (★)
- * - Real non-sample leads, CRM clients, and verified reviews
- * - Layer 1/2 agent setup (reset to clean 0 runs) and Reels LOCKED standby guard
+ * Safely injects sample/demo records (isDemo: true) WITHOUT overwriting or duplicating
+ * any genuine records (isDemo: false) or user settings/plans.
+ */
+export function loadDemoData(state, env = {}) {
+  const fresh = createInitialState({ ...env, START_CLEAN: false });
+  const nowIso = new Date().toISOString();
+
+  const existingLeadHandles = new Set((state.leads || []).map((l) => String(l.handle || '').toLowerCase().trim()));
+  for (const dl of fresh.leads) {
+    if (!existingLeadHandles.has(String(dl.handle || '').toLowerCase().trim())) {
+      state.leads.push(dl);
+    }
+  }
+
+  const existingCrmHandles = new Set((state.crmClients || []).map((c) => String(c.handle || '').toLowerCase().trim()));
+  for (const dc of fresh.crmClients) {
+    if (!existingCrmHandles.has(String(dc.handle || '').toLowerCase().trim())) {
+      state.crmClients.push(dc);
+    }
+  }
+
+  const existingRevIds = new Set((state.reviews || []).map((r) => r.id));
+  for (const dr of fresh.reviews) {
+    if (!existingRevIds.has(dr.id)) {
+      state.reviews.push(dr);
+    }
+  }
+
+  if (!Array.isArray(state.analyticsSeries) || state.analyticsSeries.length === 0) {
+    state.analyticsSeries = fresh.analyticsSeries;
+  }
+
+  if (state.reelsGrowth) {
+    const existingReelIds = new Set((state.reelsGrowth.reelsCatalog || []).map((r) => r.videoId));
+    for (const r of fresh.reelsGrowth.reelsCatalog) {
+      if (!existingReelIds.has(r.videoId)) state.reelsGrowth.reelsCatalog.push(r);
+    }
+    const existingYtIds = new Set((state.reelsGrowth.youtubePostedRegistry || []).map((r) => r.videoId));
+    for (const y of fresh.reelsGrowth.youtubePostedRegistry) {
+      if (!existingYtIds.has(y.videoId)) state.reelsGrowth.youtubePostedRegistry.push(y);
+    }
+    const existingIgIds = new Set((state.reelsGrowth.instagramPostHistory || []).map((r) => r.videoId));
+    for (const ig of fresh.reelsGrowth.instagramPostHistory) {
+      if (!existingIgIds.has(ig.videoId)) state.reelsGrowth.instagramPostHistory.push(ig);
+    }
+  }
+
+  state.updatedAt = nowIso;
+  return state;
+}
+
+/**
+ * Erases 100% of isDemo: true records across every tab, table, chart, and log
+ * while NEVER deleting ANY genuine record (isDemo === false), custom plans, or saved settings.
  */
 export function clearDemoData(state, { wipeAllLeadsAndClients = false } = {}) {
   const nowIso = new Date().toISOString();
 
   state.leads = wipeAllLeadsAndClients
     ? []
-    : (state.leads || []).filter((l) => !l.isSample && !/^lead-10[1-5]$/.test(l.id));
+    : (state.leads || []).filter((l) => !isRecordDemo(l) && !/^lead-10[1-5]$/.test(l.id));
 
   state.crmClients = wipeAllLeadsAndClients
     ? []
-    : (state.crmClients || []).filter((c) => !c.isSample);
+    : (state.crmClients || []).filter((c) => !isRecordDemo(c));
 
   state.reviews = wipeAllLeadsAndClients
     ? []
-    : (state.reviews || []).filter((r) => !r.isSample);
+    : (state.reviews || []).filter((r) => !isRecordDemo(r));
+
+  state.analyticsSeries = (state.analyticsSeries || []).filter((pt) => !isRecordDemo(pt));
 
   // Reset demo inbox send counters cleanly without deleting configured inboxes
   let firstActive = false;
@@ -662,39 +751,44 @@ export function clearDemoData(state, { wipeAllLeadsAndClients = false } = {}) {
   }
 
   state.stalledEmailQueue = [];
-  state.webhookEvents = [];
-  state.emailFailoverLog = [
-    {
-      at: nowIso,
-      event: 'CLEAN_LIVE_READY',
-      fromInbox: state.inboxes?.[0]?.label || 'Inbox #1',
-      toInbox: state.inboxes?.[1]?.label || 'Standby',
-      detail: 'Demo data cleared. Ready for live production outreach.'
-    }
-  ];
+  state.webhookEvents = (state.webhookEvents || []).filter((e) => !isRecordDemo(e));
+  state.emailFailoverLog = (state.emailFailoverLog || []).filter((e) => !isRecordDemo(e));
+  if (state.emailFailoverLog.length === 0) {
+    state.emailFailoverLog = [
+      {
+        at: nowIso,
+        event: 'CLEAN_LIVE_READY',
+        fromInbox: state.inboxes?.[0]?.label || 'Inbox #1',
+        toInbox: state.inboxes?.[1]?.label || 'Standby',
+        detail: 'All demo data erased. Genuine live workspace ready.',
+        isDemo: false
+      }
+    ];
+  }
 
   // Zero out demo run counters on Layer 2 agents & Parallel Hunts
   for (const agent of state.executionAgents || []) {
     agent.runsToday = 0;
     agent.lastRunAt = nowIso;
-    agent.outputSummary = `[${state.strategyDirective?.id || 'DIR-001'}] Ready for live production runs.`;
+    agent.outputSummary = `[${state.strategyDirective?.id || 'DIR-001'}] Ready for genuine live runs.`;
   }
   for (const hunt of state.parallelHunts || []) {
-    hunt.leadsFound = 0;
+    hunt.leadsFound = state.leads.filter((l) => l.market === hunt.country).length;
   }
 
-  // Clear demo reels history & catalog, keep strictly LOCKED until user approves
+  // Remove ONLY demo reels items; preserve any genuine posted reels
   if (state.reelsGrowth) {
     state.reelsGrowth.approved = false;
     state.reelsGrowth.approvedAt = null;
-    state.reelsGrowth.youtubePostedRegistry = [];
-    state.reelsGrowth.instagramPostHistory = [];
-    state.reelsGrowth.reelsCatalog = [];
+    state.reelsGrowth.youtubePostedRegistry = (state.reelsGrowth.youtubePostedRegistry || []).filter((x) => !isRecordDemo(x));
+    state.reelsGrowth.instagramPostHistory = (state.reelsGrowth.instagramPostHistory || []).filter((x) => !isRecordDemo(x));
+    state.reelsGrowth.reelsCatalog = (state.reelsGrowth.reelsCatalog || []).filter((x) => !isRecordDemo(x));
     state.reelsGrowth.activityLog = [
       {
         at: nowIso,
         level: 'info',
-        message: 'Demo reels cleared. Module remains LOCKED (Standby) until you approve a monthly budget.'
+        message: 'Demo reels cleared. Module remains LOCKED (Standby) until you approve a monthly budget.',
+        isDemo: false
       }
     ];
   }

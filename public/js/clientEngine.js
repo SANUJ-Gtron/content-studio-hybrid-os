@@ -7,10 +7,61 @@
      Auto-Failover, 2-Layer Strategy Bus, CRM Deduplication & Reels Policy Guard
    ============================================================================ */
 
-export const STORAGE_KEY_STATE = 'cs_hybrid_os_state_v1';
+export const STORAGE_KEY_STATE = 'cs_hybrid_os_state_v2';
 export const STORAGE_KEY_GEMINI = 'cs_hybrid_os_gemini_key_v1';
 export const STORAGE_KEY_API_KEYS = 'cs_hybrid_os_api_keys_v1';
 export const STORAGE_KEY_GUIDE_HIDDEN = 'cs_hybrid_os_guide_hidden_v1';
+export const STORAGE_KEY_LAYOUT = 'cs_hybrid_os_layout_v2';
+
+export const DEFAULT_LAYOUT_WIDGETS = [
+  { id: 'widget-revenue-trend', title: 'Revenue & Profit Trend', visible: true },
+  { id: 'widget-funnel', title: 'Outreach-to-Close Funnel', visible: true },
+  { id: 'widget-plan-mix', title: 'Plan Sales Mix', visible: true },
+  { id: 'widget-inbox-health', title: 'Multi-Inbox Health & Safe-Cap', visible: true },
+  { id: 'widget-velocity-gauge', title: 'Weekly Sprint & 20/Day Velocity', visible: true }
+];
+
+export function normalizeLayoutConfig(raw) {
+  const density = raw?.density === 'compact' ? 'compact' : 'spacious';
+  const accentIntensity = ['normal', 'vibrant', 'minimal'].includes(raw?.accentIntensity)
+    ? raw.accentIntensity
+    : 'normal';
+  const seen = new Set();
+  const widgets = [];
+  if (Array.isArray(raw?.widgets)) {
+    for (const item of raw.widgets) {
+      const def = DEFAULT_LAYOUT_WIDGETS.find((w) => w.id === item?.id);
+      if (def && !seen.has(def.id)) {
+        seen.add(def.id);
+        widgets.push({ id: def.id, title: def.title, visible: item.visible !== false });
+      }
+    }
+  }
+  for (const def of DEFAULT_LAYOUT_WIDGETS) {
+    if (!seen.has(def.id)) widgets.push({ ...def });
+  }
+  return { density, accentIntensity, widgets };
+}
+
+export function loadLocalLayout() {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_LAYOUT);
+    if (raw) return normalizeLayoutConfig(JSON.parse(raw));
+  } catch {
+    // Private browsing safe
+  }
+  return normalizeLayoutConfig(null);
+}
+
+export function saveLocalLayout(layoutConfig) {
+  const normalized = normalizeLayoutConfig(layoutConfig);
+  try {
+    window.localStorage.setItem(STORAGE_KEY_LAYOUT, JSON.stringify(normalized));
+  } catch {
+    // Private browsing safe
+  }
+  return normalized;
+}
 
 export function loadLocalApiKeys() {
   try {
@@ -59,14 +110,39 @@ export function saveLocalApiKeys(partial = {}) {
   return merged;
 }
 
+export function isDemoItem(rec) {
+  return Boolean(rec && (rec.isDemo === true || rec.isSample === true));
+}
+
 export function hasDemoEmails(state) {
   return (state?.inboxes || []).some((ib) => /@contentstudio(\.in|-global\.com)$/i.test(String(ib.email || '')));
 }
 
 export function hasDemoRecords(state) {
-  return (state?.leads || []).some((l) => l.isSample || /^lead-10[1-5]$/.test(l.id))
-    || (state?.crmClients || []).some((c) => c.isSample)
-    || (state?.reviews || []).some((r) => r.isSample);
+  return (state?.leads || []).some((l) => isDemoItem(l) || /^lead-10[1-5]$/.test(l.id))
+    || (state?.crmClients || []).some((c) => isDemoItem(c))
+    || (state?.reviews || []).some((r) => isDemoItem(r))
+    || (state?.analyticsSeries || []).some((p) => isDemoItem(p))
+    || (state?.reelsGrowth?.reelsCatalog || []).some((r) => isDemoItem(r));
+}
+
+export function countGenuineAndDemo(state) {
+  const leads = state?.leads || [];
+  const crm = state?.crmClients || [];
+  const reviews = state?.reviews || [];
+  const demoLeads = leads.filter((l) => isDemoItem(l) || /^lead-10[1-5]$/.test(l.id)).length;
+  const demoCrm = crm.filter((c) => isDemoItem(c)).length;
+  const demoReviews = reviews.filter((r) => isDemoItem(r)).length;
+  return {
+    genuineLeads: leads.length - demoLeads,
+    demoLeads,
+    genuineCrm: crm.length - demoCrm,
+    demoCrm,
+    genuineReviews: reviews.length - demoReviews,
+    demoReviews,
+    totalGenuine: (leads.length - demoLeads) + (crm.length - demoCrm) + (reviews.length - demoReviews),
+    totalDemo: demoLeads + demoCrm + demoReviews
+  };
 }
 
 export function escapeHtml(value) {
@@ -289,7 +365,7 @@ export function computeCrmKpis(state) {
     totals[cur].collected = Math.round((totals[cur].collected + fin.collected) * 100) / 100;
     totals[cur].pending = Math.round((totals[cur].pending + fin.balanceDue) * 100) / 100;
     if (focusIds.has(c.planId)) focusCount += 1;
-    if (!c.isSample) realClosedCount += 1;
+    if (!isDemoItem(c)) realClosedCount += 1;
   }
 
   const totalDeals = (state.crmClients || []).length;
@@ -409,18 +485,27 @@ export function createLocalSeedState() {
   const nowIso = new Date().toISOString();
   const daysAgo = (d) => new Date(Date.now() - d * 86400 * 1000).toISOString();
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     updatedAt: nowIso,
     settings: {
       agencyName: 'Content Studio',
       upiId: 'contentstudio@upi',
       razorpayLinkBase: 'https://rzp.io/l/content-studio',
       activeCurrency: 'INR',
+      appMode: 'demo',
       fxUsdToInr: 85,
       dailyClientGoal: 20,
       weeklySprintGoal: 10,
       conversionRatePct: 2.5,
-      defaultLanguage: 'hinglish'
+      defaultLanguage: 'hinglish',
+      defaultEmailCap: 15,
+      warmupRampEnabled: true,
+      enforceUkSpelling: true
+    },
+    layoutConfig: {
+      density: 'spacious',
+      accentIntensity: 'normal',
+      widgets: DEFAULT_LAYOUT_WIDGETS.map((w) => ({ ...w }))
     },
     plans: [
       { id: 'in-starter', currency: 'INR', name: 'Starter Pack', price: 499, assetCount: 18, deliverables: '6 Desc · 6 Captions · 6 WA Replies', bonus: 'FREE 15 Niche Hashtags', deliveryHours: 48, edgeNote: '+10% more copy than ₹500 market packs', isFocus: false, isRetainer: false },
@@ -431,9 +516,9 @@ export function createLocalSeedState() {
       { id: 'gl-scale', currency: 'USD', name: 'Global Scale', price: 199, assetCount: 84, deliverables: '44 Assets · 28 Hooks · Full Funnel', bonus: 'FREE 75 Hashtags + Conversion Copy Audit', deliveryHours: 48, edgeNote: '+10% extra funnel assets + full conversion audit', isFocus: false, isRetainer: false }
     ],
     leads: [
-      { id: 'lead-101', name: 'Aarav Botanicals', niche: 'Ayurvedic Skincare D2C', channel: 'Instagram Cold DM', handle: '@aaravbotanicals.in', email: '', market: 'IN', currency: 'INR', language: 'hinglish', britishEnglish: false, planId: 'in-growth', status: 'Pending', stage: 1, lastClientReply: '', lastAiReply: '', isSample: true, createdAt: nowIso, updatedAt: nowIso },
-      { id: 'lead-102', name: 'Kora Loom Jaipur', niche: 'Handblock Ethnic Wear', channel: 'Non-Opt-In WhatsApp', handle: '+91 98290 44120', email: '', market: 'IN', currency: 'INR', language: 'hinglish', britishEnglish: false, planId: 'in-growth', status: 'Negotiating', stage: 4, lastClientReply: 'Price zyada hai, ₹499 wala chahiye ya pehle sample dikhao.', lastAiReply: '', isSample: true, createdAt: nowIso, updatedAt: nowIso },
-      { id: 'lead-103', name: 'Mayfair Linen Co.', niche: 'UK Boutique Bedding & Home', channel: 'LinkedIn Cold DM', handle: 'linkedin.com/in/claire-mayfair-linen', email: 'hello@mayfairlinenco.co.uk', market: 'UK', currency: 'USD', language: 'english_uk', britishEnglish: true, planId: 'gl-growth', status: 'Pending', stage: 1, lastClientReply: '', lastAiReply: '', isSample: true, createdAt: nowIso, updatedAt: nowIso }
+      { id: 'lead-101', name: 'Aarav Botanicals', niche: 'Ayurvedic Skincare D2C', channel: 'Instagram Cold DM', handle: '@aaravbotanicals.in', email: '', market: 'IN', currency: 'INR', language: 'hinglish', britishEnglish: false, planId: 'in-growth', status: 'Pending', stage: 1, lastClientReply: '', lastAiReply: '', isDemo: true, isSample: true, createdAt: nowIso, updatedAt: nowIso },
+      { id: 'lead-102', name: 'Kora Loom Jaipur', niche: 'Handblock Ethnic Wear', channel: 'Non-Opt-In WhatsApp', handle: '+91 98290 44120', email: '', market: 'IN', currency: 'INR', language: 'hinglish', britishEnglish: false, planId: 'in-growth', status: 'Negotiating', stage: 4, lastClientReply: 'Price zyada hai, ₹499 wala chahiye ya pehle sample dikhao.', lastAiReply: '', isDemo: true, isSample: true, createdAt: nowIso, updatedAt: nowIso },
+      { id: 'lead-103', name: 'Mayfair Linen Co.', niche: 'UK Boutique Bedding & Home', channel: 'LinkedIn Cold DM', handle: 'linkedin.com/in/claire-mayfair-linen', email: 'hello@mayfairlinenco.co.uk', market: 'UK', currency: 'USD', language: 'english_uk', britishEnglish: true, planId: 'gl-growth', status: 'Pending', stage: 1, lastClientReply: '', lastAiReply: '', isDemo: true, isSample: true, createdAt: nowIso, updatedAt: nowIso }
     ],
     inboxes: [
       { id: 'inbox-1', label: 'Inbox #1', email: 'outreach1@contentstudio.in', provider: 'Gmail Apps Script (HTTPS 443)', transport: 'https_gas_relay', dailyCap: 12, sentToday: 9, health: 99, consecutiveFailures: 0, status: 'SENDING NOW', cooldownUntil: null, lastError: '' },
@@ -443,7 +528,7 @@ export function createLocalSeedState() {
       { id: 'inbox-5', label: 'Inbox #5', email: 'uk@contentstudio-global.com', provider: 'Zoho Mail (IPv4 Smart TLS)', transport: 'smtp_ipv4', dailyCap: 15, sentToday: 0, health: 96, consecutiveFailures: 0, status: 'STANDBY QUEUE', cooldownUntil: null, lastError: '' },
       { id: 'inbox-6', label: 'Inbox #6', email: 'scale@contentstudio-global.com', provider: 'Custom SMTP (IPv4 Port 465)', transport: 'smtp_ipv4', dailyCap: 15, sentToday: 0, health: 95, consecutiveFailures: 0, status: 'STANDBY QUEUE', cooldownUntil: null, lastError: '' }
     ],
-    emailFailoverLog: [{ at: nowIso, event: 'SYSTEM_READY', fromInbox: 'Inbox #1', toInbox: 'Inbox #2', detail: '6-inbox safe rotation armed (offline/standalone ready).' }],
+    emailFailoverLog: [{ at: nowIso, event: 'SYSTEM_READY', fromInbox: 'Inbox #1', toInbox: 'Inbox #2', detail: '6-inbox safe rotation armed (offline/standalone ready).', isDemo: true }],
     stalledEmailQueue: [],
     webhookEvents: [],
     strategyDirective: {
@@ -474,26 +559,35 @@ export function createLocalSeedState() {
       { id: 'hunt-uae-luxury', name: 'UAE Luxury Clinics & Perfumery', country: 'UAE', currency: 'USD', language: 'english_global', britishEnglish: false, niche: 'Dubai Luxury & Aesthetics', targetPlanId: 'gl-scale', channelMix: 'LinkedIn Cold DM + Email', status: 'RUNNING', leadsFound: 8, dailyTarget: 30 }
     ],
     crmClients: [
-      { id: 'crm-sample-in-1', name: '[SAMPLE] Zari Craft Studio', handle: '@zaricraft.sample', currency: 'INR', market: 'IN', planId: 'in-growth', planName: 'Growth Pack', price: 999, deliverables: '17 Desc · 14 Captions/Hooks · 17 WA Scripts + FREE 30 Hashtags + High-Convert CTA Sheet', progress: 60, advancePaid: true, finalPaid: false, paymentLinkId: '', clientBrief: 'Handcrafted Banarasi & Zari festive ethnic wear for Indian wedding shoppers aged 22-40.', deliveryPackage: null, isSample: true, createdAt: daysAgo(1), updatedAt: nowIso },
-      { id: 'crm-sample-gl-1', name: '[SAMPLE] Solstice Candle Co.', handle: '@solsticecandle.sample', currency: 'USD', market: 'US', planId: 'gl-growth', planName: 'Global Growth', price: 99, deliverables: '28 SEO Desc · 22 Viral Hooks · 11 DM Scripts + FREE 50 Hashtags + CTA Playbook', progress: 100, advancePaid: true, finalPaid: true, paymentLinkId: '', clientBrief: 'Small-batch vegan soy wax aromatherapy candles poured in Austin, TX.', deliveryPackage: null, isSample: true, createdAt: daysAgo(2), updatedAt: nowIso }
+      { id: 'crm-sample-in-1', name: '[SAMPLE] Zari Craft Studio', handle: '@zaricraft.sample', currency: 'INR', market: 'IN', planId: 'in-growth', planName: 'Growth Pack', price: 999, deliverables: '17 Desc · 14 Captions/Hooks · 17 WA Scripts + FREE 30 Hashtags + High-Convert CTA Sheet', progress: 60, advancePaid: true, finalPaid: false, paymentLinkId: '', clientBrief: 'Handcrafted Banarasi & Zari festive ethnic wear for Indian wedding shoppers aged 22-40.', deliveryPackage: null, isDemo: true, isSample: true, createdAt: daysAgo(1), updatedAt: nowIso },
+      { id: 'crm-sample-gl-1', name: '[SAMPLE] Solstice Candle Co.', handle: '@solsticecandle.sample', currency: 'USD', market: 'US', planId: 'gl-growth', planName: 'Global Growth', price: 99, deliverables: '28 SEO Desc · 22 Viral Hooks · 11 DM Scripts + FREE 50 Hashtags + CTA Playbook', progress: 100, advancePaid: true, finalPaid: true, paymentLinkId: '', clientBrief: 'Small-batch vegan soy wax aromatherapy candles poured in Austin, TX.', deliveryPackage: null, isDemo: true, isSample: true, createdAt: daysAgo(2), updatedAt: nowIso }
     ],
     reviews: [
-      { id: 'rev-sample-1', clientName: '[SAMPLE] Rhea Malhotra — Ethnic Wear', market: 'IN', rating: 5, quote: '[SAMPLE] 48 hours mein 17 descriptions aur WA scripts mili — DM replies double fast ho gaye.', isSample: true, createdAt: daysAgo(2) },
-      { id: 'rev-sample-2', clientName: '[SAMPLE] Oliver Grant — UK Boutique', market: 'UK', rating: 5, quote: '[SAMPLE] Crisp British English product copy and high-converting hooks delivered ahead of schedule.', isSample: true, createdAt: daysAgo(3) }
+      { id: 'rev-sample-1', clientName: '[SAMPLE] Rhea Malhotra — Ethnic Wear', market: 'IN', rating: 5, quote: '[SAMPLE] 48 hours mein 17 descriptions aur WA scripts mili — DM replies double fast ho gaye.', isDemo: true, isSample: true, createdAt: daysAgo(2) },
+      { id: 'rev-sample-2', clientName: '[SAMPLE] Oliver Grant — UK Boutique', market: 'UK', rating: 5, quote: '[SAMPLE] Crisp British English product copy and high-converting hooks delivered ahead of schedule.', isDemo: true, isSample: true, createdAt: daysAgo(3) }
+    ],
+    analyticsSeries: [
+      { day: 'Day 1', label: 'Mon', inrBooked: 999, inrCollected: 500, usdBooked: 49, usdCollected: 49, touches: 42, replies: 7, isDemo: true },
+      { day: 'Day 2', label: 'Tue', inrBooked: 1998, inrCollected: 1499, usdBooked: 99, usdCollected: 50, touches: 58, replies: 11, isDemo: true },
+      { day: 'Day 3', label: 'Wed', inrBooked: 1499, inrCollected: 999, usdBooked: 99, usdCollected: 99, touches: 64, replies: 13, isDemo: true },
+      { day: 'Day 4', label: 'Thu', inrBooked: 2498, inrCollected: 1998, usdBooked: 199, usdCollected: 100, touches: 72, replies: 15, isDemo: true },
+      { day: 'Day 5', label: 'Fri', inrBooked: 2997, inrCollected: 2498, usdBooked: 99, usdCollected: 99, touches: 81, replies: 18, isDemo: true },
+      { day: 'Day 6', label: 'Sat', inrBooked: 1998, inrCollected: 1499, usdBooked: 148, usdCollected: 148, touches: 68, replies: 14, isDemo: true },
+      { day: 'Day 7', label: 'Sun', inrBooked: 2498, inrCollected: 1998, usdBooked: 199, usdCollected: 150, touches: 75, replies: 16, isDemo: true }
     ],
     reelsGrowth: {
       approved: false, approvedAt: null, monthlyBudgetInr: 7500, igCooldownDays: 21, minAdConversionPct: 10,
-      youtubePostedRegistry: [{ videoId: 'REEL-001', contentHash: 'yt-hash-reel001', title: '3 Hooks That Fix Dead Shopify Product Pages', postedAt: daysAgo(18) }],
+      youtubePostedRegistry: [{ videoId: 'REEL-001', contentHash: 'yt-hash-reel001', title: '3 Hooks That Fix Dead Shopify Product Pages', postedAt: daysAgo(18), isDemo: true }],
       instagramPostHistory: [
-        { videoId: 'REEL-001', title: '3 Hooks That Fix Dead Shopify Product Pages', postedAt: daysAgo(25) },
-        { videoId: 'REEL-002', title: 'Why Your Instagram Bio Loses WhatsApp Buyers', postedAt: daysAgo(5) }
+        { videoId: 'REEL-001', title: '3 Hooks That Fix Dead Shopify Product Pages', postedAt: daysAgo(25), isDemo: true },
+        { videoId: 'REEL-002', title: 'Why Your Instagram Bio Loses WhatsApp Buyers', postedAt: daysAgo(5), isDemo: true }
       ],
       reelsCatalog: [
-        { videoId: 'REEL-001', contentHash: 'yt-hash-reel001', title: '3 Hooks That Fix Dead Shopify Product Pages', triggerKeyword: 'HOOKS', views: 14200, comments: 180, dmsTriggered: 26, promoted: false, lastIgPostedAt: daysAgo(25), ytPosted: true },
-        { videoId: 'REEL-002', contentHash: 'yt-hash-reel002', title: 'Why Your Instagram Bio Loses WhatsApp Buyers', triggerKeyword: 'SCRIPTS', views: 8600, comments: 110, dmsTriggered: 7, promoted: false, lastIgPostedAt: daysAgo(5), ytPosted: false },
-        { videoId: 'REEL-003', contentHash: 'yt-hash-reel003', title: 'Before vs After: ₹999 Copy Rewrite Case Study', triggerKeyword: 'SAMPLE', views: 11400, comments: 140, dmsTriggered: 19, promoted: false, lastIgPostedAt: null, ytPosted: false }
+        { videoId: 'REEL-001', contentHash: 'yt-hash-reel001', title: '3 Hooks That Fix Dead Shopify Product Pages', triggerKeyword: 'HOOKS', views: 14200, comments: 180, dmsTriggered: 26, promoted: false, lastIgPostedAt: daysAgo(25), ytPosted: true, isDemo: true },
+        { videoId: 'REEL-002', contentHash: 'yt-hash-reel002', title: 'Why Your Instagram Bio Loses WhatsApp Buyers', triggerKeyword: 'SCRIPTS', views: 8600, comments: 110, dmsTriggered: 7, promoted: false, lastIgPostedAt: daysAgo(5), ytPosted: false, isDemo: true },
+        { videoId: 'REEL-003', contentHash: 'yt-hash-reel003', title: 'Before vs After: ₹999 Copy Rewrite Case Study', triggerKeyword: 'SAMPLE', views: 11400, comments: 140, dmsTriggered: 19, promoted: false, lastIgPostedAt: null, ytPosted: false, isDemo: true }
       ],
-      activityLog: [{ at: nowIso, level: 'info', message: 'AI Reels & Ads is LOCKED (Standby). Zero ad spend until approved.' }]
+      activityLog: [{ at: nowIso, level: 'info', message: 'AI Reels & Ads is LOCKED (Standby). Zero ad spend until approved.', isDemo: true }]
     }
   };
 }
@@ -641,3 +735,339 @@ export function runLocalFulfillmentFallback({ state, clientName, niche, clientBr
 
   return { ok: true, package: pkg, markdown };
 }
+
+/* ============================================================================
+   V2 GENUINE-ONLY DATA HELPERS (Offline / Standalone Parity)
+   ============================================================================ */
+export function localLoadDemoData(state) {
+  const fresh = createLocalSeedState();
+  const nowIso = new Date().toISOString();
+
+  const existingLeads = new Set((state.leads || []).map((l) => String(l.handle || '').toLowerCase().trim()));
+  for (const dl of fresh.leads) {
+    if (!existingLeads.has(String(dl.handle || '').toLowerCase().trim())) state.leads.push(dl);
+  }
+  const existingCrm = new Set((state.crmClients || []).map((c) => String(c.handle || '').toLowerCase().trim()));
+  for (const dc of fresh.crmClients) {
+    if (!existingCrm.has(String(dc.handle || '').toLowerCase().trim())) state.crmClients.push(dc);
+  }
+  const existingRevs = new Set((state.reviews || []).map((r) => r.id));
+  for (const dr of fresh.reviews) {
+    if (!existingRevs.has(dr.id)) state.reviews.push(dr);
+  }
+  if (!Array.isArray(state.analyticsSeries) || state.analyticsSeries.length === 0) {
+    state.analyticsSeries = fresh.analyticsSeries;
+  }
+  if (state.reelsGrowth) {
+    const ids = new Set((state.reelsGrowth.reelsCatalog || []).map((r) => r.videoId));
+    for (const r of fresh.reelsGrowth.reelsCatalog) if (!ids.has(r.videoId)) state.reelsGrowth.reelsCatalog.push(r);
+    const ytIds = new Set((state.reelsGrowth.youtubePostedRegistry || []).map((r) => r.videoId));
+    for (const y of fresh.reelsGrowth.youtubePostedRegistry) if (!ytIds.has(y.videoId)) state.reelsGrowth.youtubePostedRegistry.push(y);
+    const igIds = new Set((state.reelsGrowth.instagramPostHistory || []).map((r) => r.videoId));
+    for (const ig of fresh.reelsGrowth.instagramPostHistory) if (!igIds.has(ig.videoId)) state.reelsGrowth.instagramPostHistory.push(ig);
+  }
+  state.updatedAt = nowIso;
+  return state;
+}
+
+export function localClearDemoData(state) {
+  const nowIso = new Date().toISOString();
+  state.leads = (state.leads || []).filter((l) => !isDemoItem(l) && !/^lead-10[1-5]$/.test(l.id));
+  state.crmClients = (state.crmClients || []).filter((c) => !isDemoItem(c));
+  state.reviews = (state.reviews || []).filter((r) => !isDemoItem(r));
+  state.analyticsSeries = (state.analyticsSeries || []).filter((p) => !isDemoItem(p));
+
+  let firstActive = false;
+  for (const ib of state.inboxes || []) {
+    ib.sentToday = 0;
+    ib.consecutiveFailures = 0;
+    ib.cooldownUntil = null;
+    ib.lastError = '';
+    ib.health = 100;
+    ib.status = firstActive ? 'STANDBY QUEUE' : 'SENDING NOW';
+    firstActive = true;
+  }
+  state.stalledEmailQueue = [];
+  state.webhookEvents = (state.webhookEvents || []).filter((e) => !isDemoItem(e));
+  state.emailFailoverLog = (state.emailFailoverLog || []).filter((e) => !isDemoItem(e));
+  if (state.emailFailoverLog.length === 0) {
+    state.emailFailoverLog = [{ at: nowIso, event: 'CLEAN_LIVE_READY', detail: 'All demo data erased. Genuine live workspace ready.', isDemo: false }];
+  }
+  for (const a of state.executionAgents || []) a.runsToday = 0;
+  for (const h of state.parallelHunts || []) {
+    h.leadsFound = state.leads.filter((l) => l.market === h.country).length;
+  }
+  if (state.reelsGrowth) {
+    state.reelsGrowth.approved = false;
+    state.reelsGrowth.approvedAt = null;
+    state.reelsGrowth.youtubePostedRegistry = (state.reelsGrowth.youtubePostedRegistry || []).filter((x) => !isDemoItem(x));
+    state.reelsGrowth.instagramPostHistory = (state.reelsGrowth.instagramPostHistory || []).filter((x) => !isDemoItem(x));
+    state.reelsGrowth.reelsCatalog = (state.reelsGrowth.reelsCatalog || []).filter((x) => !isDemoItem(x));
+    state.reelsGrowth.activityLog = [{ at: nowIso, level: 'info', message: 'Demo reels cleared. Module remains LOCKED until approved.', isDemo: false }];
+  }
+  state.updatedAt = nowIso;
+  return state;
+}
+
+/* ============================================================================
+   V2 MASTER AI CONTROL AGENT — LOCAL INTENT ENGINE (Offline / Fallback Parity)
+   ============================================================================ */
+const LOCAL_TAB_ALIASES = [
+  { tab: 'analytics', re: /\b(analytics|dashboard|chart|charts|graph|graphs|stats|metrics|overview|report)\b/i },
+  { tab: 'manual', re: /\b(manual|outreach|dm|coach|reply|leads|prospects|queue)\b/i },
+  { tab: 'global', re: /\b(global|agent|agents|hunt|hunts|multi-?hunt|strategy|sprint|reviews|scale)\b/i },
+  { tab: 'api', re: /\b(api|automation|inbox|inboxes|email rotation|failover|webhook|webhooks)\b/i },
+  { tab: 'crm', re: /\b(crm|payment|payments|ledger|clients|deals|revenue|csv)\b/i },
+  { tab: 'reels', re: /\b(reel|reels|shorts|ads|paid ads|youtube|instagram reels)\b/i },
+  { tab: 'plans', re: /\b(plan|plans|pricing|price|prices|pack|packs|retainer)\b/i },
+  { tab: 'app', re: /\b(setting|settings|setup|config|keys|api keys|layout|app|install|upi)\b/i }
+];
+
+const LOCAL_WIDGET_ALIASES = [
+  { id: 'widget-revenue-trend', re: /\b(revenue|profit|trend|area|line)\b/i },
+  { id: 'widget-funnel', re: /\b(funnel|outreach|conversion|bar)\b/i },
+  { id: 'widget-plan-mix', re: /\b(plan|mix|donut|sales mix|share)\b/i },
+  { id: 'widget-inbox-health', re: /\b(inbox|health|cap|email)\b/i },
+  { id: 'widget-velocity-gauge', re: /\b(velocity|gauge|sprint|20\/day|scale)\b/i }
+];
+
+export function runLocalMasterAgentCommand(rawCommand, state) {
+  const cmd = String(rawCommand || '').trim();
+  const lower = cmd.toLowerCase();
+  if (!cmd) return { ok: false, error: 'Please enter or speak a command.' };
+
+  const actions = [];
+  if (/\b(live mode|go live|production mode|switch to live|live on|live karo|live chalu)\b/i.test(lower)) {
+    actions.push({ type: 'set_app_mode', mode: 'live' });
+  } else if (/\b(demo mode|try mode|sandbox|switch to demo|switch to try|demo on|try karo)\b/i.test(lower)) {
+    actions.push({ type: 'set_app_mode', mode: 'demo' });
+  }
+
+  if (/\b(clear|delete|remove|wipe|hatao|saaf)\b.*\b(demo|sample)\b/i.test(lower) || /\b(genuine only)\b/i.test(lower)) {
+    actions.push({ type: 'clear_demo_data' });
+  } else if (/\b(load|restore|add|inject)\b.*\b(demo|sample)\b/i.test(lower)) {
+    actions.push({ type: 'load_demo_data' });
+  }
+
+  if (/\b(usd|dollar|global currency|switch to usd)\b/i.test(lower) && !/\bplan\b/i.test(lower)) {
+    actions.push({ type: 'set_currency', currency: 'USD' });
+  } else if (/\b(inr|rupee|india currency|switch to inr)\b/i.test(lower) && !/\bplan\b/i.test(lower)) {
+    actions.push({ type: 'set_currency', currency: 'INR' });
+  }
+
+  const priceByOldNum = cmd.match(/(?:change|update|set|make|edit)\s+(?:₹|\$)?(\d+(?:\.\d+)?)\s*(?:plan|pack)?\s+(?:price\s+)?(?:to|ko|=)\s*(?:₹|\$)?(\d+(?:\.\d+)?)/i);
+  const priceByName = cmd.match(/(?:change|update|set|make|edit)\s+(starter|growth|scale|global starter|global growth|global scale)\s*(?:pack|plan)?\s*(?:price\s+)?(?:to|ko|=)\s*(?:₹|\$)?(\d+(?:\.\d+)?)/i);
+  if (priceByOldNum) {
+    actions.push({ type: 'update_plan_price', matchPrice: Number(priceByOldNum[1]), newPrice: Number(priceByOldNum[2]) });
+  } else if (priceByName) {
+    actions.push({ type: 'update_plan_price', matchName: priceByName[1].trim(), newPrice: Number(priceByName[2]) });
+  }
+
+  const focusByPrice = cmd.match(/(?:set|make)\s+(?:₹|\$)?(\d+(?:\.\d+)?)\s*(?:plan|pack)?\s+(?:as\s+)?(?:default\s+)?focus/i);
+  const focusByName = cmd.match(/(?:set|make)\s+(starter|growth|scale|global starter|global growth|global scale)\s*(?:pack|plan)?\s+(?:as\s+)?(?:default\s+)?focus/i);
+  if (focusByPrice) actions.push({ type: 'set_focus_plan', matchPrice: Number(focusByPrice[1]) });
+  else if (focusByName) actions.push({ type: 'set_focus_plan', matchName: focusByName[1].trim() });
+
+  const renameMatch = cmd.match(/rename\s+(.+?)\s+to\s+(.+)/i);
+  if (renameMatch) actions.push({ type: 'rename_plan', matchName: renameMatch[1].trim(), newName: renameMatch[2].trim() });
+
+  const addLeadMatch = cmd.match(/\badd\s+(?:new\s+)?(?:lead|client|prospect)\s+(.+)/i);
+  if (addLeadMatch) {
+    const rest = addLeadMatch[1].trim();
+    const hm = rest.match(/(@[a-zA-Z0-9._-]+|\+?\d[\d\s-]{7,15}|https?:\/\/\S+|linkedin\.com\/\S+|fb\.com\/\S+|[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
+    const handle = hm ? hm[1].trim() : `@${rest.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 18)}`;
+    const name = hm ? rest.replace(hm[0], '').replace(/[-,|]+/g, ' ').trim() || handle : rest;
+    actions.push({ type: 'add_lead', name: name.slice(0, 80), handle: handle.slice(0, 120) });
+  }
+
+  const addInboxMatch = cmd.match(/\badd\s+(?:email\s+)?inbox\s+([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})(?:.*?\bcap\s*(\d+))?/i);
+  if (addInboxMatch) {
+    actions.push({ type: 'add_inbox', email: addInboxMatch[1].trim(), dailyCap: addInboxMatch[2] ? Number(addInboxMatch[2]) : 15 });
+  }
+
+  if (/\b(run|launch|start|find)\b.*\b(hunt|leads)\b/i.test(lower) && !addLeadMatch) {
+    const huntId = /\buk\b/i.test(lower) ? 'hunt-uk-boutiques' : /\busa?\b/i.test(lower) ? 'hunt-us-shopify' : /\buae|dubai\b/i.test(lower) ? 'hunt-uae-luxury' : /\bindia\b/i.test(lower) ? 'hunt-in-d2c' : 'ALL';
+    actions.push({ type: 'launch_hunt', huntId });
+  }
+
+  if (/\b(broadcast|update strategy|strategy brief|collective brief|directive)\b/i.test(lower)) {
+    actions.push({ type: 'broadcast_directive' });
+  }
+
+  if (/\b(compact)\b.*\b(layout|mode|density|view)\b/i.test(lower) || /\bswitch to compact\b/i.test(lower)) {
+    actions.push({ type: 'update_layout', density: 'compact' });
+  } else if (/\b(spacious|comfortable|normal)\b.*\b(layout|mode|density|view)\b/i.test(lower)) {
+    actions.push({ type: 'update_layout', density: 'spacious' });
+  }
+  if (/\b(vibrant|high glow|more gold)\b/i.test(lower)) actions.push({ type: 'update_layout', accentIntensity: 'vibrant' });
+  else if (/\b(minimal|subtle|calm)\b.*\b(glow|accent|background|liquid)\b/i.test(lower)) actions.push({ type: 'update_layout', accentIntensity: 'minimal' });
+  else if (/\b(reset)\b.*\b(layout|widgets|dashboard)\b/i.test(lower)) actions.push({ type: 'update_layout', reset: true });
+
+  const hideW = /\b(hide|chhupao|band karo)\b/i.test(lower) && /\b(widget|chart|graph|card|funnel|revenue|mix|inbox|velocity|gauge)\b/i.test(lower);
+  const showW = /\b(show|dikhao|unhide|enable)\b/i.test(lower) && /\b(widget|chart|graph|card|funnel|revenue|mix|inbox|velocity|gauge)\b/i.test(lower);
+  const moveTop = /\b(move|put|pin)\b.*\b(top|first)\b/i.test(lower);
+  if (hideW || showW || moveTop) {
+    const mw = LOCAL_WIDGET_ALIASES.find((w) => w.re.test(lower));
+    if (mw) {
+      if (hideW) actions.push({ type: 'update_layout', toggleWidget: { id: mw.id, visible: false } });
+      else if (showW) actions.push({ type: 'update_layout', toggleWidget: { id: mw.id, visible: true } });
+      if (moveTop) actions.push({ type: 'update_layout', moveToTop: mw.id });
+    }
+  }
+
+  const explicitNav = /\b(open|go to|switch to|show|kholo|jao|dikhao|tab|view)\b/i.test(lower);
+  if (explicitNav || actions.length === 0) {
+    for (const entry of LOCAL_TAB_ALIASES) {
+      if (entry.re.test(lower)) {
+        if (actions.length === 0 || (/\b(kholo|open|go to)\b/i.test(lower) && entry.tab !== 'plans' && entry.tab !== 'api')) {
+          actions.push({ type: 'navigate_tab', tab: entry.tab });
+        }
+        break;
+      }
+    }
+  }
+
+  const executed = [];
+  const clientDirectives = { navigateTab: null, openConfirmClearDemo: false };
+
+  for (const act of actions) {
+    if (act.type === 'navigate_tab') {
+      clientDirectives.navigateTab = act.tab;
+      executed.push(`Switched view to "${act.tab}" tab.`);
+    } else if (act.type === 'set_app_mode') {
+      state.settings.appMode = act.mode === 'live' ? 'live' : 'demo';
+      executed.push(act.mode === 'live' ? 'Activated LIVE MODE (real APIs enabled; simulations blocked).' : 'Switched to TRY / DEMO MODE (safe sandbox active).');
+    } else if (act.type === 'set_currency') {
+      state.settings.activeCurrency = act.currency;
+      executed.push(`Switched currency to ${act.currency}.`);
+    } else if (act.type === 'update_plan_price') {
+      const nextPrice = safeNumber(act.newPrice, -1);
+      const plan = act.matchPrice !== undefined
+        ? state.plans.find((p) => Number(p.price) === Number(act.matchPrice))
+        : state.plans.find((p) => p.name.toLowerCase().includes(String(act.matchName || '').toLowerCase()));
+      if (plan && nextPrice > 0) {
+        const oldText = formatMoney(plan.price, plan.currency);
+        plan.price = Math.round(nextPrice * 100) / 100;
+        for (const c of state.crmClients || []) if (c.planId === plan.id) c.price = plan.price;
+        executed.push(`Updated "${plan.name}" price ${oldText} → ${formatMoney(plan.price, plan.currency)} (synced everywhere).`);
+      }
+    } else if (act.type === 'set_focus_plan') {
+      const plan = act.matchPrice !== undefined
+        ? state.plans.find((p) => Number(p.price) === Number(act.matchPrice))
+        : state.plans.find((p) => p.name.toLowerCase().includes(String(act.matchName || '').toLowerCase()));
+      if (plan) {
+        for (const p of state.plans) if (p.currency === plan.currency) p.isFocus = p.id === plan.id;
+        executed.push(`Set "${plan.name}" (${formatMoney(plan.price, plan.currency)}) as Default Focus Plan (★).`);
+      }
+    } else if (act.type === 'rename_plan') {
+      const plan = state.plans.find((p) => p.name.toLowerCase().includes(String(act.matchName || '').toLowerCase()));
+      if (plan && act.newName) {
+        const oldName = plan.name;
+        plan.name = act.newName.slice(0, 60);
+        for (const c of state.crmClients || []) if (c.planId === plan.id) c.planName = plan.name;
+        executed.push(`Renamed "${oldName}" → "${plan.name}".`);
+      }
+    } else if (act.type === 'add_lead') {
+      const norm = normalizeHandle(act.handle);
+      if (!state.leads.some((l) => normalizeHandle(l.handle) === norm)) {
+        const cur = state.settings.activeCurrency || 'INR';
+        const plan = findPlanOrFocus(state.plans, null, cur);
+        state.leads.unshift({
+          id: `lead-ai-${Date.now()}`, name: act.name, niche: 'D2C Brand',
+          channel: act.handle.startsWith('+') ? 'Non-Opt-In WhatsApp' : 'Instagram Cold DM',
+          handle: act.handle, email: isValidEmail(act.handle) ? act.handle : '',
+          market: cur === 'INR' ? 'IN' : 'US', currency: cur,
+          language: cur === 'INR' ? 'hinglish' : 'english_us', britishEnglish: false,
+          planId: plan.id, status: 'Pending', stage: 1, lastClientReply: '', lastAiReply: '',
+          isDemo: false, isSample: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
+        });
+        clientDirectives.navigateTab = 'manual';
+        executed.push(`Added genuine lead "${act.name}" (${act.handle}).`);
+      }
+    } else if (act.type === 'add_inbox' && isValidEmail(act.email)) {
+      if (!state.inboxes.some((i) => i.email.toLowerCase() === act.email.toLowerCase())) {
+        state.inboxes.push({
+          id: `inbox-ai-${Date.now()}`, label: `Inbox #${state.inboxes.length + 1}`, email: act.email,
+          provider: 'Gmail Apps Script (HTTPS 443)', transport: 'https_gas_relay',
+          dailyCap: safeNumber(act.dailyCap, 15, { min: 1, max: 100 }), sentToday: 0, health: 100,
+          consecutiveFailures: 0, status: 'STANDBY QUEUE', cooldownUntil: null, lastError: ''
+        });
+        clientDirectives.navigateTab = 'api';
+        executed.push(`Added inbox ${act.email}.`);
+      }
+    } else if (act.type === 'launch_hunt') {
+      const isDemo = state.settings.appMode !== 'live';
+      const targets = act.huntId === 'ALL' ? state.parallelHunts : state.parallelHunts.filter((h) => h.id === act.huntId);
+      for (const h of targets) {
+        h.leadsFound += 1;
+        const p = findPlanOrFocus(state.plans, h.targetPlanId, h.currency);
+        state.leads.unshift({
+          id: `lead-h-${Date.now()}-${h.leadsFound}`, name: `${h.country} Brand #${h.leadsFound}`, niche: h.niche,
+          channel: h.country === 'IN' ? 'Instagram Cold DM' : 'LinkedIn Cold DM',
+          handle: `@${h.country.toLowerCase()}studio_${h.leadsFound}`, email: '', market: h.country, currency: h.currency,
+          language: h.language, britishEnglish: h.britishEnglish, planId: p.id, status: 'Pending', stage: 1,
+          lastClientReply: '', lastAiReply: '', isDemo, isSample: isDemo,
+          createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
+        });
+      }
+      executed.push(`Launched hunt (${act.huntId}) — added ${targets.length} lead(s).`);
+    } else if (act.type === 'broadcast_directive') {
+      const nextV = safeNumber(state.strategyDirective?.version, 1) + 1;
+      const nextId = `DIR-${String(nextV).padStart(3, '0')}`;
+      state.strategyDirective.version = nextV;
+      state.strategyDirective.id = nextId;
+      for (const a of state.executionAgents || []) a.syncedDirectiveId = nextId;
+      executed.push(`Broadcasted Strategy Directive ${nextId} to all 7 agents.`);
+    } else if (act.type === 'clear_demo_data') {
+      clientDirectives.openConfirmClearDemo = true;
+      executed.push('Opened Clear All Demo Data confirmation modal (genuine records stay safe).');
+    } else if (act.type === 'load_demo_data') {
+      localLoadDemoData(state);
+      executed.push('Loaded sample/demo data safely without overwriting genuine records.');
+    } else if (act.type === 'update_layout') {
+      state.layoutConfig = normalizeLayoutConfig(state.layoutConfig);
+      if (act.reset) {
+        state.layoutConfig = normalizeLayoutConfig(null);
+        executed.push('Reset dashboard layout to defaults.');
+      }
+      if (act.density) {
+        state.layoutConfig.density = act.density;
+        executed.push(`Switched UI density to ${act.density}.`);
+      }
+      if (act.accentIntensity) {
+        state.layoutConfig.accentIntensity = act.accentIntensity;
+        executed.push(`Switched liquid glow to ${act.accentIntensity}.`);
+      }
+      if (act.toggleWidget?.id) {
+        const w = state.layoutConfig.widgets.find((x) => x.id === act.toggleWidget.id);
+        if (w) {
+          w.visible = Boolean(act.toggleWidget.visible);
+          executed.push(`${w.visible ? 'Shown' : 'Hidden'} "${w.title}" widget.`);
+          clientDirectives.navigateTab = 'analytics';
+        }
+      }
+      if (act.moveToTop) {
+        const idx = state.layoutConfig.widgets.findIndex((x) => x.id === act.moveToTop);
+        if (idx > 0) {
+          const [picked] = state.layoutConfig.widgets.splice(idx, 1);
+          state.layoutConfig.widgets.unshift(picked);
+          executed.push(`Moved "${picked.title}" to top of Analytics Dashboard.`);
+          clientDirectives.navigateTab = 'analytics';
+        }
+      }
+      saveLocalLayout(state.layoutConfig);
+    }
+  }
+
+  return {
+    ok: true,
+    source: 'local_intent_engine',
+    command: cmd,
+    actionsExecuted: executed,
+    clientDirectives,
+    reply: executed.length > 0
+      ? executed.join(' ')
+      : 'Try: "Switch to Live Mode", "Change 999 plan to 1099", "CRM kholo", "Add lead Aura Silk @aurasilk", "Hide funnel widget", or "Clear Demo Data".'
+  };
+}
+

@@ -148,7 +148,7 @@ const HUNT_DISCOVERY_TEMPLATES = {
  * Runs one or all parallel country/niche lead hunts and injects unique leads into the queue,
  * strictly applying the latest Layer 1 Collective Strategy Directive & UK British English guard.
  */
-export function runParallelHunt(state, huntId = 'ALL') {
+export function runParallelHunt(state, huntId = 'ALL', { isDemo = false } = {}) {
   const targetHunts = huntId === 'ALL'
     ? state.parallelHunts.filter((h) => h.status === 'RUNNING')
     : state.parallelHunts.filter((h) => h.id === huntId);
@@ -187,6 +187,8 @@ export function runParallelHunt(state, huntId = 'ALL') {
       lastAiReply: '',
       pitchPreview: '',
       directiveId: state.strategyDirective?.id || 'DIR-001',
+      isDemo: Boolean(isDemo),
+      isSample: Boolean(isDemo),
       createdAt: nowIso,
       updatedAt: nowIso
     };

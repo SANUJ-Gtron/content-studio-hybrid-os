@@ -2,23 +2,32 @@ import {
   apiFetch,
   buildWhatsappPricingMenu,
   createLocalSeedState,
+  escapeHtml,
   exportCrmCsvString,
   findPlanOrFocus,
   isValidEmail,
   loadLocalApiKeys,
+  loadLocalLayout,
+  localClearDemoData,
+  localLoadDemoData,
   normalizeHandle,
+  normalizeLayoutConfig,
   runLocalCoachFallback,
   runLocalFulfillmentFallback,
+  runLocalMasterAgentCommand,
   safeNumber,
   safeStorageGet,
   safeStorageRemove,
   safeStorageSet,
   saveLocalApiKeys,
+  saveLocalLayout,
   STORAGE_KEY_GEMINI,
   STORAGE_KEY_GUIDE_HIDDEN,
+  STORAGE_KEY_LAYOUT,
   STORAGE_KEY_STATE
 } from './clientEngine.js';
 import {
+  renderAnalyticsTab,
   renderApiTab,
   renderAppTab,
   renderCoachModalContent,
@@ -32,7 +41,7 @@ import {
 } from './renderViews.js';
 
 const ui = {
-  activeTab: 'manual',
+  activeTab: 'analytics',
   offlineMode: false,
   guideHidden: safeStorageGet(STORAGE_KEY_GUIDE_HIDDEN, '0') === '1',
   showAddLeadForm: false,
@@ -56,7 +65,10 @@ const ui = {
   calcManualTouches: 60,
   extractEmailResult: '',
   deferredInstallPrompt: null,
-  confirmAction: null
+  confirmAction: null,
+  voiceListening: false,
+  voiceRecognition: null,
+  dragWidgetId: null
 };
 
 let appState = null;
@@ -113,7 +125,10 @@ function loadLocalMirror() {
   if (raw) {
     try {
       const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.plans)) return parsed;
+      if (parsed && Array.isArray(parsed.plans)) {
+        parsed.layoutConfig = normalizeLayoutConfig(parsed.layoutConfig);
+        return parsed;
+      }
     } catch {
       // Fallback cleanly
     }
@@ -138,6 +153,23 @@ function openConfirmModal(message, onConfirm) {
   openModal('confirm-modal');
 }
 
+function openClearDemoConfirm() {
+  openConfirmModal(
+    'Clear 100% of demo/sample records (isDemo: true) across Analytics, Leads, CRM, Reviews, and Reels? All genuine live leads, real CRM clients, plans, emails, and API keys stay 100% untouched.',
+    async () => {
+      const res = await syncCall('/api/state/clear-demo', {
+        method: 'POST',
+        body: {},
+        localMutator: (s) => {
+          localClearDemoData(s);
+          return { ok: true, state: s };
+        }
+      });
+      if (res.ok) showToast('🧹 All demo data cleared! Genuine live data preserved 100%.', 'success');
+    }
+  );
+}
+
 function jumpToSetupSection(sectionId) {
   ui.activeTab = 'app';
   renderApp();
@@ -151,12 +183,221 @@ function jumpToSetupSection(sectionId) {
   }, 40);
 }
 
+async function persistLayoutChange(nextLayout, toastMsg = '') {
+  const normalized = saveLocalLayout(nextLayout);
+  appState.layoutConfig = normalized;
+  persistLocalMirror();
+  renderApp();
+  if (toastMsg) showToast(toastMsg, 'success');
+
+  // Best-effort sync to backend without disturbing local smoothness
+  const res = await apiFetch('/api/layout', { method: 'PUT', body: normalized });
+  if (!res.offline && res.ok && res.state?.layoutConfig) {
+    appState.layoutConfig = normalizeLayoutConfig(res.state.layoutConfig);
+    saveLocalLayout(appState.layoutConfig);
+  }
+}
+
+function reorderWidgets(sourceId, targetId) {
+  if (!sourceId || !targetId || sourceId === targetId) return;
+  const layout = normalizeLayoutConfig(appState.layoutConfig);
+  const fromIdx = layout.widgets.findIndex((w) => w.id === sourceId);
+  const toIdx = layout.widgets.findIndex((w) => w.id === targetId);
+  if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+  const [moved] = layout.widgets.splice(fromIdx, 1);
+  layout.widgets.splice(toIdx, 0, moved);
+  persistLayoutChange(layout, `Moved "${moved.title}" — layout saved ✓`);
+}
+
+function moveWidgetByDelta(widgetId, dir) {
+  const layout = normalizeLayoutConfig(appState.layoutConfig);
+  const idx = layout.widgets.findIndex((w) => w.id === widgetId);
+  if (idx < 0) return;
+  const nextIdx = dir === 'up' ? idx - 1 : idx + 1;
+  if (nextIdx < 0 || nextIdx >= layout.widgets.length) return;
+  const [moved] = layout.widgets.splice(idx, 1);
+  layout.widgets.splice(nextIdx, 0, moved);
+  persistLayoutChange(layout, `Reordered "${moved.title}" ✓`);
+}
+
+function showAiCommandDrawer({ title, reply, actionsExecuted = [], source = 'local_intent_engine' }) {
+  const drawer = document.getElementById('ai-cmd-drawer');
+  const titleEl = document.getElementById('ai-cmd-drawer-title');
+  const bodyEl = document.getElementById('ai-cmd-drawer-body');
+  if (!drawer || !bodyEl) return;
+  if (titleEl) {
+    titleEl.textContent = title || (source === 'live_gemini_agent' ? '✨ Master AI Control Agent (Live Gemini)' : '⚡ Master AI Control Agent');
+  }
+  const chips = actionsExecuted.length > 0
+    ? `<div class="btn-row mt-sm">${actionsExecuted.map((a) => `<span class="badge badge-green">✓ ${escapeHtml(a)}</span>`).join('')}</div>`
+    : '';
+  bodyEl.innerHTML = `<div>${escapeHtml(reply || 'Done!')}</div>${chips}`;
+  drawer.hidden = false;
+}
+
+async function executeMasterAiCommand(rawText) {
+  const command = String(rawText || '').trim();
+  if (!command) {
+    showToast('Type or speak a command for the AI Agent first.', 'info');
+    return;
+  }
+
+  const inputEl = document.getElementById('input-master-ai-cmd');
+  const sendBtn = document.getElementById('btn-ai-cmd-send');
+  if (sendBtn) sendBtn.disabled = true;
+
+  let result = null;
+  const res = await apiFetch('/api/agent/command', {
+    method: 'POST',
+    includeGeminiKey: true,
+    body: { command }
+  });
+
+  if (!res.offline && res.ok && res.state) {
+    appState = res.state;
+    if (appState.layoutConfig) saveLocalLayout(appState.layoutConfig);
+    persistLocalMirror();
+    result = res;
+  } else {
+    ui.offlineMode = true;
+    result = runLocalMasterAgentCommand(command, appState);
+    if (appState.layoutConfig) saveLocalLayout(appState.layoutConfig);
+    persistLocalMirror();
+  }
+
+  if (sendBtn) sendBtn.disabled = false;
+  if (inputEl) inputEl.value = '';
+
+  const directives = result?.clientDirectives || {};
+  if (directives.navigateTab) {
+    ui.activeTab = directives.navigateTab;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  renderApp();
+
+  showAiCommandDrawer({
+    reply: result?.reply || 'Command executed.',
+    actionsExecuted: result?.actionsExecuted || [],
+    source: result?.source || 'local_intent_engine'
+  });
+
+  if (directives.openConfirmClearDemo) {
+    openClearDemoConfirm();
+  } else if ((result?.actionsExecuted || []).length > 0) {
+    showToast(result.actionsExecuted[0], 'success');
+  }
+}
+
+function stopVoiceRecognition() {
+  ui.voiceListening = false;
+  const micBtn = document.getElementById('btn-ai-voice-mic');
+  const box = document.getElementById('ai-voice-transcript');
+  if (micBtn) micBtn.classList.remove('is-listening');
+  if (box) box.hidden = true;
+  if (ui.voiceRecognition) {
+    try { ui.voiceRecognition.stop(); } catch { /* ignore */ }
+    ui.voiceRecognition = null;
+  }
+}
+
+function toggleVoiceCommand() {
+  if (ui.voiceListening) {
+    stopVoiceRecognition();
+    return;
+  }
+
+  const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+  if (!SpeechRec) {
+    showToast('Voice mic is unavailable in this browser — type your command in the AI bar (works 100% offline too!).', 'warning');
+    const inp = document.getElementById('input-master-ai-cmd');
+    if (inp) inp.focus();
+    return;
+  }
+
+  try {
+    const recognition = new SpeechRec();
+    const langPref = appState?.settings?.defaultLanguage || 'hinglish';
+    recognition.lang = langPref === 'english_uk' ? 'en-GB' : langPref === 'english_us' ? 'en-US' : 'en-IN';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.maxAlternatives = 1;
+
+    ui.voiceRecognition = recognition;
+    ui.voiceListening = true;
+
+    const micBtn = document.getElementById('btn-ai-voice-mic');
+    const box = document.getElementById('ai-voice-transcript');
+    const liveText = document.getElementById('ai-voice-live-text');
+    if (micBtn) micBtn.classList.add('is-listening');
+    if (box) box.hidden = false;
+    if (liveText) liveText.textContent = 'Listening… speak in English or Hinglish';
+
+    let finalTranscript = '';
+    recognition.onresult = (event) => {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const piece = event.results[i][0]?.transcript || '';
+        if (event.results[i].isFinal) finalTranscript += piece;
+        else interim += piece;
+      }
+      const preview = (finalTranscript || interim).trim();
+      if (liveText && preview) liveText.textContent = `"${preview}"`;
+      const inp = document.getElementById('input-master-ai-cmd');
+      if (inp && preview) inp.value = preview;
+    };
+
+    recognition.onerror = (event) => {
+      const code = event?.error || 'unavailable';
+      stopVoiceRecognition();
+      const friendly = code === 'not-allowed'
+        ? 'Microphone permission denied — allow mic access or type your command below.'
+        : code === 'no-speech'
+          ? 'No speech detected — tap the mic again or type your command.'
+          : 'Voice input unavailable — type your command directly in the AI bar.';
+      showToast(friendly, 'warning');
+    };
+
+    recognition.onend = () => {
+      const spoken = finalTranscript.trim();
+      stopVoiceRecognition();
+      if (spoken) executeMasterAiCommand(spoken);
+    };
+
+    recognition.start();
+  } catch {
+    stopVoiceRecognition();
+    showToast('Voice mic could not start — type your command directly in the AI bar.', 'warning');
+  }
+}
+
 /* --- Master Render Loop --- */
 function renderApp() {
   if (!appState) return;
 
   const agencyTitle = document.getElementById('brand-agency-name');
-  if (agencyTitle) agencyTitle.textContent = appState.settings?.agencyName || 'Content Studio';
+  if (agencyTitle) agencyTitle.textContent = (appState.settings?.agencyName || 'Content Studio').toUpperCase();
+
+  // Apply Density & Ambient Liquid Accent Classes
+  const layout = normalizeLayoutConfig(appState.layoutConfig);
+  appState.layoutConfig = layout;
+  document.body.classList.toggle('density-compact', layout.density === 'compact');
+  document.body.classList.toggle('density-spacious', layout.density !== 'compact');
+  document.body.classList.toggle('accent-vibrant', layout.accentIntensity === 'vibrant');
+  document.body.classList.toggle('accent-minimal', layout.accentIntensity === 'minimal');
+  document.body.classList.toggle('accent-normal', layout.accentIntensity === 'normal');
+
+  // Sync Top Header LIVE MODE vs TRY / DEMO Pill
+  const isLive = appState.settings?.appMode === 'live';
+  const modeBtn = document.getElementById('btn-mode-toggle');
+  const modeLabel = document.getElementById('mode-pill-label');
+  if (modeBtn) {
+    modeBtn.classList.toggle('is-live', isLive);
+    modeBtn.classList.toggle('is-demo', !isLive);
+    modeBtn.setAttribute('aria-pressed', isLive ? 'true' : 'false');
+  }
+  if (modeLabel) {
+    modeLabel.textContent = isLive ? 'LIVE' : 'TRY / DEMO';
+  }
 
   const cur = appState.settings?.activeCurrency || 'INR';
   document.querySelectorAll('.cur-btn').forEach((btn) => {
@@ -175,6 +416,7 @@ function renderApp() {
   const main = document.getElementById('main-content');
   if (main) {
     switch (ui.activeTab) {
+      case 'analytics': main.innerHTML = renderAnalyticsTab(appState, ui); break;
       case 'manual': main.innerHTML = renderManualTab(appState, ui); break;
       case 'global': main.innerHTML = renderGlobalTab(appState, ui); break;
       case 'api': main.innerHTML = renderApiTab(appState, ui); break;
@@ -182,7 +424,7 @@ function renderApp() {
       case 'reels': main.innerHTML = renderReelsTab(appState, ui); break;
       case 'plans': main.innerHTML = renderPlansTab(appState, ui); break;
       case 'app': main.innerHTML = renderAppTab(appState, ui); break;
-      default: main.innerHTML = renderManualTab(appState, ui);
+      default: main.innerHTML = renderAnalyticsTab(appState, ui);
     }
   }
 
@@ -259,6 +501,7 @@ function localDealWon(state, lead) {
     existing.price = plan.price;
     existing.currency = plan.currency;
     existing.deliverables = `${plan.deliverables} + ${plan.bonus}`;
+    existing.isDemo = false;
     existing.isSample = false;
     existing.updatedAt = new Date().toISOString();
     return { ok: true, deduplicated: true, client: existing };
@@ -279,6 +522,7 @@ function localDealWon(state, lead) {
     paymentLinkId: '',
     clientBrief: '',
     deliveryPackage: null,
+    isDemo: false,
     isSample: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -381,6 +625,17 @@ async function saveRuntimeKeys(partial, label) {
 
 /* --- Click Handler --- */
 async function handleClick(e) {
+  if (e.target.closest('#btn-ai-voice-mic')) {
+    toggleVoiceCommand();
+    return;
+  }
+
+  if (e.target.closest('#btn-close-ai-drawer')) {
+    const drawer = document.getElementById('ai-cmd-drawer');
+    if (drawer) drawer.hidden = true;
+    return;
+  }
+
   const closeBtn = e.target.closest('[data-close-modal]');
   if (closeBtn) {
     closeModal(closeBtn.dataset.closeModal);
@@ -439,6 +694,74 @@ async function handleClick(e) {
   const action = actionEl.dataset.action;
 
   switch (action) {
+    case 'toggle-app-mode':
+    case 'set-app-mode': {
+      const nextMode = action === 'set-app-mode'
+        ? (actionEl.dataset.mode === 'live' ? 'live' : 'demo')
+        : (appState.settings?.appMode === 'live' ? 'demo' : 'live');
+      const res = await syncCall('/api/settings', {
+        method: 'PUT',
+        body: { appMode: nextMode },
+        localMutator: (s) => { s.settings.appMode = nextMode; return { ok: true }; }
+      });
+      if (res.ok) {
+        showToast(
+          nextMode === 'live'
+            ? '● LIVE MODE Activated — real configured APIs armed, demo simulations blocked.'
+            : '🧪 TRY / DEMO MODE Active — safe sandbox enabled, outbound sends paused.',
+          nextMode === 'live' ? 'success' : 'info'
+        );
+      }
+      break;
+    }
+
+    case 'ai-quick-cmd':
+      await executeMasterAiCommand(actionEl.dataset.cmd || '');
+      break;
+
+    case 'load-demo-data': {
+      const res = await syncCall('/api/state/load-demo', {
+        method: 'POST',
+        body: {},
+        localMutator: (s) => { localLoadDemoData(s); return { ok: true, state: s }; }
+      });
+      if (res.ok) showToast('✨ Sample demo data loaded (genuine records untouched ✓).', 'success');
+      break;
+    }
+
+    case 'layout-move-widget':
+      moveWidgetByDelta(actionEl.dataset.widgetId, actionEl.dataset.dir);
+      break;
+
+    case 'layout-toggle-widget': {
+      const layout = normalizeLayoutConfig(appState.layoutConfig);
+      const w = layout.widgets.find((item) => item.id === actionEl.dataset.widgetId);
+      if (w) {
+        w.visible = actionEl.dataset.visible === 'true';
+        await persistLayoutChange(layout, `${w.visible ? 'Shown' : 'Hidden'} "${w.title}"`);
+      }
+      break;
+    }
+
+    case 'layout-density': {
+      const layout = normalizeLayoutConfig(appState.layoutConfig);
+      layout.density = actionEl.dataset.density === 'compact' ? 'compact' : 'spacious';
+      await persistLayoutChange(layout, `Layout density set to ${layout.density} ✓`);
+      break;
+    }
+
+    case 'layout-accent': {
+      const layout = normalizeLayoutConfig(appState.layoutConfig);
+      layout.accentIntensity = ['minimal', 'normal', 'vibrant'].includes(actionEl.dataset.accent) ? actionEl.dataset.accent : 'normal';
+      await persistLayoutChange(layout, `Liquid glow set to ${layout.accentIntensity} ✓`);
+      break;
+    }
+
+    case 'layout-reset': {
+      await persistLayoutChange(normalizeLayoutConfig(null), 'Dashboard layout reset to defaults ✓');
+      break;
+    }
+
     case 'toggle-guide':
       ui.guideHidden = !ui.guideHidden;
       safeStorageSet(STORAGE_KEY_GUIDE_HIDDEN, ui.guideHidden ? '1' : '0');
@@ -956,49 +1279,17 @@ async function handleClick(e) {
       break;
 
     case 'confirm-clear-demo':
-      openConfirmModal(
-        'Saare demo leads, [SAMPLE] CRM clients, [SAMPLE] reviews aur demo counters clear kar dein? Aapke Plans, UPI, Settings, Emails aur Real Clients safe rahenge.',
-        async () => {
-          const res = await syncCall('/api/state/clear-demo', {
-            method: 'POST',
-            body: {},
-            localMutator: (s) => {
-              const nowIso = new Date().toISOString();
-              s.leads = (s.leads || []).filter((l) => !l.isSample && !/^lead-10[1-5]$/.test(l.id));
-              s.crmClients = (s.crmClients || []).filter((c) => !c.isSample);
-              s.reviews = (s.reviews || []).filter((r) => !r.isSample);
-              for (const ib of s.inboxes || []) {
-                ib.sentToday = 0; ib.consecutiveFailures = 0; ib.cooldownUntil = null; ib.lastError = ''; ib.health = 100;
-              }
-              localNormalizeInboxes(s.inboxes || []);
-              s.stalledEmailQueue = [];
-              s.webhookEvents = [];
-              s.emailFailoverLog = [{ at: nowIso, event: 'CLEAN_LIVE_READY', detail: 'Demo data cleared. Ready for live clients.' }];
-              for (const a of s.executionAgents || []) a.runsToday = 0;
-              for (const h of s.parallelHunts || []) h.leadsFound = 0;
-              if (s.reelsGrowth) {
-                s.reelsGrowth.approved = false;
-                s.reelsGrowth.youtubePostedRegistry = [];
-                s.reelsGrowth.instagramPostHistory = [];
-                s.reelsGrowth.reelsCatalog = [];
-                s.reelsGrowth.activityLog = [{ at: nowIso, level: 'info', message: 'Demo reels cleared. Module locked until approved.' }];
-              }
-              return { ok: true, state: s };
-            }
-          });
-          if (res.ok) showToast('🧹 Saara demo data clear ho gaya! Ab clean live workspace ready hai.', 'success');
-        }
-      );
+      openClearDemoConfirm();
       break;
 
     case 'confirm-reset-state':
-      openConfirmModal('Demo data wapas restore karna chahte hain?', async () => {
+      openConfirmModal('Restore full factory defaults (replaces current state)?', async () => {
         const res = await syncCall('/api/state/reset', {
           method: 'POST',
           body: {},
           localMutator: () => { appState = createLocalSeedState(); return { ok: true, state: appState }; }
         });
-        if (res.ok) showToast('Demo state restored.', 'success');
+        if (res.ok) showToast('Factory defaults restored.', 'success');
       });
       break;
 
@@ -1014,6 +1305,15 @@ async function handleChange(e) {
   if (!action) return;
 
   switch (action) {
+    case 'layout-toggle-checkbox': {
+      const layout = normalizeLayoutConfig(appState.layoutConfig);
+      const w = layout.widgets.find((item) => item.id === el.dataset.widgetId);
+      if (w) {
+        w.visible = Boolean(el.checked);
+        await persistLayoutChange(layout, `${w.visible ? 'Shown' : 'Hidden'} "${w.title}"`);
+      }
+      break;
+    }
     case 'change-lead-plan': {
       const id = el.dataset.leadId;
       const planId = el.value;
@@ -1073,7 +1373,36 @@ async function handleSubmit(e) {
   const form = e.target;
   if (!form || form.tagName !== 'FORM') return;
   e.preventDefault();
+
+  // 0. Floating Master AI Control Agent Command Bar
+  if (form.id === 'form-master-ai-cmd') {
+    const inp = document.getElementById('input-master-ai-cmd');
+    await executeMasterAiCommand(inp ? inp.value : '');
+    return;
+  }
+
   const data = Object.fromEntries(new FormData(form).entries());
+
+  // 0B. Agent & Automation Rules Form
+  if (form.id === 'form-automation-rules') {
+    const defaultEmailCap = safeNumber(data.defaultEmailCap, 15, { min: 1, max: 50 });
+    const warmupRampEnabled = data.warmupRampEnabled === 'true';
+    const enforceUkSpelling = data.enforceUkSpelling === 'true';
+    const defaultLanguage = ['hinglish', 'english_us', 'english_uk'].includes(data.defaultLanguage) ? data.defaultLanguage : 'hinglish';
+    const res = await syncCall('/api/settings', {
+      method: 'PUT',
+      body: { defaultEmailCap, warmupRampEnabled, enforceUkSpelling, defaultLanguage },
+      localMutator: (s) => {
+        s.settings.defaultEmailCap = defaultEmailCap;
+        s.settings.warmupRampEnabled = warmupRampEnabled;
+        s.settings.enforceUkSpelling = enforceUkSpelling;
+        s.settings.defaultLanguage = defaultLanguage;
+        return { ok: true };
+      }
+    });
+    if (res.ok) showToast('🤖 Agent & Automation rules saved ✓', 'success');
+    return;
+  }
 
   // 1. Bulk Replace All Demo Emails With User's Real Emails
   if (form.id === 'form-replace-all-emails') {
@@ -1151,8 +1480,12 @@ async function handleSubmit(e) {
       BREVO_API_KEY: String(data.BREVO_API_KEY || '').trim(),
       RESEND_API_KEY: String(data.RESEND_API_KEY || '').trim(),
       GAS_EMAIL_RELAY_URL: String(data.GAS_EMAIL_RELAY_URL || '').trim(),
-      GAS_EMAIL_RELAY_SECRET: String(data.GAS_EMAIL_RELAY_SECRET || '').trim()
-    }, 'Email Sending API Keys');
+      GAS_EMAIL_RELAY_SECRET: String(data.GAS_EMAIL_RELAY_SECRET || '').trim(),
+      SMTP_HOST: String(data.SMTP_HOST || '').trim(),
+      SMTP_PORT: String(data.SMTP_PORT || '465').trim(),
+      SMTP_USER: String(data.SMTP_USER || '').trim(),
+      SMTP_PASS: String(data.SMTP_PASS || '').trim()
+    }, 'Email & SMTP API Keys');
     return;
   }
   if (form.id === 'form-api-razorpay') {
@@ -1168,7 +1501,8 @@ async function handleSubmit(e) {
       META_VERIFY_TOKEN: String(data.META_VERIFY_TOKEN || '').trim(),
       META_APP_SECRET: String(data.META_APP_SECRET || '').trim(),
       META_IG_ACCESS_TOKEN: String(data.META_IG_ACCESS_TOKEN || '').trim(),
-      META_WA_ACCESS_TOKEN: String(data.META_WA_ACCESS_TOKEN || '').trim()
+      META_WA_ACCESS_TOKEN: String(data.META_WA_ACCESS_TOKEN || '').trim(),
+      META_WA_PHONE_NUMBER_ID: String(data.META_WA_PHONE_NUMBER_ID || '').trim()
     }, 'Meta Instagram & WhatsApp Keys');
     return;
   }
@@ -1205,6 +1539,8 @@ async function handleSubmit(e) {
           stage: 1,
           lastClientReply: '',
           lastAiReply: '',
+          isDemo: false,
+          isSample: false,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
         });
@@ -1213,7 +1549,7 @@ async function handleSubmit(e) {
     });
     if (res.ok) {
       ui.showAddLeadForm = false;
-      showToast(`Added ${name} to Queue ✓`, 'success');
+      showToast(`Added genuine lead "${name}" to Queue ✓`, 'success');
     }
     return;
   }
@@ -1314,6 +1650,12 @@ async function handleSubmit(e) {
     return;
   }
 
+  if (form.id === 'form-sim-ig' || form.id === 'form-sim-wa' || form.id === 'form-sim-lead' || form.id === 'form-sim-rzp') {
+    if (appState.settings?.appMode === 'live') {
+      showToast('Demo simulations are blocked in LIVE MODE. Switch to TRY / DEMO Mode to test.', 'warning');
+      return;
+    }
+  }
   if (form.id === 'form-sim-ig') {
     const res = await syncCall('/api/webhooks/simulate/instagram', { method: 'POST', body: data });
     if (res.ok) showToast(res.simulation?.triggered ? `IG Triggered (${res.simulation.keyword})!` : res.simulation?.reason || 'Processed.', 'success');
@@ -1420,7 +1762,7 @@ async function handleSubmit(e) {
       body: { clientName: data.clientName, rating: safeNumber(data.rating, 5, { min: 1, max: 5 }), quote: data.quote },
       localMutator: (s) => {
         if (!String(data.clientName || '').trim() || !String(data.quote || '').trim()) return { ok: false, error: 'Name & feedback required.' };
-        s.reviews.unshift({ id: `rev-${Date.now()}`, clientName: data.clientName.trim(), market: 'IN', rating: safeNumber(data.rating, 5), quote: data.quote.trim(), isSample: false, createdAt: new Date().toISOString() });
+        s.reviews.unshift({ id: `rev-${Date.now()}`, clientName: data.clientName.trim(), market: 'IN', rating: safeNumber(data.rating, 5), quote: data.quote.trim(), isDemo: false, isSample: false, createdAt: new Date().toISOString() });
         return { ok: true };
       }
     });
@@ -1464,14 +1806,77 @@ async function handleSubmit(e) {
   }
 }
 
+/* --- Safe Grip-Handle Drag-and-Drop Widget Reordering (Never Hijacks Normal Clicks/Scrolls!) --- */
+function bindWidgetDragAndDrop() {
+  document.addEventListener('dragstart', (e) => {
+    const handle = e.target.closest('.drag-handle[data-drag-widget]');
+    if (!handle) return;
+    const widgetId = handle.dataset.dragWidget;
+    ui.dragWidgetId = widgetId;
+    const card = handle.closest('[data-widget-id]');
+    if (card) card.classList.add('is-dragging');
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', widgetId);
+    }
+  });
+
+  document.addEventListener('dragover', (e) => {
+    if (!ui.dragWidgetId) return;
+    const target = e.target.closest('[data-widget-id]');
+    if (!target || target.dataset.widgetId === ui.dragWidgetId) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    document.querySelectorAll('.is-drag-over').forEach((el) => {
+      if (el !== target) el.classList.remove('is-drag-over');
+    });
+    target.classList.add('is-drag-over');
+  });
+
+  document.addEventListener('dragleave', (e) => {
+    const target = e.target.closest('[data-widget-id]');
+    if (target && !target.contains(e.relatedTarget)) {
+      target.classList.remove('is-drag-over');
+    }
+  });
+
+  document.addEventListener('drop', (e) => {
+    if (!ui.dragWidgetId) return;
+    const target = e.target.closest('[data-widget-id]');
+    const sourceId = ui.dragWidgetId;
+    ui.dragWidgetId = null;
+    document.querySelectorAll('.is-dragging, .is-drag-over').forEach((el) => {
+      el.classList.remove('is-dragging', 'is-drag-over');
+    });
+    if (!target) return;
+    e.preventDefault();
+    const targetId = target.dataset.widgetId;
+    if (sourceId && targetId && sourceId !== targetId) {
+      reorderWidgets(sourceId, targetId);
+    }
+  });
+
+  document.addEventListener('dragend', () => {
+    ui.dragWidgetId = null;
+    document.querySelectorAll('.is-dragging, .is-drag-over').forEach((el) => {
+      el.classList.remove('is-dragging', 'is-drag-over');
+    });
+  });
+}
+
 /* --- Boot --- */
 async function init() {
   document.addEventListener('click', handleClick);
   document.addEventListener('change', handleChange);
   document.addEventListener('submit', handleSubmit);
+  bindWidgetDragAndDrop();
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') ['coach-modal', 'fulfillment-modal', 'install-modal', 'confirm-modal'].forEach(closeModal);
+    if (e.key === 'Escape') {
+      ['coach-modal', 'fulfillment-modal', 'install-modal', 'confirm-modal'].forEach(closeModal);
+      const drawer = document.getElementById('ai-cmd-drawer');
+      if (drawer) drawer.hidden = true;
+    }
   });
   document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
     backdrop.addEventListener('click', (e) => {
@@ -1493,11 +1898,18 @@ async function init() {
     appState = res.state;
     ui.serverIntegrations = res.integrations || {};
     ui.offlineMode = false;
-    persistLocalMirror();
   } else {
     appState = loadLocalMirror();
     ui.offlineMode = true;
   }
+
+  // Hydrate persisted custom localStorage layout so reload always preserves drag-and-drop order
+  if (safeStorageGet(STORAGE_KEY_LAYOUT, null)) {
+    appState.layoutConfig = loadLocalLayout();
+  } else {
+    appState.layoutConfig = normalizeLayoutConfig(appState.layoutConfig);
+  }
+  persistLocalMirror();
   renderApp();
 }
 

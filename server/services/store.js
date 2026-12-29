@@ -48,6 +48,10 @@ export class StateStore {
       ...defaults,
       ...existing,
       settings: { ...defaults.settings, ...(existing.settings || {}) },
+      layoutConfig: existing.layoutConfig && Array.isArray(existing.layoutConfig.widgets)
+        ? { ...defaults.layoutConfig, ...existing.layoutConfig }
+        : defaults.layoutConfig,
+      analyticsSeries: Array.isArray(existing.analyticsSeries) ? existing.analyticsSeries : defaults.analyticsSeries,
       reelsGrowth: { ...defaults.reelsGrowth, ...(existing.reelsGrowth || {}) },
       strategyDirective: { ...defaults.strategyDirective, ...(existing.strategyDirective || {}) },
       plans: Array.isArray(existing.plans) && existing.plans.length > 0 ? existing.plans : defaults.plans,

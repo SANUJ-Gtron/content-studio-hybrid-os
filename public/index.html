@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Content Studio — Hybrid OS | High-Velocity Content Agency System</title>
-  <meta name="description" content="Content Studio — Hybrid OS: Black & Gold AI-assisted content agency operating system for product descriptions, viral hooks, WhatsApp sales scripts, multi-inbox cold email auto-failover, and CRM." />
+  <meta name="description" content="Content Studio — Hybrid OS: Luxury Liquid-Glass AI agency operating system with Floating Voice/Text Master AI Control, Real-Time Analytics, Multi-Inbox Auto-Failover, and Genuine-Only Live Mode." />
   <meta name="theme-color" content="#0b0d10" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -15,43 +15,79 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.svg" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
-<body>
+<body class="accent-normal density-spacious">
+  <!-- GPU-Accelerated Liquid Flow Obsidian · Gold · Emerald Ambient Backdrop -->
+  <div class="liquid-bg" aria-hidden="true">
+    <div class="liquid-blob blob-gold"></div>
+    <div class="liquid-blob blob-emerald"></div>
+    <div class="liquid-blob blob-amber"></div>
+  </div>
+
   <div id="app-shell" class="app-shell">
-    <!-- Sticky Top Header & Desktop Navigation -->
+    <!-- Sticky Frosted-Glass Top Header & Desktop Navigation -->
     <header class="topbar" role="banner">
       <div class="topbar-inner">
         <div class="brand-cluster">
-          <div class="brand-emblem" aria-hidden="true">CS</div>
+          <!-- Bespoke Golden Fountain-Pen Nib + Editorial Spark Vector Crest -->
+          <div class="brand-crest" aria-hidden="true" title="Content Studio — Hybrid OS">
+            <svg viewBox="0 0 64 64" width="36" height="36" class="brand-crest-svg">
+              <defs>
+                <linearGradient id="hdr-gold" x1="10%" y1="5%" x2="90%" y2="95%">
+                  <stop offset="0%" stop-color="#F7E08B"/>
+                  <stop offset="50%" stop-color="#D4AF37"/>
+                  <stop offset="100%" stop-color="#9C7214"/>
+                </linearGradient>
+                <linearGradient id="hdr-bevel" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#FFF5CC"/>
+                  <stop offset="55%" stop-color="#E5C158"/>
+                  <stop offset="100%" stop-color="#7D580E"/>
+                </linearGradient>
+              </defs>
+              <path d="M32 3 L55 13 L59 36 L32 61 L5 36 L9 13 Z" fill="rgba(212,175,55,0.10)" stroke="url(#hdr-gold)" stroke-width="2.4"/>
+              <path d="M32 9 L33.6 14 L38.6 15.6 L33.6 17.2 L32 22.2 L30.4 17.2 L25.4 15.6 L30.4 14 Z" fill="url(#hdr-bevel)"/>
+              <path d="M32 20.5 L44.5 34.5 L38.5 50 L25.5 50 L19.5 34.5 Z" fill="url(#hdr-gold)"/>
+              <line x1="32" y1="20.5" x2="32" y2="37" stroke="#0B0D10" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="32" cy="39" r="3" fill="#0B0D10" stroke="#F7E08B" stroke-width="1"/>
+              <rect x="24" y="52" width="16" height="2.6" rx="1.3" fill="url(#hdr-bevel)"/>
+            </svg>
+          </div>
           <div class="brand-copy">
-            <h1 class="brand-title" id="brand-agency-name">Content Studio</h1>
-            <span class="brand-subtitle">Hybrid OS · 20/Day Closer</span>
+            <h1 class="brand-title" id="brand-agency-name">CONTENT STUDIO</h1>
+            <span class="brand-os-pill">HYBRID OS</span>
           </div>
         </div>
 
-        <!-- Desktop Single-Row Top Navigation (>= 768px) -->
+        <!-- Desktop Single-Row Top Navigation (>= 1080px) -->
         <nav class="desktop-nav" aria-label="Primary Navigation">
-          <button type="button" class="nav-tab is-active" data-tab="manual" id="nav-desktop-manual">Manual + AI Reply</button>
-          <button type="button" class="nav-tab" data-tab="global" id="nav-desktop-global">Global AI &amp; Multi-Hunt</button>
-          <button type="button" class="nav-tab" data-tab="api" id="nav-desktop-api">API Automation</button>
-          <button type="button" class="nav-tab" data-tab="crm" id="nav-desktop-crm">CRM &amp; Payments</button>
-          <button type="button" class="nav-tab" data-tab="reels" id="nav-desktop-reels">AI Reels &amp; Ads</button>
-          <button type="button" class="nav-tab" data-tab="plans" id="nav-desktop-plans">Plans Manager</button>
-          <button type="button" class="nav-tab" data-tab="app" id="nav-desktop-app">App</button>
+          <button type="button" class="nav-tab is-active" data-tab="analytics" id="nav-desktop-analytics">Analytics</button>
+          <button type="button" class="nav-tab" data-tab="manual" id="nav-desktop-manual">Manual + AI</button>
+          <button type="button" class="nav-tab" data-tab="global" id="nav-desktop-global">Agents</button>
+          <button type="button" class="nav-tab" data-tab="api" id="nav-desktop-api">API Auto</button>
+          <button type="button" class="nav-tab" data-tab="crm" id="nav-desktop-crm">CRM</button>
+          <button type="button" class="nav-tab" data-tab="reels" id="nav-desktop-reels">Reels &amp; Ads</button>
+          <button type="button" class="nav-tab" data-tab="plans" id="nav-desktop-plans">Plans</button>
+          <button type="button" class="nav-tab" data-tab="app" id="nav-desktop-app">Settings</button>
         </nav>
 
-        <!-- Compact Global Controls -->
+        <!-- Global Mode Pill (TRY/DEMO vs LIVE) + Currency + Install -->
         <div class="topbar-actions">
+          <button type="button" class="mode-pill is-demo" id="btn-mode-toggle" data-action="toggle-app-mode" title="Toggle between Try / Demo Mode and Live Production Mode">
+            <span class="mode-dot" aria-hidden="true"></span>
+            <span id="mode-pill-label">TRY / DEMO</span>
+          </button>
+
           <div class="currency-toggle" role="group" aria-label="Active Currency">
             <button type="button" class="cur-btn is-active" data-currency="INR" id="btn-cur-inr">₹ INR</button>
             <button type="button" class="cur-btn" data-currency="USD" id="btn-cur-usd">$ USD</button>
           </div>
-          <button type="button" class="btn-icon-pill" id="btn-open-install-modal" title="Install PWA / Offline Guide">
-            <span aria-hidden="true">📲</span><span class="hide-sm">Install</span>
+
+          <button type="button" class="btn-icon-pill" id="btn-open-install-modal" title="Install PWA / Offline Guide" aria-label="Install App">
+            <span aria-hidden="true">📲</span><span class="hide-xl">Install</span>
           </button>
         </div>
       </div>
 
-      <!-- Compact Live Status Strip -->
+      <!-- Compact Live Status Ribbon -->
       <div class="status-ribbon" id="status-ribbon">
         <div class="status-ribbon-inner" id="status-ribbon-content"></div>
       </div>
@@ -65,11 +101,62 @@
       </div>
     </main>
 
-    <!-- Mobile & Tablet Fixed Bottom Navigation (< 768px) -->
+    <!-- Floating Master AI Control Agent Bar (Text + Voice Commands — Always Accessible) -->
+    <section class="ai-command-dock" id="ai-command-dock" aria-label="Master AI Control Agent">
+      <div class="ai-cmd-drawer" id="ai-cmd-drawer" hidden>
+        <div class="ai-cmd-drawer-head">
+          <span class="ai-cmd-drawer-title" id="ai-cmd-drawer-title">✨ Master AI Control Agent</span>
+          <button type="button" class="btn-close-mini" id="btn-close-ai-drawer" aria-label="Close AI response">✕</button>
+        </div>
+        <div class="ai-cmd-drawer-body" id="ai-cmd-drawer-body"></div>
+        <div class="ai-cmd-suggestions" id="ai-cmd-suggestions">
+          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Switch to Live Mode">● Live Mode</button>
+          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Change 999 plan to 1099">💎 999 → 1099</button>
+          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="CRM kholo">💼 CRM Kholo</button>
+          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Clear Demo Data">🧹 Clear Demo</button>
+          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Switch to compact layout">📐 Compact UI</button>
+        </div>
+      </div>
+
+      <div class="ai-voice-transcript" id="ai-voice-transcript" hidden>
+        <span class="voice-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span id="ai-voice-live-text">Listening… speak in English or Hinglish</span>
+      </div>
+
+      <form class="ai-command-bar" id="form-master-ai-cmd" autocomplete="off">
+        <span class="ai-cmd-spark" aria-hidden="true">✦</span>
+        <input
+          type="text"
+          id="input-master-ai-cmd"
+          class="ai-cmd-input"
+          placeholder="Ask AI Agent: 'Switch to Live Mode', 'Change 999 plan to 1099', 'CRM kholo'…"
+          aria-label="Command Master AI Agent"
+        />
+        <button type="button" class="ai-cmd-mic" id="btn-ai-voice-mic" title="Voice Command (English / Hinglish)" aria-label="Voice Command">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="2" width="6" height="12" rx="3"/>
+            <path d="M5 10a7 7 0 0 0 14 0"/>
+            <line x1="12" y1="19" x2="12" y2="22"/>
+          </svg>
+        </button>
+        <button type="submit" class="ai-cmd-send" id="btn-ai-cmd-send" title="Run AI Command (Enter)" aria-label="Send AI Command">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="5" y1="12" x2="19" y2="12"/>
+            <polyline points="12 5 19 12 12 19"/>
+          </svg>
+        </button>
+      </form>
+    </section>
+
+    <!-- Mobile & Tablet Fixed Bottom Navigation (< 1080px) -->
     <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
-      <button type="button" class="mob-nav-btn is-active" data-tab="manual" id="nav-mob-manual">
+      <button type="button" class="mob-nav-btn is-active" data-tab="analytics" id="nav-mob-analytics">
+        <span class="mob-icon" aria-hidden="true">📊</span>
+        <span class="mob-label">Stats</span>
+      </button>
+      <button type="button" class="mob-nav-btn" data-tab="manual" id="nav-mob-manual">
         <span class="mob-icon" aria-hidden="true">💬</span>
-        <span class="mob-label">Manual</span>
+        <span class="mob-label">DM</span>
       </button>
       <button type="button" class="mob-nav-btn" data-tab="global" id="nav-mob-global">
         <span class="mob-icon" aria-hidden="true">🌐</span>
@@ -93,7 +180,7 @@
       </button>
       <button type="button" class="mob-nav-btn" data-tab="app" id="nav-mob-app">
         <span class="mob-icon" aria-hidden="true">⚙️</span>
-        <span class="mob-label">App</span>
+        <span class="mob-label">Setup</span>
       </button>
     </nav>
   </div>
@@ -112,7 +199,7 @@
     </div>
   </div>
 
-  <!-- Dedicated 7. Service Fulfillment AI Agent Modal (Client Brief -> Complete Services) -->
+  <!-- Dedicated 7. Service Fulfillment AI Agent Modal -->
   <div class="modal-backdrop" id="fulfillment-modal" hidden role="dialog" aria-modal="true" aria-labelledby="fulfillment-modal-title">
     <div class="modal-panel modal-panel-lg">
       <div class="modal-header">
@@ -132,7 +219,7 @@
       <div class="modal-header">
         <div>
           <h2 id="install-modal-title" class="modal-title">Install Content Studio App (PWA)</h2>
-          <p class="modal-subtitle">Use like a native app on Android, iPhone, Tablet, or PC — plus offline HTML backup</p>
+          <p class="modal-subtitle">Native-app feel on Android, iPhone, Tablet, or PC — plus single-file offline HTML</p>
         </div>
         <button type="button" class="btn-close-modal" data-close-modal="install-modal" aria-label="Close Install Guide">✕</button>
       </div>
@@ -151,17 +238,17 @@
             <ol>
               <li>Open this URL in Safari.</li>
               <li>Tap the <strong>Share icon</strong> (bottom bar).</li>
-              <li>Scroll and tap <strong>Add to Home Screen</strong> → <strong>Add</strong>.</li>
+              <li>Tap <strong>Add to Home Screen</strong> → <strong>Add</strong>.</li>
             </ol>
           </article>
           <article class="install-card">
             <h3>Desktop (Chrome / Edge)</h3>
-            <p>Click the install button below or the computer-download icon inside your browser address bar.</p>
+            <p>Click the install button below or the install icon inside your browser address bar.</p>
             <button type="button" class="btn btn-gold btn-full" id="btn-trigger-pwa-install">Install Desktop / Mobile App</button>
           </article>
           <article class="install-card">
             <h3>Standalone Offline HTML</h3>
-            <p>Need a zero-internet single-file backup? Download the full standalone HTML version that runs straight from your device storage.</p>
+            <p>Download the zero-internet single-file version that runs straight from device storage.</p>
             <a class="btn btn-outline btn-full" href="/content-studio-standalone.html" download="content-studio-hybrid-os.html" id="btn-download-standalone-modal">Download Standalone HTML</a>
           </article>
         </div>
@@ -169,7 +256,7 @@
     </div>
   </div>
 
-  <!-- In-Page Confirmation Modal (Zero browser alert/confirm/prompt popups!) -->
+  <!-- In-Page Confirmation Modal -->
   <div class="modal-backdrop" id="confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
     <div class="modal-panel modal-panel-sm">
       <div class="modal-header">

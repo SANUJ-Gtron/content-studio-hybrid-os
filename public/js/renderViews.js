@@ -5,16 +5,27 @@ import {
   calculateScaleMetrics,
   computeCommentToDmPct,
   computeCrmKpis,
+  countGenuineAndDemo,
   escapeHtml,
   findPlanOrFocus,
   findStarterPlan,
   formatMoney,
   hasDemoEmails,
   hasDemoRecords,
+  isDemoItem,
   loadLocalApiKeys,
+  normalizeLayoutConfig,
   safeDivide,
   safeNumber
 } from './clientEngine.js';
+import {
+  renderEditorialHeroSvg,
+  renderInboxHealthChart,
+  renderOutreachFunnelChart,
+  renderPlanMixDonutChart,
+  renderRevenueTrendChart,
+  renderVelocityGaugeWidget
+} from './charts.js';
 
 const MARKET_FLAGS = { IN: '🇮🇳', US: '🇺🇸', UK: '🇬🇧', UAE: '🇦🇪', EU: '🇪🇺' };
 
@@ -40,6 +51,7 @@ function statusBadgeClass(status) {
 
 export function renderStatusRibbon(state, { offlineMode }) {
   const cur = state.settings.activeCurrency || 'INR';
+  const isLive = state.settings.appMode === 'live';
   const focus = findPlanOrFocus(state.plans, null, cur);
   const kpis = computeCrmKpis(state);
   const activeInbox = (state.inboxes || []).find((i) => i.status === 'SENDING NOW');
@@ -47,14 +59,129 @@ export function renderStatusRibbon(state, { offlineMode }) {
   const demoExists = hasDemoRecords(state);
 
   return `
+    <span class="ribbon-pill">${isLive ? '<strong style="color:var(--emerald);">● LIVE MODE</strong>' : '<strong style="color:var(--amber);">TRY / DEMO</strong>'}</span>
     <span class="ribbon-pill">Focus: <strong>★ ${escapeHtml(focus?.name || 'Growth')} (${escapeHtml(formatMoney(focus?.price || 999, cur))})</strong></span>
     <span class="ribbon-pill">Inbox: <strong>${escapeHtml(activeInbox ? `${activeInbox.label} (${activeInbox.sentToday}/${activeInbox.dailyCap})` : 'All Capped')}</strong></span>
     <span class="ribbon-pill">Sprint: <strong>${kpis.realClosedCount}/${safeNumber(state.settings.weeklySprintGoal, 10)}</strong></span>
     <span class="ribbon-pill">Reels: <strong>${reelsLocked ? 'LOCKED' : 'LIVE'}</strong></span>
-    <span class="ribbon-pill">${offlineMode ? 'Mode: <strong>Offline</strong>' : 'Sync: <strong>Live ✓</strong>'}</span>
-    <button type="button" class="badge badge-gold" style="cursor:pointer;" data-action="jump-setup" data-section="setup-apis-card">🔑 Setup &amp; APIs</button>
-    <button type="button" class="badge badge-sky" style="cursor:pointer;" data-action="jump-setup" data-section="setup-emails-card">✉️ My Emails</button>
+    <span class="ribbon-pill">${offlineMode ? 'Sync: <strong>Local</strong>' : 'Sync: <strong>Live ✓</strong>'}</span>
+    <button type="button" class="badge badge-gold" style="cursor:pointer;" data-action="jump-setup" data-section="setup-apis-card">🔑 APIs</button>
+    <button type="button" class="badge badge-sky" style="cursor:pointer;" data-action="jump-setup" data-section="settings-layout-card">🧩 Layout</button>
     ${demoExists ? '<button type="button" class="badge badge-amber" style="cursor:pointer;" data-action="confirm-clear-demo" id="btn-ribbon-clear-demo">🧹 Clear Demo</button>' : ''}
+  `;
+}
+
+/* ============================================================================
+   TAB 0 (FLAGSHIP LANDING): ANIMATED REAL-TIME ANALYTICS DASHBOARD
+   - 5 Smooth Animated SVG Charts (Revenue, Funnel, Plan Mix, Inbox Health, Velocity)
+   - Drag-and-Drop Widget Reordering (Grip Handle + Touch Up/Down Controls)
+   - 100% Graceful Zero-State Rendering when Genuine-Only Mode is Active
+   ============================================================================ */
+export function renderAnalyticsTab(state, ui) {
+  const cur = state.settings.activeCurrency || 'INR';
+  const isLive = state.settings.appMode === 'live';
+  const kpis = computeCrmKpis(state);
+  const counts = countGenuineAndDemo(state);
+  const layout = normalizeLayoutConfig(state.layoutConfig);
+  const visibleWidgets = layout.widgets.filter((w) => w.visible);
+  const totalInboxSent = (state.inboxes || []).reduce((s, ib) => s + safeNumber(ib.sentToday, 0), 0);
+  const totalInboxCap = (state.inboxes || []).reduce((s, ib) => s + safeNumber(ib.dailyCap, 15), 0);
+  const demoExists = hasDemoRecords(state);
+
+  const renderWidgetBody = (widgetId) => {
+    switch (widgetId) {
+      case 'widget-revenue-trend': return renderRevenueTrendChart(state, cur);
+      case 'widget-funnel': return renderOutreachFunnelChart(state);
+      case 'widget-plan-mix': return renderPlanMixDonutChart(state);
+      case 'widget-inbox-health': return renderInboxHealthChart(state);
+      case 'widget-velocity-gauge': return renderVelocityGaugeWidget(state);
+      default: return '<div class="empty-chart-note">Widget ready.</div>';
+    }
+  };
+
+  return `
+    ${renderQuickStartBar(state, ui)}
+
+    <!-- Luxury Obsidian-Gold Studio Editorial Hero Banner -->
+    <section class="studio-hero-banner" aria-label="Content Studio Overview">
+      ${renderEditorialHeroSvg()}
+      <div style="position:relative; z-index:1; max-width:660px;">
+        <div class="btn-row" style="margin-bottom:8px;">
+          <span class="badge ${isLive ? 'badge-green' : 'badge-amber'}">${isLive ? '● LIVE PRODUCTION MODE' : '🧪 TRY / DEMO SANDBOX'}</span>
+          <span class="badge badge-gold">Genuine: ${counts.totalGenuine} · Demo: ${counts.totalDemo}</span>
+        </div>
+        <h2 class="section-title" style="font-size:24px;">Real-Time Agency Analytics &amp; Command Center</h2>
+        <p class="section-sub">Drag any widget by its <strong>⋮⋮</strong> grip handle to customize your dashboard, or command the <strong>Floating AI Agent Bar</strong> below by voice or text.</p>
+      </div>
+      <div class="btn-row" style="position:relative; z-index:1;">
+        <button type="button" class="btn btn-gold" data-tab="manual">💬 Open Manual DM Queue</button>
+        <button type="button" class="btn btn-outline" data-action="jump-setup" data-section="settings-layout-card">🧩 Customize Layout</button>
+        ${demoExists
+          ? '<button type="button" class="btn btn-sm btn-ghost" data-action="confirm-clear-demo">🧹 Clear Demo</button>'
+          : '<button type="button" class="btn btn-sm btn-ghost" data-action="load-demo-data">✨ Load Demo</button>'}
+      </div>
+    </section>
+
+    <!-- Live Top KPIs (Strict INR vs USD Separation) -->
+    <div class="grid-4">
+      <div class="kpi-tile">
+        <div class="kpi-label">🇮🇳 India Booked (INR)</div>
+        <div class="kpi-value">${escapeHtml(formatMoney(kpis.inr.booked, 'INR'))}</div>
+        <div class="kpi-note">Collected: ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Due: ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}</div>
+      </div>
+      <div class="kpi-tile">
+        <div class="kpi-label">🌍 Global Booked (USD)</div>
+        <div class="kpi-value">${escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
+        <div class="kpi-note">Collected: ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · FX: ₹${kpis.fxUsdToInr}</div>
+      </div>
+      <div class="kpi-tile">
+        <div class="kpi-label">📬 Active Leads</div>
+        <div class="kpi-value is-amber">${(state.leads || []).length}</div>
+        <div class="kpi-note">${counts.genuineLeads} genuine · ${counts.demoLeads} demo</div>
+      </div>
+      <div class="kpi-tile">
+        <div class="kpi-label">⚡ Inbox Pool Today</div>
+        <div class="kpi-value is-green">${totalInboxSent}/${totalInboxCap}</div>
+        <div class="kpi-note">${(state.inboxes || []).length} safe sending IDs</div>
+      </div>
+    </div>
+
+    <!-- Drag-and-Drop Customizable Analytics Widgets -->
+    ${visibleWidgets.length === 0 ? `
+      <section class="card mt-lg" style="text-align:center;">
+        <p class="muted">All analytics widgets are currently hidden.</p>
+        <button type="button" class="btn btn-gold mt-sm" data-action="layout-reset">↺ Restore Default Widgets</button>
+      </section>
+    ` : `
+      <section class="dashboard-grid mt-lg" id="analytics-widget-grid" aria-label="Customizable Analytics Widgets">
+        ${visibleWidgets.map((w, idx) => `
+          <article
+            class="card widget-card ${idx === 0 && visibleWidgets.length % 2 === 1 ? 'widget-wide' : ''}"
+            data-widget-id="${escapeHtml(w.id)}"
+            data-dnd-group="analytics"
+          >
+            <div class="card-header">
+              <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                <span
+                  class="drag-handle"
+                  draggable="true"
+                  data-drag-widget="${escapeHtml(w.id)}"
+                  title="Drag to reorder widget"
+                  aria-label="Drag ${escapeHtml(w.title)}"
+                >⋮⋮</span>
+                <h3 class="card-title">${escapeHtml(w.title)}</h3>
+              </div>
+              <div class="btn-row" style="gap:4px;">
+                <button type="button" class="btn btn-sm btn-ghost" style="min-height:32px; padding:2px 8px;" data-action="layout-move-widget" data-widget-id="${escapeHtml(w.id)}" data-dir="up" ${idx === 0 ? 'disabled' : ''} title="Move widget up" aria-label="Move ${escapeHtml(w.title)} up">↑</button>
+                <button type="button" class="btn btn-sm btn-ghost" style="min-height:32px; padding:2px 8px;" data-action="layout-move-widget" data-widget-id="${escapeHtml(w.id)}" data-dir="down" ${idx === visibleWidgets.length - 1 ? 'disabled' : ''} title="Move widget down" aria-label="Move ${escapeHtml(w.title)} down">↓</button>
+                <button type="button" class="btn btn-sm btn-ghost" style="min-height:32px; padding:2px 8px;" data-action="layout-toggle-widget" data-widget-id="${escapeHtml(w.id)}" data-visible="false" title="Hide widget" aria-label="Hide ${escapeHtml(w.title)}">✕</button>
+              </div>
+            </div>
+            ${renderWidgetBody(w.id)}
+          </article>
+        `).join('')}
+      </section>
+    `}
   `;
 }
 
@@ -247,7 +374,7 @@ export function renderManualTab(state, ui) {
     <div class="lead-list">
       ${filtered.length === 0 ? `
         <div class="card">
-          <p class="muted">Abhi is list mein koi lead nahi hai. Upar <strong>➕ Naya Client Add Karein</strong> par click karke apna pehla client add karein.</p>
+          <p class="muted"><strong>Ready for your first genuine live lead</strong> — run a Live Hunt or click <strong>➕ Naya Client / Prospect Add Karein</strong> above.</p>
         </div>
       ` : filtered.map((lead) => {
         const plan = findPlanOrFocus(state.plans, lead.planId, lead.currency);
@@ -263,7 +390,7 @@ export function renderManualTab(state, ui) {
                   <span class="badge">${escapeHtml(lead.niche)}</span>
                   <span class="badge badge-sky">${escapeHtml(lead.channel)}</span>
                   <span class="badge ${statusBadgeClass(lead.status)}">${escapeHtml(lead.status)}</span>
-                  ${lead.isSample ? '<span class="badge badge-amber">DEMO</span>' : ''}
+                  ${isDemoItem(lead) ? '<span class="badge badge-amber">DEMO</span>' : '<span class="badge badge-green">GENUINE</span>'}
                 </div>
               </div>
               <div class="field" style="min-width: 165px;">
@@ -723,6 +850,7 @@ export function renderApiTab(state, ui) {
   const totalCap = inboxes.reduce((s, i) => s + safeNumber(i.dailyCap, 12), 0);
   const totalSent = inboxes.reduce((s, i) => s + safeNumber(i.sentToday, 0), 0);
   const demoEmailsActive = hasDemoEmails(state);
+  const isLive = state.settings?.appMode === 'live';
   const origin = typeof window !== 'undefined' && window.location.origin !== 'null'
     ? window.location.origin
     : 'https://your-content-studio.onrender.com';
@@ -741,6 +869,17 @@ export function renderApiTab(state, ui) {
       </div>
     </div>
 
+    <div class="policy-banner ${isLive ? 'is-unlocked' : ''}">
+      <div>
+        ${isLive
+          ? '<strong>● LIVE MODE ACTIVE:</strong> Real configured APIs/relays (Brevo, Resend, Gmail Relay, SMTP, Meta, Razorpay) are armed. Demo webhook simulators below are strictly blocked.'
+          : '<strong>🧪 TRY / DEMO MODE (Safe Sandbox):</strong> All email batches and webhook tests run safely in local simulation — ZERO real outbound emails or live payments are triggered.'}
+      </div>
+      <button type="button" class="btn btn-sm ${isLive ? 'btn-ghost' : 'btn-emerald'}" data-action="toggle-app-mode">
+        ${isLive ? 'Switch to Try / Demo' : 'Switch to ● LIVE Mode'}
+      </button>
+    </div>
+
     ${demoEmailsActive ? `
       <div class="policy-banner">
         <div><strong>Demo Emails Abhi Dikhe Rahe Hain:</strong> Niche kisi bhi inbox mein apna real email likh kar <strong>💾 Save</strong> dabayein, ya upar <strong>✏️ Bulk Replace Demo Emails</strong> par click karke ek saath sab badal dein!</div>
@@ -756,9 +895,9 @@ export function renderApiTab(state, ui) {
         </div>
         <div class="btn-row">
           <select class="inline-select" id="batch-size-select" data-action="set-batch-size" aria-label="Email batch size">
-            ${[4, 6, 10, 15, 25].map((n) => `<option value="${n}" ${safeNumber(ui.emailBatchSize, 6) === n ? 'selected' : ''}>Test Batch: ${n} emails</option>`).join('')}
+            ${[4, 6, 10, 15, 25].map((n) => `<option value="${n}" ${safeNumber(ui.emailBatchSize, 6) === n ? 'selected' : ''}>${isLive ? 'Live Batch' : 'Sandbox Batch'}: ${n} emails</option>`).join('')}
           </select>
-          <button type="button" class="btn btn-sm btn-emerald" id="btn-fire-batch" data-action="fire-email-batch" data-batch-size="${safeNumber(ui.emailBatchSize, 6)}">⚡ Fire Batch (${safeNumber(ui.emailBatchSize, 6)})</button>
+          <button type="button" class="btn btn-sm btn-emerald" id="btn-fire-batch" data-action="fire-email-batch" data-batch-size="${safeNumber(ui.emailBatchSize, 6)}">⚡ ${isLive ? 'Send Live Batch' : 'Simulate Batch'} (${safeNumber(ui.emailBatchSize, 6)})</button>
           <button type="button" class="btn btn-sm btn-ghost" data-action="reset-inbox-caps">🔄 Reset Counts</button>
         </div>
       </div>
@@ -823,7 +962,7 @@ export function renderApiTab(state, ui) {
             <div class="field">
               <label for="inbox-cap">Daily Limit (10-45)</label>
               <div class="btn-row">
-                <input class="input" id="inbox-cap" name="dailyCap" type="number" min="1" max="100" value="15" style="max-width:96px;" />
+                <input class="input" id="inbox-cap" name="dailyCap" type="number" min="1" max="100" value="${safeNumber(state.settings?.defaultEmailCap, 15)}" style="max-width:96px;" />
                 <button type="submit" class="btn btn-gold">+ Add Email</button>
               </div>
             </div>
@@ -837,7 +976,7 @@ export function renderApiTab(state, ui) {
           <h4 class="card-title" style="font-size:14px;">Auto-Failover Activity Log</h4>
           <div class="btn-row">
             <button type="button" class="btn btn-sm btn-outline" data-action="auto-heal-email">🩹 Auto-Heal</button>
-            <button type="button" class="btn btn-sm btn-ghost" data-action="fire-email-error-test">🧪 Test Error Switch</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="fire-email-error-test" ${isLive ? 'disabled title="Switch to TRY / DEMO Mode to run failover simulation"' : ''}>🧪 Test Error Switch</button>
           </div>
         </div>
         <div class="log-list" id="failover-log-list">
@@ -853,58 +992,61 @@ export function renderApiTab(state, ui) {
     <!-- CLEAN COLLAPSIBLE WEBHOOKS (Zero Developer Clutter!) -->
     <details class="accordion-card mt-md">
       <summary>
-        <span>🔌 Advanced Webhooks (Instagram Comment-to-DM · WhatsApp Opt-In · Form · Razorpay)</span>
-        <span class="badge badge-sky">4 Official Channels</span>
+        <span>🔌 Official Webhooks (Instagram Comment-to-DM · WhatsApp Opt-In · Form · Razorpay)</span>
+        <span class="badge ${isLive ? 'badge-green' : 'badge-sky'}">${isLive ? '● LIVE Endpoints Active' : '4 Sandbox Simulators Ready'}</span>
       </summary>
-      <div class="accordion-body grid-2">
-        <div class="inbox-card">
-          <strong>Instagram Comment-to-DM (Official Meta)</strong>
-          <span class="muted">Keywords: SAMPLE, PRICE, HOOKS, SCRIPTS (24h window only)</span>
-          <div class="code-snippet">POST ${escapeHtml(origin)}/webhook/meta/instagram</div>
-          <form id="form-sim-ig" class="form-grid" novalidate>
-            <input class="input" name="username" value="@d2c_founder_in" aria-label="IG username" />
-            <input class="input" name="commentText" value="Send SAMPLE please!" aria-label="IG comment" />
-            <button type="submit" class="btn btn-sm btn-outline">🧪 Test Trigger</button>
-          </form>
-        </div>
+      <div class="accordion-body">
+        ${isLive ? '<div class="helper-hint">LIVE MODE active: Demo webhook simulator buttons below are disabled to prevent test pollution. Use the live POST URLs directly with Meta &amp; Razorpay.</div>' : ''}
+        <div class="grid-2">
+          <div class="inbox-card">
+            <strong>Instagram Comment-to-DM (Official Meta)</strong>
+            <span class="muted">Keywords: SAMPLE, PRICE, HOOKS, SCRIPTS (24h window only)</span>
+            <div class="code-snippet">POST ${escapeHtml(origin)}/webhook/meta/instagram</div>
+            <form id="form-sim-ig" class="form-grid" novalidate>
+              <input class="input" name="username" value="@d2c_founder_in" aria-label="IG username" />
+              <input class="input" name="commentText" value="Send SAMPLE please!" aria-label="IG comment" />
+              <button type="submit" class="btn btn-sm btn-outline" ${isLive ? 'disabled' : ''}>🧪 Test Trigger</button>
+            </form>
+          </div>
 
-        <div class="inbox-card">
-          <strong>WhatsApp Business Cloud API (Opt-In Only)</strong>
-          <span class="muted">Cold non-opt-in sends automatically blocked (safe!)</span>
-          <div class="code-snippet">POST ${escapeHtml(origin)}/webhook/meta/whatsapp</div>
-          <form id="form-sim-wa" class="form-grid" novalidate>
-            <input class="input" name="phone" value="+91 98100 55210" aria-label="WA phone" />
-            <select class="select" name="optIn" aria-label="Opt-in status">
-              <option value="true">Opted-In (Allowed)</option>
-              <option value="false">Non-Opt-In Cold (Blocked)</option>
-            </select>
-            <button type="submit" class="btn btn-sm btn-outline">🧪 Test Guard</button>
-          </form>
-        </div>
+          <div class="inbox-card">
+            <strong>WhatsApp Business Cloud API (Opt-In Only)</strong>
+            <span class="muted">Cold non-opt-in sends automatically blocked (safe!)</span>
+            <div class="code-snippet">POST ${escapeHtml(origin)}/webhook/meta/whatsapp</div>
+            <form id="form-sim-wa" class="form-grid" novalidate>
+              <input class="input" name="phone" value="+91 98100 55210" aria-label="WA phone" />
+              <select class="select" name="optIn" aria-label="Opt-in status">
+                <option value="true">Opted-In (Allowed)</option>
+                <option value="false">Non-Opt-In Cold (Blocked)</option>
+              </select>
+              <button type="submit" class="btn btn-sm btn-outline" ${isLive ? 'disabled' : ''}>🧪 Test Guard</button>
+            </form>
+          </div>
 
-        <div class="inbox-card">
-          <strong>Website Form Lead Capture</strong>
-          <span class="muted">Website form se aaya lead sidha queue mein add hota hai</span>
-          <div class="code-snippet">POST ${escapeHtml(origin)}/webhook/new-lead</div>
-          <form id="form-sim-lead" class="form-grid" novalidate>
-            <input class="input" name="name" value="Aurelia Silk House" aria-label="Lead name" />
-            <input class="input" name="handle" value="+91 99201 88412" aria-label="Lead handle" />
-            <button type="submit" class="btn btn-sm btn-gold">🧪 Test Form Lead</button>
-          </form>
-        </div>
+          <div class="inbox-card">
+            <strong>Website Form Lead Capture</strong>
+            <span class="muted">Website form se aaya lead sidha queue mein add hota hai</span>
+            <div class="code-snippet">POST ${escapeHtml(origin)}/webhook/new-lead</div>
+            <form id="form-sim-lead" class="form-grid" novalidate>
+              <input class="input" name="name" value="Aurelia Silk House" aria-label="Lead name" />
+              <input class="input" name="handle" value="+91 99201 88412" aria-label="Lead handle" />
+              <button type="submit" class="btn btn-sm btn-gold" ${isLive ? 'disabled' : ''}>🧪 Test Form Lead</button>
+            </form>
+          </div>
 
-        <div class="inbox-card">
-          <strong>Razorpay Auto-Paid Sync</strong>
-          <span class="muted">Payment complete hote hi CRM mein Paid tick ho jata hai</span>
-          <div class="code-snippet">POST ${escapeHtml(origin)}/webhook/razorpay</div>
-          <form id="form-sim-rzp" class="form-grid" novalidate>
-            <input class="input" name="handle" value="@aaravbotanicals.in" aria-label="Client handle" />
-            <select class="select" name="paymentStage" aria-label="Payment stage">
-              <option value="advance">50% Advance Paid</option>
-              <option value="final">50% Final Paid</option>
-            </select>
-            <button type="submit" class="btn btn-sm btn-emerald">💳 Test Paid Sync</button>
-          </form>
+          <div class="inbox-card">
+            <strong>Razorpay Auto-Paid Sync</strong>
+            <span class="muted">Payment complete hote hi CRM mein Paid tick ho jata hai</span>
+            <div class="code-snippet">POST ${escapeHtml(origin)}/webhook/razorpay</div>
+            <form id="form-sim-rzp" class="form-grid" novalidate>
+              <input class="input" name="handle" value="@aaravbotanicals.in" aria-label="Client handle" />
+              <select class="select" name="paymentStage" aria-label="Payment stage">
+                <option value="advance">50% Advance Paid</option>
+                <option value="final">50% Final Paid</option>
+              </select>
+              <button type="submit" class="btn btn-sm btn-emerald" ${isLive ? 'disabled' : ''}>💳 Test Paid Sync</button>
+            </form>
+          </div>
         </div>
       </div>
     </details>
@@ -1190,13 +1332,16 @@ export function renderPlansTab(state, ui) {
 }
 
 /* ============================================================================
-   TAB 7 (APP): EASY ALL-IN-ONE SETUP HUB — EMAILS · API KEYS · AGENCY · GO LIVE
+   TAB 7 (SETTINGS): MASTER SETTINGS CENTER — MODE · GENUINE DATA · LAYOUT · APIS
    ============================================================================ */
 export function renderAppTab(state, ui) {
   const s = state.settings || {};
+  const isLive = s.appMode === 'live';
   const inboxes = state.inboxes || [];
   const keys = loadLocalApiKeys();
   const demoEmailsActive = hasDemoEmails(state);
+  const counts = countGenuineAndDemo(state);
+  const layout = normalizeLayoutConfig(state.layoutConfig);
   const currentEmailsText = inboxes.map((ib) => ib.email).join('\n');
   const origin = typeof window !== 'undefined' && window.location.origin !== 'null'
     ? window.location.origin
@@ -1205,19 +1350,168 @@ export function renderAppTab(state, ui) {
   return `
     <div class="section-head">
       <div>
-        <h2 class="section-title">Easy Setup Hub — Apne Emails, API Keys &amp; UPI</h2>
-        <p class="section-sub">Sab kuch ek hi jagah simple 3 steps mein! Yahan apne emails badlein, API keys daalein, aur demo data clear karein.</p>
+        <h2 class="section-title">Master Settings Center — Live Mode, Layout, Emails &amp; APIs</h2>
+        <p class="section-sub">Control Global Mode, Genuine vs Demo data, drag-and-drop dashboard layout, automation guardrails, sending emails, and all API keys from one clean hub.</p>
       </div>
       <div class="btn-row">
-        <button type="button" class="btn btn-gold" id="btn-clear-demo-data" data-action="confirm-clear-demo">🧹 Clear All Demo Data</button>
         <button type="button" class="btn btn-outline" id="btn-app-install-guide" data-action="open-install-modal">📲 Install App</button>
       </div>
     </div>
 
     <!-- ======================================================================
+         SECTION A: GLOBAL LIVE MODE VS TRY / DEMO MODE + GENUINE DATA MANAGER
+         ====================================================================== -->
+    <section class="grid-2" id="settings-mode-data-section">
+      <!-- Live vs Try/Demo Switch -->
+      <article class="card ${isLive ? '' : 'card-gold'}" id="settings-mode-card">
+        <div class="card-header">
+          <h3 class="card-title">⚡ Global Environment Mode</h3>
+          <span class="badge ${isLive ? 'badge-green' : 'badge-amber'}" id="settings-mode-badge">
+            ${isLive ? '● LIVE MODE' : '🧪 TRY / DEMO MODE'}
+          </span>
+        </div>
+        <p class="muted">Switch between safe sandbox testing and real live production execution across every tab and agent.</p>
+        <div class="grid-2 mt-sm">
+          <button type="button" class="btn ${!isLive ? 'btn-gold' : 'btn-ghost'}" id="btn-set-mode-demo" data-action="set-app-mode" data-mode="demo">
+            🧪 TRY / DEMO MODE
+          </button>
+          <button type="button" class="btn ${isLive ? 'btn-emerald' : 'btn-outline'}" id="btn-set-mode-live" data-action="set-app-mode" data-mode="live">
+            ● LIVE MODE
+          </button>
+        </div>
+        <div class="helper-hint mt-sm">
+          ${isLive
+            ? '<strong>LIVE MODE:</strong> Real configured APIs/webhooks active (Gemini, Brevo/Resend/Gmail/SMTP, Meta, Razorpay). Demo webhook simulations are strictly blocked.'
+            : '<strong>TRY / DEMO MODE:</strong> Safe sandbox for testing outreach, failover batches, lead hunts, and AI replies. Blocks accidental real outbound emails &amp; payment triggers.'}
+        </div>
+      </article>
+
+      <!-- Genuine-Only Data Control -->
+      <article class="card" id="settings-data-card">
+        <div class="card-header">
+          <h3 class="card-title">🛡️ Genuine-Only Data Architecture</h3>
+          <span class="badge badge-gold">Zero Genuine Loss</span>
+        </div>
+        <p class="muted">Every record is tagged <code>isDemo: true</code> vs <code>isDemo: false</code>. Clearing demo data NEVER deletes real leads, live clients, reviews, or saved keys.</p>
+        <div class="btn-row mt-sm">
+          <span class="badge badge-green">Genuine Leads: ${counts.genuineLeads}</span>
+          <span class="badge badge-green">Genuine CRM: ${counts.genuineCrm}</span>
+          <span class="badge badge-amber">Demo Leads: ${counts.demoLeads}</span>
+          <span class="badge badge-amber">Demo CRM: ${counts.demoCrm}</span>
+        </div>
+        <div class="btn-row mt-md">
+          <button type="button" class="btn btn-outline" id="btn-load-demo-data" data-action="load-demo-data">✨ Load Demo Data</button>
+          <button type="button" class="btn btn-gold" id="btn-clear-demo-data" data-action="confirm-clear-demo">🧹 Clear All Demo Data (Genuine Only)</button>
+        </div>
+      </article>
+    </section>
+
+    <!-- ======================================================================
+         SECTION B: DRAG-AND-DROP LAYOUT CUSTOMIZER + UI DENSITY & LIQUID GLOW
+         ====================================================================== -->
+    <section class="card mt-lg" id="settings-layout-card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">🧩 Drag-and-Drop Dashboard Layout Customizer</h3>
+          <span class="muted">Drag rows by <strong>⋮⋮</strong> (or tap ↑ / ↓ on mobile) to reorder Analytics widgets, toggle visibility, and tune visual density. Saves automatically.</span>
+        </div>
+        <button type="button" class="btn btn-sm btn-ghost" id="btn-layout-reset" data-action="layout-reset">↺ Reset Default Layout</button>
+      </div>
+
+      <div class="grid-2 mt-sm">
+        <!-- Density & Liquid Intensity Controls -->
+        <div class="inbox-card">
+          <strong style="color:var(--gold-bright);">Visual Density &amp; Liquid-Glass Intensity</strong>
+          <div class="field">
+            <label>Workspace Spacing</label>
+            <div class="btn-row">
+              <button type="button" class="btn btn-sm ${layout.density === 'spacious' ? 'btn-gold' : 'btn-ghost'}" data-action="layout-density" data-density="spacious">Spacious</button>
+              <button type="button" class="btn btn-sm ${layout.density === 'compact' ? 'btn-gold' : 'btn-ghost'}" data-action="layout-density" data-density="compact">Compact</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Ambient Liquid-Flow Glow</label>
+            <div class="btn-row">
+              <button type="button" class="btn btn-sm ${layout.accentIntensity === 'minimal' ? 'btn-gold' : 'btn-ghost'}" data-action="layout-accent" data-accent="minimal">Minimal</button>
+              <button type="button" class="btn btn-sm ${layout.accentIntensity === 'normal' ? 'btn-gold' : 'btn-ghost'}" data-action="layout-accent" data-accent="normal">Normal</button>
+              <button type="button" class="btn btn-sm ${layout.accentIntensity === 'vibrant' ? 'btn-gold' : 'btn-ghost'}" data-action="layout-accent" data-accent="vibrant">Vibrant Gold</button>
+            </div>
+          </div>
+          <div class="helper-hint">Tip: You can also tell the Floating AI Agent below: <em>"Switch to compact layout"</em> or <em>"Hide funnel widget"</em>.</div>
+        </div>
+
+        <!-- Draggable Widget Order & Show/Hide List -->
+        <div class="inbox-card">
+          <strong style="color:var(--gold-bright);">Analytics Widgets Order &amp; Visibility</strong>
+          <div style="display:flex; flex-direction:column; gap:8px;" id="settings-layout-list">
+            ${layout.widgets.map((w, idx) => `
+              <div class="layout-row" data-widget-id="${escapeHtml(w.id)}" data-dnd-group="settings">
+                <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
+                  <span class="drag-handle" draggable="true" data-drag-widget="${escapeHtml(w.id)}" title="Drag to reorder" aria-label="Drag ${escapeHtml(w.title)}">⋮⋮</span>
+                  <span style="font-size:13px; font-weight:600; color:${w.visible ? 'var(--text-primary)' : 'var(--text-muted)'};">${escapeHtml(w.title)}</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <button type="button" class="btn btn-sm btn-ghost" style="min-height:34px; padding:2px 8px;" data-action="layout-move-widget" data-widget-id="${escapeHtml(w.id)}" data-dir="up" ${idx === 0 ? 'disabled' : ''} aria-label="Move ${escapeHtml(w.title)} up">↑</button>
+                  <button type="button" class="btn btn-sm btn-ghost" style="min-height:34px; padding:2px 8px;" data-action="layout-move-widget" data-widget-id="${escapeHtml(w.id)}" data-dir="down" ${idx === layout.widgets.length - 1 ? 'disabled' : ''} aria-label="Move ${escapeHtml(w.title)} down">↓</button>
+                  <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; cursor:pointer;">
+                    <input type="checkbox" data-action="layout-toggle-checkbox" data-widget-id="${escapeHtml(w.id)}" ${w.visible ? 'checked' : ''} />
+                    <span>${w.visible ? 'Show' : 'Hidden'}</span>
+                  </label>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION C: AGENT & AUTOMATION RULES
+         ====================================================================== -->
+    <section class="card mt-lg" id="settings-automation-card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">🤖 Agent &amp; Automation Guardrails</h3>
+          <span class="muted">Configure safe email warm-up caps, default outreach language, and strict UK British-English spelling enforcement</span>
+        </div>
+      </div>
+      <form id="form-automation-rules" class="form-grid form-grid-3 mt-sm" novalidate>
+        <div class="field">
+          <label for="auto-default-cap">Safe Daily Email Cap / Inbox (10–45)</label>
+          <input class="input" id="auto-default-cap" name="defaultEmailCap" type="number" min="1" max="50" value="${safeNumber(s.defaultEmailCap, 15)}" />
+        </div>
+        <div class="field">
+          <label for="auto-default-lang">Default AI Language</label>
+          <select class="select" id="auto-default-lang" name="defaultLanguage">
+            <option value="hinglish" ${s.defaultLanguage === 'hinglish' ? 'selected' : ''}>🇮🇳 Hinglish (India)</option>
+            <option value="english_us" ${s.defaultLanguage === 'english_us' ? 'selected' : ''}>🇺🇸 English (US / Global)</option>
+            <option value="english_uk" ${s.defaultLanguage === 'english_uk' ? 'selected' : ''}>🇬🇧 British English (UK)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="auto-warmup">Warm-Up Ramp-Up Mode</label>
+          <select class="select" id="auto-warmup" name="warmupRampEnabled">
+            <option value="true" ${s.warmupRampEnabled !== false ? 'selected' : ''}>Enabled (10–15/day safe ramp)</option>
+            <option value="false" ${s.warmupRampEnabled === false ? 'selected' : ''}>Disabled (Warmed 35–45/day)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="auto-uk-spelling">UK British-English Guard</label>
+          <select class="select" id="auto-uk-spelling" name="enforceUkSpelling">
+            <option value="true" ${s.enforceUkSpelling !== false ? 'selected' : ''}>Strict ON (colour, optimise, catalogue)</option>
+            <option value="false" ${s.enforceUkSpelling === false ? 'selected' : ''}>Off</option>
+          </select>
+        </div>
+        <div class="field" style="justify-content:flex-end;">
+          <button type="submit" class="btn btn-gold btn-full">💾 Save Automation Rules</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ======================================================================
          STEP 1: APNE SENDING EMAILS YAHAN CHANGE KAREIN (DEMO EMAILS HATAO!)
          ====================================================================== -->
-    <section class="card card-gold" id="setup-emails-card">
+    <section class="card card-gold mt-lg" id="setup-emails-card">
       <div class="card-header">
         <div style="display:flex; align-items:center;">
           <span class="step-badge-circle">1</span>
@@ -1249,7 +1543,7 @@ export function renderAppTab(state, ui) {
             </div>
             <div class="field">
               <label for="bulk-emails-cap">Daily Limit / Email</label>
-              <input class="input" id="bulk-emails-cap" name="dailyCap" type="number" min="1" max="100" value="15" />
+              <input class="input" id="bulk-emails-cap" name="dailyCap" type="number" min="1" max="100" value="${safeNumber(s.defaultEmailCap, 15)}" />
             </div>
           </div>
           <button type="submit" class="btn btn-gold btn-full" id="btn-replace-all-emails">✅ Replace Demo Emails</button>
@@ -1282,8 +1576,8 @@ export function renderAppTab(state, ui) {
         <div style="display:flex; align-items:center;">
           <span class="step-badge-circle">2</span>
           <div>
-            <h3 class="card-title">Apni API Keys Yahan Daalein (Sab Ek Jagah!)</h3>
-            <span class="muted">Keys aapke browser aur live session mein safely save hoti hain (GitHub par kabhi nahi jaati)</span>
+            <h3 class="card-title">All APIs &amp; Credentials (Sab Ek Jagah!)</h3>
+            <span class="muted">Keys aapke browser aur live session mein safely save hoti hain (GitHub par kabhi commit nahi hoti)</span>
           </div>
         </div>
         <button type="button" class="btn btn-sm btn-outline" data-action="copy-render-env">📋 Copy Keys for Render</button>
@@ -1296,7 +1590,7 @@ export function renderAppTab(state, ui) {
             <strong>✨ 1. Gemini AI API Key (FREE)</strong>
             <span class="badge ${keys.GEMINI_API_KEY ? 'badge-green' : 'badge-amber'}">${keys.GEMINI_API_KEY ? 'Connected ✓' : 'Optional'}</span>
           </div>
-          <p class="muted">AI Reply Coach aur Agent #7 (Client ka kaam ready karne) ke liye. Free key milti hai <strong>aistudio.google.com</strong> se. Bina key ke bhi built-in AI chalta hai.</p>
+          <p class="muted">Floating Master AI Agent, AI Reply Coach aur Agent #7 ke liye. Free key milti hai <strong>aistudio.google.com</strong> se. Bina key ke bhi built-in AI chalta hai.</p>
           <div class="field">
             <label for="api-gemini-key">GEMINI_API_KEY</label>
             <input class="input mono" id="api-gemini-key" name="GEMINI_API_KEY" type="password" value="${escapeHtml(keys.GEMINI_API_KEY || '')}" placeholder="AIzaSy..." autocomplete="off" />
@@ -1307,30 +1601,43 @@ export function renderAppTab(state, ui) {
           </div>
         </form>
 
-        <!-- 2B: Email Sending API (Render Free Safe!) -->
+        <!-- 2B: Email Sending API + SMTP Credentials -->
         <form id="form-api-email" class="inbox-card" novalidate>
           <div class="card-header" style="margin-bottom:2px;">
-            <strong>📧 2. Cold Email Sending API (Render Free Safe)</strong>
-            <span class="badge ${(keys.GAS_EMAIL_RELAY_URL || keys.BREVO_API_KEY || keys.RESEND_API_KEY) ? 'badge-green' : 'badge-amber'}">${(keys.GAS_EMAIL_RELAY_URL || keys.BREVO_API_KEY || keys.RESEND_API_KEY) ? 'Connected ✓' : 'Pick Any 1'}</span>
+            <strong>📧 2. Cold Email APIs &amp; SMTP Credentials</strong>
+            <span class="badge ${(keys.GAS_EMAIL_RELAY_URL || keys.BREVO_API_KEY || keys.RESEND_API_KEY || keys.SMTP_HOST) ? 'badge-green' : 'badge-amber'}">${(keys.GAS_EMAIL_RELAY_URL || keys.BREVO_API_KEY || keys.RESEND_API_KEY || keys.SMTP_HOST) ? 'Connected ✓' : 'Pick Any 1'}</span>
           </div>
-          <p class="muted">Render Free SMTP block karta hai — isliye niche me se <strong>koi 1 FREE option</strong> daalein:</p>
-          <div class="field">
-            <label for="api-brevo">Brevo API Key (300 emails/day FREE — brevo.com)</label>
-            <input class="input mono" id="api-brevo" name="BREVO_API_KEY" type="password" value="${escapeHtml(keys.BREVO_API_KEY || '')}" placeholder="xkeysib-..." autocomplete="off" />
+          <p class="muted">Render Free ke liye HTTPS relays (Brevo / Resend / Gmail Apps Script) best hain; VPS/Oracle par SMTP bhi use kar sakte hain:</p>
+          <div class="form-grid">
+            <div class="field">
+              <label for="api-brevo">Brevo API Key (300/day FREE)</label>
+              <input class="input mono" id="api-brevo" name="BREVO_API_KEY" type="password" value="${escapeHtml(keys.BREVO_API_KEY || '')}" placeholder="xkeysib-..." autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="api-resend">Resend API Key (100/day FREE)</label>
+              <input class="input mono" id="api-resend" name="RESEND_API_KEY" type="password" value="${escapeHtml(keys.RESEND_API_KEY || '')}" placeholder="re_..." autocomplete="off" />
+            </div>
           </div>
-          <div class="field">
-            <label for="api-resend">Resend API Key (100 emails/day FREE — resend.com)</label>
-            <input class="input mono" id="api-resend" name="RESEND_API_KEY" type="password" value="${escapeHtml(keys.RESEND_API_KEY || '')}" placeholder="re_..." autocomplete="off" />
+          <div class="form-grid">
+            <div class="field">
+              <label for="api-gas-url">Gmail Apps Script Relay URL</label>
+              <input class="input mono" id="api-gas-url" name="GAS_EMAIL_RELAY_URL" type="url" value="${escapeHtml(keys.GAS_EMAIL_RELAY_URL || '')}" placeholder="https://script.google.com/..." />
+            </div>
+            <div class="field">
+              <label for="api-gas-secret">Gmail Relay Secret</label>
+              <input class="input mono" id="api-gas-secret" name="GAS_EMAIL_RELAY_SECRET" type="password" value="${escapeHtml(keys.GAS_EMAIL_RELAY_SECRET || '')}" placeholder="optional" autocomplete="off" />
+            </div>
           </div>
-          <div class="field">
-            <label for="api-gas-url">Ya Gmail Apps Script Relay URL (100% Free Gmail)</label>
-            <input class="input mono" id="api-gas-url" name="GAS_EMAIL_RELAY_URL" type="url" value="${escapeHtml(keys.GAS_EMAIL_RELAY_URL || '')}" placeholder="https://script.google.com/macros/s/.../exec" />
-          </div>
-          <div class="field">
-            <label for="api-gas-secret">Gmail Relay Secret (Optional)</label>
-            <input class="input mono" id="api-gas-secret" name="GAS_EMAIL_RELAY_SECRET" type="password" value="${escapeHtml(keys.GAS_EMAIL_RELAY_SECRET || '')}" placeholder="my-secret-pass" autocomplete="off" />
-          </div>
-          <button type="submit" class="btn btn-sm btn-gold">💾 Save Email APIs</button>
+          <details class="mt-sm">
+            <summary class="muted" style="cursor:pointer;">Optional Custom SMTP Credentials (Zoho / Workspace / VPS)</summary>
+            <div class="form-grid mt-sm">
+              <div class="field"><label for="api-smtp-host">SMTP_HOST</label><input class="input mono" id="api-smtp-host" name="SMTP_HOST" value="${escapeHtml(keys.SMTP_HOST || '')}" placeholder="smtp.zoho.in" /></div>
+              <div class="field"><label for="api-smtp-port">SMTP_PORT</label><input class="input mono" id="api-smtp-port" name="SMTP_PORT" value="${escapeHtml(keys.SMTP_PORT || '465')}" placeholder="465" /></div>
+              <div class="field"><label for="api-smtp-user">SMTP_USER</label><input class="input mono" id="api-smtp-user" name="SMTP_USER" value="${escapeHtml(keys.SMTP_USER || '')}" placeholder="you@domain.com" /></div>
+              <div class="field"><label for="api-smtp-pass">SMTP_PASS</label><input class="input mono" id="api-smtp-pass" name="SMTP_PASS" type="password" value="${escapeHtml(keys.SMTP_PASS || '')}" autocomplete="off" /></div>
+            </div>
+          </details>
+          <button type="submit" class="btn btn-sm btn-gold mt-sm">💾 Save Email &amp; SMTP APIs</button>
         </form>
 
         <!-- 2C: Razorpay Keys -->
@@ -1339,7 +1646,7 @@ export function renderAppTab(state, ui) {
             <strong>💳 3. Razorpay Payment Keys (Optional)</strong>
             <span class="badge ${keys.RAZORPAY_KEY_ID ? 'badge-green' : 'badge-amber'}">${keys.RAZORPAY_KEY_ID ? 'Connected ✓' : 'Optional'}</span>
           </div>
-          <p class="muted">Razorpay Dashboard → Settings → API Keys &amp; Webhooks (Webhook URL: <code>${escapeHtml(origin)}/webhook/razorpay</code>)</p>
+          <p class="muted">Webhook URL: <code>${escapeHtml(origin)}/webhook/razorpay</code></p>
           <div class="form-grid">
             <div class="field"><label for="api-rzp-id">RAZORPAY_KEY_ID</label><input class="input mono" id="api-rzp-id" name="RAZORPAY_KEY_ID" value="${escapeHtml(keys.RAZORPAY_KEY_ID || '')}" placeholder="rzp_live_..." /></div>
             <div class="field"><label for="api-rzp-sec">RAZORPAY_KEY_SECRET</label><input class="input mono" id="api-rzp-sec" name="RAZORPAY_KEY_SECRET" type="password" value="${escapeHtml(keys.RAZORPAY_KEY_SECRET || '')}" autocomplete="off" /></div>
@@ -1351,15 +1658,18 @@ export function renderAppTab(state, ui) {
         <!-- 2D: Meta Instagram & WhatsApp Keys -->
         <form id="form-api-meta" class="inbox-card" novalidate>
           <div class="card-header" style="margin-bottom:2px;">
-            <strong>📱 4. Instagram &amp; WhatsApp Official API (Optional)</strong>
+            <strong>📱 4. Meta Graph &amp; WhatsApp Cloud API</strong>
             <span class="badge ${(keys.META_IG_ACCESS_TOKEN || keys.META_WA_ACCESS_TOKEN) ? 'badge-green' : 'badge-amber'}">${(keys.META_IG_ACCESS_TOKEN || keys.META_WA_ACCESS_TOKEN) ? 'Connected ✓' : 'Later / Optional'}</span>
           </div>
-          <p class="muted">Sirf Comment-to-DM aur Opt-In WhatsApp ke liye (Cold DM aap Manual tab se bina API ke kar sakte hain).</p>
+          <p class="muted">Official IG Comment-to-DM &amp; Opt-In WhatsApp Cloud API (Cold DMs always stay safely in Manual Queue).</p>
           <div class="form-grid">
             <div class="field"><label for="api-meta-verify">META_VERIFY_TOKEN</label><input class="input mono" id="api-meta-verify" name="META_VERIFY_TOKEN" value="${escapeHtml(keys.META_VERIFY_TOKEN || '')}" placeholder="my-verify-token" /></div>
             <div class="field"><label for="api-meta-secret">META_APP_SECRET</label><input class="input mono" id="api-meta-secret" name="META_APP_SECRET" type="password" value="${escapeHtml(keys.META_APP_SECRET || '')}" autocomplete="off" /></div>
           </div>
-          <div class="field"><label for="api-meta-ig">META_IG_ACCESS_TOKEN</label><input class="input mono" id="api-meta-ig" name="META_IG_ACCESS_TOKEN" type="password" value="${escapeHtml(keys.META_IG_ACCESS_TOKEN || '')}" autocomplete="off" /></div>
+          <div class="form-grid">
+            <div class="field"><label for="api-meta-ig">META_IG_ACCESS_TOKEN</label><input class="input mono" id="api-meta-ig" name="META_IG_ACCESS_TOKEN" type="password" value="${escapeHtml(keys.META_IG_ACCESS_TOKEN || '')}" autocomplete="off" /></div>
+            <div class="field"><label for="api-meta-wa-phone">META_WA_PHONE_NUMBER_ID</label><input class="input mono" id="api-meta-wa-phone" name="META_WA_PHONE_NUMBER_ID" value="${escapeHtml(keys.META_WA_PHONE_NUMBER_ID || '')}" placeholder="1092837465..." /></div>
+          </div>
           <div class="field"><label for="api-meta-wa">META_WA_ACCESS_TOKEN</label><input class="input mono" id="api-meta-wa" name="META_WA_ACCESS_TOKEN" type="password" value="${escapeHtml(keys.META_WA_ACCESS_TOKEN || '')}" autocomplete="off" /></div>
           <button type="submit" class="btn btn-sm btn-gold">💾 Save Meta API Keys</button>
         </form>
@@ -1371,14 +1681,14 @@ export function renderAppTab(state, ui) {
     </section>
 
     <!-- ======================================================================
-         STEP 3: APNI AGENCY, UPI ID & BACKUP / INSTALL
+         STEP 3: APNI AGENCY, UPI ID, FX RATE & BACKUP / INSTALL
          ====================================================================== -->
     <section class="card mt-lg" id="setup-agency-card">
       <div class="card-header">
         <div style="display:flex; align-items:center;">
           <span class="step-badge-circle">3</span>
           <div>
-            <h3 class="card-title">Apni Agency Info, UPI ID &amp; Offline Backup</h3>
+            <h3 class="card-title">Agency Info, UPI ID, FX Rate &amp; Offline Backup</h3>
             <span class="muted">Aapka Naam aur UPI ID sabhi AI replies aur WhatsApp Price Menu mein auto-fill ho jata hai</span>
           </div>
         </div>
@@ -1395,7 +1705,7 @@ export function renderAppTab(state, ui) {
           <button type="submit" class="btn btn-gold">💾 Save Agency Info</button>
           <a class="btn btn-outline" href="/content-studio-standalone.html" download="content-studio-hybrid-os.html">⬇ Download Offline HTML</a>
           <button type="button" class="btn btn-ghost" data-action="export-json-backup">⬇ Backup JSON</button>
-          <button type="button" class="btn btn-danger" data-action="confirm-reset-state">♻ Restore Demo State</button>
+          <button type="button" class="btn btn-danger" data-action="confirm-reset-state">♻ Restore Full Factory Defaults</button>
         </div>
       </form>
     </section>

@@ -1,9 +1,10 @@
-const CACHE_NAME = 'content-studio-hybrid-os-v1';
+const CACHE_NAME = 'content-studio-hybrid-os-v2';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/css/styles.css',
   '/js/clientEngine.js',
+  '/js/charts.js',
   '/js/renderViews.js',
   '/js/app.js',
   '/manifest.json',

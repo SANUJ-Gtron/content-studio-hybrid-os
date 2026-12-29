@@ -55,6 +55,8 @@ export function processNewLeadWebhook(state, payload = {}, meta = {}) {
       stage: 1,
       lastClientReply: String(payload.message || '').trim(),
       lastAiReply: '',
+      isDemo: Boolean(meta.isDemo),
+      isSample: Boolean(meta.isDemo),
       createdAt: nowIso,
       updatedAt: nowIso
     };
@@ -72,6 +74,7 @@ export function processNewLeadWebhook(state, payload = {}, meta = {}) {
     channel: 'Website / Form Lead Capture',
     status: deduplicated ? 'DEDUPLICATED' : 'CAPTURED',
     ip: meta.ip || 'internal',
+    isDemo: Boolean(meta.isDemo),
     summary: `${name} (${rawHandle}) -> ${plan.name} (${formatMoney(plan.price, plan.currency)})`
   });
   state.webhookEvents = state.webhookEvents.slice(0, 50);
