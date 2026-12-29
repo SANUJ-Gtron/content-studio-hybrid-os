@@ -853,8 +853,64 @@ async function handleClick(e) {
       showToast('Downloaded full workspace JSON backup.', 'success');
       break;
 
+    case 'delete-inbox': {
+      const id = actionEl.dataset.inboxId;
+      const res = await syncCall(`/api/email/inboxes/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        body: null,
+        localMutator: (s) => {
+          if (s.inboxes.length <= 1) return { ok: false, error: 'At least one sending inbox must remain.' };
+          s.inboxes = s.inboxes.filter((x) => x.id !== id);
+          localNormalizeInboxes(s.inboxes);
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast('Inbox removed from rotation pool.', 'info');
+      break;
+    }
+
+    case 'confirm-clear-demo':
+      openConfirmModal(
+        'Clear all starter demo leads, [SAMPLE] CRM entries, [SAMPLE] reviews, demo reels, and demo counters? Your Plans, Settings (UPI/FX), and any real clients you added will stay safe.',
+        async () => {
+          const res = await syncCall('/api/state/clear-demo', {
+            method: 'POST',
+            body: {},
+            localMutator: (s) => {
+              const nowIso = new Date().toISOString();
+              s.leads = (s.leads || []).filter((l) => !l.isSample && !/^lead-10[1-5]$/.test(l.id));
+              s.crmClients = (s.crmClients || []).filter((c) => !c.isSample);
+              s.reviews = (s.reviews || []).filter((r) => !r.isSample);
+              for (const ib of s.inboxes || []) {
+                ib.sentToday = 0;
+                ib.consecutiveFailures = 0;
+                ib.cooldownUntil = null;
+                ib.lastError = '';
+                ib.health = 100;
+              }
+              localNormalizeInboxes(s.inboxes || []);
+              s.stalledEmailQueue = [];
+              s.webhookEvents = [];
+              s.emailFailoverLog = [{ at: nowIso, event: 'CLEAN_LIVE_READY', detail: 'Demo data cleared. Ready for live production outreach.' }];
+              for (const a of s.executionAgents || []) a.runsToday = 0;
+              for (const h of s.parallelHunts || []) h.leadsFound = 0;
+              if (s.reelsGrowth) {
+                s.reelsGrowth.approved = false;
+                s.reelsGrowth.youtubePostedRegistry = [];
+                s.reelsGrowth.instagramPostHistory = [];
+                s.reelsGrowth.reelsCatalog = [];
+                s.reelsGrowth.activityLog = [{ at: nowIso, level: 'info', message: 'Demo reels cleared. Module remains LOCKED until budget approved.' }];
+              }
+              return { ok: true, state: s };
+            }
+          });
+          if (res.ok) showToast('🧹 All demo data cleared! Workspace is clean & ready for live clients.', 'success');
+        }
+      );
+      break;
+
     case 'confirm-reset-state':
-      openConfirmModal('Reset all leads, CRM entries, plans, and logs back to clean starter defaults?', async () => {
+      openConfirmModal('Restore starter demo leads, sample CRM entries, plans, and logs?', async () => {
         const res = await syncCall('/api/state/reset', {
           method: 'POST',
           body: {},
@@ -863,7 +919,7 @@ async function handleClick(e) {
             return { ok: true, state: appState };
           }
         });
-        if (res.ok) showToast('Workspace reset to clean starter defaults.', 'success');
+        if (res.ok) showToast('Workspace restored to starter demo defaults.', 'success');
       });
       break;
 
@@ -989,6 +1045,27 @@ async function handleChange(e) {
       ui.emailBatchSize = safeNumber(el.value, 6, { min: 1, max: 60 });
       renderApp();
       break;
+
+    case 'update-inbox-email': {
+      const id = el.dataset.inboxId;
+      const email = String(el.value || '').trim();
+      if (!isValidEmail(email)) {
+        showToast('Please enter a valid sender email address.', 'error');
+        renderApp();
+        return;
+      }
+      const res = await syncCall(`/api/email/inboxes/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: { email },
+        localMutator: (s) => {
+          const ib = s.inboxes.find((x) => x.id === id);
+          if (ib) ib.email = email;
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast(`Updated sender inbox email to ${email}.`, 'success');
+      break;
+    }
 
     case 'update-inbox-cap': {
       const id = el.dataset.inboxId;

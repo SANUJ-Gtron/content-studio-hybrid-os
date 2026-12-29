@@ -43,6 +43,9 @@ export function renderStatusRibbon(state, { offlineMode }) {
   const kpis = computeCrmKpis(state);
   const activeInbox = (state.inboxes || []).find((i) => i.status === 'SENDING NOW');
   const reelsLocked = !state.reelsGrowth?.approved;
+  const hasDemo = (state.leads || []).some((l) => l.isSample || /^lead-10[1-5]$/.test(l.id))
+    || (state.crmClients || []).some((c) => c.isSample)
+    || (state.reviews || []).some((r) => r.isSample);
 
   return `
     <span class="ribbon-pill">Focus: <strong>★ ${escapeHtml(focus?.name || 'Growth')} (${escapeHtml(formatMoney(focus?.price || 999, cur))})</strong></span>
@@ -51,6 +54,7 @@ export function renderStatusRibbon(state, { offlineMode }) {
     <span class="ribbon-pill">Sprint: <strong>${kpis.realClosedCount}/${safeNumber(state.settings.weeklySprintGoal, 10)}</strong></span>
     <span class="ribbon-pill">Reels/Ads: <strong>${reelsLocked ? 'LOCKED' : 'LIVE'}</strong></span>
     <span class="ribbon-pill">${offlineMode ? 'Mode: <strong>Offline / Standalone</strong>' : 'Sync: <strong>Live Backend ✓</strong>'}</span>
+    ${hasDemo ? '<button type="button" class="badge badge-amber" style="cursor:pointer;" data-action="confirm-clear-demo" id="btn-ribbon-clear-demo">🧹 Clear Demo Data</button>' : ''}
   `;
 }
 
@@ -751,9 +755,12 @@ export function renderApiTab(state, ui) {
             <div class="inbox-card ${cardCls}" data-inbox-id="${escapeHtml(ib.id)}">
               <div class="card-header" style="margin-bottom:2px;">
                 <strong>${escapeHtml(ib.label)}</strong>
-                <span class="badge ${statusBadgeClass(ib.status)}">${escapeHtml(ib.status)}</span>
+                <div class="btn-row" style="gap:4px;">
+                  <span class="badge ${statusBadgeClass(ib.status)}">${escapeHtml(ib.status)}</span>
+                  ${inboxes.length > 1 ? `<button type="button" class="btn btn-sm btn-danger" style="min-height:28px; padding:2px 7px;" data-action="delete-inbox" data-inbox-id="${escapeHtml(ib.id)}" title="Remove inbox">✕</button>` : ''}
+                </div>
               </div>
-              <div class="mono" style="font-size:12px; color:var(--gold-bright); word-break:break-all;">${escapeHtml(ib.email)}</div>
+              <input class="input mono" type="email" value="${escapeHtml(ib.email)}" aria-label="Sender email for ${escapeHtml(ib.label)}" data-action="update-inbox-email" data-inbox-id="${escapeHtml(ib.id)}" style="min-height:36px; padding:4px 8px; font-size:12px; color:var(--gold-bright);" />
               <div class="muted">${escapeHtml(ib.provider)} · Health: <strong>${safeNumber(ib.health, 98)}%</strong></div>
               <div>
                 <div class="card-header" style="margin-bottom:4px; font-size:12px;">
@@ -1330,10 +1337,12 @@ export function renderAppTab(state, ui) {
         </form>
 
         <hr style="border:none; border-top:1px solid var(--border-subtle); margin:16px 0;" />
-        <h4 class="card-title" style="font-size:14px;">Workspace Data Backup &amp; Reset</h4>
+        <h4 class="card-title" style="font-size:14px;">Go Live Clean · Backup &amp; Reset</h4>
+        <p class="muted mt-sm"><strong>Clear All Demo Data</strong> removes sample leads, <code>[SAMPLE]</code> CRM entries, <code>[SAMPLE]</code> reviews, demo logs &amp; demo counters while keeping your Plans, Settings (UPI/FX), and real clients untouched.</p>
         <div class="btn-row mt-sm">
+          <button type="button" class="btn btn-gold" id="btn-clear-demo-data" data-action="confirm-clear-demo">🧹 Clear All Demo Data (Go Live)</button>
           <button type="button" class="btn btn-outline" data-action="export-json-backup">⬇ Backup JSON</button>
-          <button type="button" class="btn btn-danger" data-action="confirm-reset-state">♻ Reset Demo State</button>
+          <button type="button" class="btn btn-danger" data-action="confirm-reset-state">♻ Restore Demo State</button>
         </div>
       </section>
     </div>

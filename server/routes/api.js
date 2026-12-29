@@ -49,6 +49,8 @@ import {
   processWhatsAppWebhook
 } from './webhooks.js';
 
+import { clearDemoData } from '../data/defaults.js';
+
 function buildFullPayload(state, env) {
   const inFocus = findPlanOrFocus(state.plans, null, 'INR');
   const glFocus = findPlanOrFocus(state.plans, null, 'USD');
@@ -96,6 +98,13 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
   router.post('/state/reset', (_req, res) => {
     const state = store.reset();
     res.json({ ok: true, ...buildFullPayload(state, env) });
+  });
+
+  // Clear all demo/sample data cleanly while preserving user's settings, plans, and real clients
+  router.post('/state/clear-demo', (req, res) => {
+    const wipeAllLeadsAndClients = Boolean(req.body?.wipeAll);
+    const state = store.update((s) => clearDemoData(s, { wipeAllLeadsAndClients }));
+    res.json({ ok: true, cleared: true, ...buildFullPayload(state, env) });
   });
 
   // Update agency settings
@@ -472,6 +481,13 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     const result = store.update((s) => {
       const inbox = s.inboxes.find((i) => i.id === req.params.id);
       if (!inbox) return { ok: false, status: 404, error: 'Inbox not found.' };
+      if (body.email !== undefined) {
+        const nextEmail = String(body.email || '').trim();
+        if (!isValidEmail(nextEmail)) {
+          return { ok: false, status: 400, error: 'Please enter a valid sender email address.' };
+        }
+        inbox.email = nextEmail;
+      }
       if (body.dailyCap !== undefined) {
         inbox.dailyCap = safeNumber(body.dailyCap, inbox.dailyCap, { min: 1, max: 100 });
       }

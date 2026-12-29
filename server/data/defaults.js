@@ -580,7 +580,7 @@ export function createInitialState(env = {}) {
     ]
   };
 
-  return {
+  const initial = {
     schemaVersion: 1,
     updatedAt: nowIso,
     settings: {
@@ -595,7 +595,7 @@ export function createInitialState(env = {}) {
       defaultLanguage: 'hinglish'
     },
     plans,
-    leads,
+    leads: leads.map((l) => ({ ...l, isSample: true })),
     inboxes,
     emailFailoverLog: [
       {
@@ -615,4 +615,91 @@ export function createInitialState(env = {}) {
     reviews,
     reelsGrowth
   };
+
+  if (env.START_CLEAN) {
+    clearDemoData(initial);
+  }
+  return initial;
 }
+
+/**
+ * Removes all starter demo/sample leads, [SAMPLE] CRM records, [SAMPLE] reviews,
+ * demo logs, demo counters, and demo reels records while preserving:
+ * - User's agency settings (name, UPI, FX rate, goals)
+ * - User's customized pricing plans & Focus Plan (★)
+ * - Real non-sample leads, CRM clients, and verified reviews
+ * - Layer 1/2 agent setup (reset to clean 0 runs) and Reels LOCKED standby guard
+ */
+export function clearDemoData(state, { wipeAllLeadsAndClients = false } = {}) {
+  const nowIso = new Date().toISOString();
+
+  state.leads = wipeAllLeadsAndClients
+    ? []
+    : (state.leads || []).filter((l) => !l.isSample && !/^lead-10[1-5]$/.test(l.id));
+
+  state.crmClients = wipeAllLeadsAndClients
+    ? []
+    : (state.crmClients || []).filter((c) => !c.isSample);
+
+  state.reviews = wipeAllLeadsAndClients
+    ? []
+    : (state.reviews || []).filter((r) => !r.isSample);
+
+  // Reset demo inbox send counters cleanly without deleting configured inboxes
+  let firstActive = false;
+  for (const ib of state.inboxes || []) {
+    ib.sentToday = 0;
+    ib.consecutiveFailures = 0;
+    ib.cooldownUntil = null;
+    ib.lastError = '';
+    ib.health = 100;
+    if (!firstActive) {
+      ib.status = 'SENDING NOW';
+      firstActive = true;
+    } else {
+      ib.status = 'STANDBY QUEUE';
+    }
+  }
+
+  state.stalledEmailQueue = [];
+  state.webhookEvents = [];
+  state.emailFailoverLog = [
+    {
+      at: nowIso,
+      event: 'CLEAN_LIVE_READY',
+      fromInbox: state.inboxes?.[0]?.label || 'Inbox #1',
+      toInbox: state.inboxes?.[1]?.label || 'Standby',
+      detail: 'Demo data cleared. Ready for live production outreach.'
+    }
+  ];
+
+  // Zero out demo run counters on Layer 2 agents & Parallel Hunts
+  for (const agent of state.executionAgents || []) {
+    agent.runsToday = 0;
+    agent.lastRunAt = nowIso;
+    agent.outputSummary = `[${state.strategyDirective?.id || 'DIR-001'}] Ready for live production runs.`;
+  }
+  for (const hunt of state.parallelHunts || []) {
+    hunt.leadsFound = 0;
+  }
+
+  // Clear demo reels history & catalog, keep strictly LOCKED until user approves
+  if (state.reelsGrowth) {
+    state.reelsGrowth.approved = false;
+    state.reelsGrowth.approvedAt = null;
+    state.reelsGrowth.youtubePostedRegistry = [];
+    state.reelsGrowth.instagramPostHistory = [];
+    state.reelsGrowth.reelsCatalog = [];
+    state.reelsGrowth.activityLog = [
+      {
+        at: nowIso,
+        level: 'info',
+        message: 'Demo reels cleared. Module remains LOCKED (Standby) until you approve a monthly budget.'
+      }
+    ];
+  }
+
+  state.updatedAt = nowIso;
+  return state;
+}
+

@@ -1808,9 +1808,9 @@ function createLocalSeedState() {
       { id: 'gl-scale', currency: 'USD', name: 'Global Scale', price: 199, assetCount: 84, deliverables: '44 Assets · 28 Hooks · Full Funnel', bonus: 'FREE 75 Hashtags + Conversion Copy Audit', deliveryHours: 48, edgeNote: '+10% extra funnel assets + full conversion audit', isFocus: false, isRetainer: false }
     ],
     leads: [
-      { id: 'lead-101', name: 'Aarav Botanicals', niche: 'Ayurvedic Skincare D2C', channel: 'Instagram Cold DM', handle: '@aaravbotanicals.in', email: '', market: 'IN', currency: 'INR', language: 'hinglish', britishEnglish: false, planId: 'in-growth', status: 'Pending', stage: 1, lastClientReply: '', lastAiReply: '', createdAt: nowIso, updatedAt: nowIso },
-      { id: 'lead-102', name: 'Kora Loom Jaipur', niche: 'Handblock Ethnic Wear', channel: 'Non-Opt-In WhatsApp', handle: '+91 98290 44120', email: '', market: 'IN', currency: 'INR', language: 'hinglish', britishEnglish: false, planId: 'in-growth', status: 'Negotiating', stage: 4, lastClientReply: 'Price zyada hai, ₹499 wala chahiye ya pehle sample dikhao.', lastAiReply: '', createdAt: nowIso, updatedAt: nowIso },
-      { id: 'lead-103', name: 'Mayfair Linen Co.', niche: 'UK Boutique Bedding & Home', channel: 'LinkedIn Cold DM', handle: 'linkedin.com/in/claire-mayfair-linen', email: 'hello@mayfairlinenco.co.uk', market: 'UK', currency: 'USD', language: 'english_uk', britishEnglish: true, planId: 'gl-growth', status: 'Pending', stage: 1, lastClientReply: '', lastAiReply: '', createdAt: nowIso, updatedAt: nowIso }
+      { id: 'lead-101', name: 'Aarav Botanicals', niche: 'Ayurvedic Skincare D2C', channel: 'Instagram Cold DM', handle: '@aaravbotanicals.in', email: '', market: 'IN', currency: 'INR', language: 'hinglish', britishEnglish: false, planId: 'in-growth', status: 'Pending', stage: 1, lastClientReply: '', lastAiReply: '', isSample: true, createdAt: nowIso, updatedAt: nowIso },
+      { id: 'lead-102', name: 'Kora Loom Jaipur', niche: 'Handblock Ethnic Wear', channel: 'Non-Opt-In WhatsApp', handle: '+91 98290 44120', email: '', market: 'IN', currency: 'INR', language: 'hinglish', britishEnglish: false, planId: 'in-growth', status: 'Negotiating', stage: 4, lastClientReply: 'Price zyada hai, ₹499 wala chahiye ya pehle sample dikhao.', lastAiReply: '', isSample: true, createdAt: nowIso, updatedAt: nowIso },
+      { id: 'lead-103', name: 'Mayfair Linen Co.', niche: 'UK Boutique Bedding & Home', channel: 'LinkedIn Cold DM', handle: 'linkedin.com/in/claire-mayfair-linen', email: 'hello@mayfairlinenco.co.uk', market: 'UK', currency: 'USD', language: 'english_uk', britishEnglish: true, planId: 'gl-growth', status: 'Pending', stage: 1, lastClientReply: '', lastAiReply: '', isSample: true, createdAt: nowIso, updatedAt: nowIso }
     ],
     inboxes: [
       { id: 'inbox-1', label: 'Inbox #1', email: 'outreach1@contentstudio.in', provider: 'Gmail Apps Script (HTTPS 443)', transport: 'https_gas_relay', dailyCap: 12, sentToday: 9, health: 99, consecutiveFailures: 0, status: 'SENDING NOW', cooldownUntil: null, lastError: '' },
@@ -2048,6 +2048,9 @@ function renderStatusRibbon(state, { offlineMode }) {
   const kpis = computeCrmKpis(state);
   const activeInbox = (state.inboxes || []).find((i) => i.status === 'SENDING NOW');
   const reelsLocked = !state.reelsGrowth?.approved;
+  const hasDemo = (state.leads || []).some((l) => l.isSample || /^lead-10[1-5]$/.test(l.id))
+    || (state.crmClients || []).some((c) => c.isSample)
+    || (state.reviews || []).some((r) => r.isSample);
 
   return `
     <span class="ribbon-pill">Focus: <strong>★ ${escapeHtml(focus?.name || 'Growth')} (${escapeHtml(formatMoney(focus?.price || 999, cur))})</strong></span>
@@ -2056,6 +2059,7 @@ function renderStatusRibbon(state, { offlineMode }) {
     <span class="ribbon-pill">Sprint: <strong>${kpis.realClosedCount}/${safeNumber(state.settings.weeklySprintGoal, 10)}</strong></span>
     <span class="ribbon-pill">Reels/Ads: <strong>${reelsLocked ? 'LOCKED' : 'LIVE'}</strong></span>
     <span class="ribbon-pill">${offlineMode ? 'Mode: <strong>Offline / Standalone</strong>' : 'Sync: <strong>Live Backend ✓</strong>'}</span>
+    ${hasDemo ? '<button type="button" class="badge badge-amber" style="cursor:pointer;" data-action="confirm-clear-demo" id="btn-ribbon-clear-demo">🧹 Clear Demo Data</button>' : ''}
   `;
 }
 
@@ -2756,9 +2760,12 @@ function renderApiTab(state, ui) {
             <div class="inbox-card ${cardCls}" data-inbox-id="${escapeHtml(ib.id)}">
               <div class="card-header" style="margin-bottom:2px;">
                 <strong>${escapeHtml(ib.label)}</strong>
-                <span class="badge ${statusBadgeClass(ib.status)}">${escapeHtml(ib.status)}</span>
+                <div class="btn-row" style="gap:4px;">
+                  <span class="badge ${statusBadgeClass(ib.status)}">${escapeHtml(ib.status)}</span>
+                  ${inboxes.length > 1 ? `<button type="button" class="btn btn-sm btn-danger" style="min-height:28px; padding:2px 7px;" data-action="delete-inbox" data-inbox-id="${escapeHtml(ib.id)}" title="Remove inbox">✕</button>` : ''}
+                </div>
               </div>
-              <div class="mono" style="font-size:12px; color:var(--gold-bright); word-break:break-all;">${escapeHtml(ib.email)}</div>
+              <input class="input mono" type="email" value="${escapeHtml(ib.email)}" aria-label="Sender email for ${escapeHtml(ib.label)}" data-action="update-inbox-email" data-inbox-id="${escapeHtml(ib.id)}" style="min-height:36px; padding:4px 8px; font-size:12px; color:var(--gold-bright);" />
               <div class="muted">${escapeHtml(ib.provider)} · Health: <strong>${safeNumber(ib.health, 98)}%</strong></div>
               <div>
                 <div class="card-header" style="margin-bottom:4px; font-size:12px;">
@@ -3335,10 +3342,12 @@ function renderAppTab(state, ui) {
         </form>
 
         <hr style="border:none; border-top:1px solid var(--border-subtle); margin:16px 0;" />
-        <h4 class="card-title" style="font-size:14px;">Workspace Data Backup &amp; Reset</h4>
+        <h4 class="card-title" style="font-size:14px;">Go Live Clean · Backup &amp; Reset</h4>
+        <p class="muted mt-sm"><strong>Clear All Demo Data</strong> removes sample leads, <code>[SAMPLE]</code> CRM entries, <code>[SAMPLE]</code> reviews, demo logs &amp; demo counters while keeping your Plans, Settings (UPI/FX), and real clients untouched.</p>
         <div class="btn-row mt-sm">
+          <button type="button" class="btn btn-gold" id="btn-clear-demo-data" data-action="confirm-clear-demo">🧹 Clear All Demo Data (Go Live)</button>
           <button type="button" class="btn btn-outline" data-action="export-json-backup">⬇ Backup JSON</button>
-          <button type="button" class="btn btn-danger" data-action="confirm-reset-state">♻ Reset Demo State</button>
+          <button type="button" class="btn btn-danger" data-action="confirm-reset-state">♻ Restore Demo State</button>
         </div>
       </section>
     </div>
@@ -4196,8 +4205,64 @@ async function handleClick(e) {
       showToast('Downloaded full workspace JSON backup.', 'success');
       break;
 
+    case 'delete-inbox': {
+      const id = actionEl.dataset.inboxId;
+      const res = await syncCall(`/api/email/inboxes/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        body: null,
+        localMutator: (s) => {
+          if (s.inboxes.length <= 1) return { ok: false, error: 'At least one sending inbox must remain.' };
+          s.inboxes = s.inboxes.filter((x) => x.id !== id);
+          localNormalizeInboxes(s.inboxes);
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast('Inbox removed from rotation pool.', 'info');
+      break;
+    }
+
+    case 'confirm-clear-demo':
+      openConfirmModal(
+        'Clear all starter demo leads, [SAMPLE] CRM entries, [SAMPLE] reviews, demo reels, and demo counters? Your Plans, Settings (UPI/FX), and any real clients you added will stay safe.',
+        async () => {
+          const res = await syncCall('/api/state/clear-demo', {
+            method: 'POST',
+            body: {},
+            localMutator: (s) => {
+              const nowIso = new Date().toISOString();
+              s.leads = (s.leads || []).filter((l) => !l.isSample && !/^lead-10[1-5]$/.test(l.id));
+              s.crmClients = (s.crmClients || []).filter((c) => !c.isSample);
+              s.reviews = (s.reviews || []).filter((r) => !r.isSample);
+              for (const ib of s.inboxes || []) {
+                ib.sentToday = 0;
+                ib.consecutiveFailures = 0;
+                ib.cooldownUntil = null;
+                ib.lastError = '';
+                ib.health = 100;
+              }
+              localNormalizeInboxes(s.inboxes || []);
+              s.stalledEmailQueue = [];
+              s.webhookEvents = [];
+              s.emailFailoverLog = [{ at: nowIso, event: 'CLEAN_LIVE_READY', detail: 'Demo data cleared. Ready for live production outreach.' }];
+              for (const a of s.executionAgents || []) a.runsToday = 0;
+              for (const h of s.parallelHunts || []) h.leadsFound = 0;
+              if (s.reelsGrowth) {
+                s.reelsGrowth.approved = false;
+                s.reelsGrowth.youtubePostedRegistry = [];
+                s.reelsGrowth.instagramPostHistory = [];
+                s.reelsGrowth.reelsCatalog = [];
+                s.reelsGrowth.activityLog = [{ at: nowIso, level: 'info', message: 'Demo reels cleared. Module remains LOCKED until budget approved.' }];
+              }
+              return { ok: true, state: s };
+            }
+          });
+          if (res.ok) showToast('🧹 All demo data cleared! Workspace is clean & ready for live clients.', 'success');
+        }
+      );
+      break;
+
     case 'confirm-reset-state':
-      openConfirmModal('Reset all leads, CRM entries, plans, and logs back to clean starter defaults?', async () => {
+      openConfirmModal('Restore starter demo leads, sample CRM entries, plans, and logs?', async () => {
         const res = await syncCall('/api/state/reset', {
           method: 'POST',
           body: {},
@@ -4206,7 +4271,7 @@ async function handleClick(e) {
             return { ok: true, state: appState };
           }
         });
-        if (res.ok) showToast('Workspace reset to clean starter defaults.', 'success');
+        if (res.ok) showToast('Workspace restored to starter demo defaults.', 'success');
       });
       break;
 
@@ -4332,6 +4397,27 @@ async function handleChange(e) {
       ui.emailBatchSize = safeNumber(el.value, 6, { min: 1, max: 60 });
       renderApp();
       break;
+
+    case 'update-inbox-email': {
+      const id = el.dataset.inboxId;
+      const email = String(el.value || '').trim();
+      if (!isValidEmail(email)) {
+        showToast('Please enter a valid sender email address.', 'error');
+        renderApp();
+        return;
+      }
+      const res = await syncCall(`/api/email/inboxes/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: { email },
+        localMutator: (s) => {
+          const ib = s.inboxes.find((x) => x.id === id);
+          if (ib) ib.email = email;
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast(`Updated sender inbox email to ${email}.`, 'success');
+      break;
+    }
 
     case 'update-inbox-cap': {
       const id = el.dataset.inboxId;

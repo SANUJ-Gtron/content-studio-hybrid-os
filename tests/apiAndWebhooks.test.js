@@ -265,3 +265,64 @@ test('4. Policy-Compliant Webhooks enforce secrets/HMAC, 24h Meta windows, Opt-I
     server.close();
   }
 });
+
+test('5. Clear Demo Data wipes all starter samples/counters while preserving settings, plans & real clients, and START_CLEAN boots blank', async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    // Customize settings + add 1 real lead & promote to CRM
+    await reqJson(baseUrl, '/api/settings', { method: 'PUT', body: { agencyName: 'My Real Agency', upiId: 'real@upi' } });
+    const realLead = await reqJson(baseUrl, '/api/leads', {
+      method: 'POST',
+      body: { name: 'Real Client Co', handle: '@realclient', market: 'IN', planId: 'in-growth' }
+    });
+    assert.equal(realLead.status, 201);
+    await reqJson(baseUrl, '/api/crm/deal-won', { method: 'POST', body: { leadId: realLead.json.lead.id } });
+
+    // Edit Inbox #1 email to real sender ID
+    const inboxEdit = await reqJson(baseUrl, '/api/email/inboxes/inbox-1', {
+      method: 'PUT',
+      body: { email: 'myreal@agency.in' }
+    });
+    assert.equal(inboxEdit.status, 200);
+    assert.equal(inboxEdit.json.inbox.email, 'myreal@agency.in');
+
+    // Trigger Clear All Demo Data
+    const cleared = await reqJson(baseUrl, '/api/state/clear-demo', { method: 'POST', body: {} });
+    assert.equal(cleared.status, 200);
+    const st = cleared.json.state;
+
+    // Demo leads, [SAMPLE] CRM entries, [SAMPLE] reviews, demo reels & counters are GONE
+    assert.equal(st.leads.some((l) => l.isSample), false);
+    assert.equal(st.crmClients.some((c) => c.isSample), false);
+    assert.equal(st.reviews.some((r) => r.isSample), false);
+    assert.equal(st.reelsGrowth.reelsCatalog.length, 0);
+    assert.equal(st.reelsGrowth.approved, false);
+    assert.equal(st.inboxes[0].sentToday, 0);
+    assert.equal(st.executionAgents.every((a) => a.runsToday === 0), true);
+
+    // Real settings, real client, custom inbox email & plans are PRESERVED!
+    assert.equal(st.settings.agencyName, 'My Real Agency');
+    assert.equal(st.settings.upiId, 'real@upi');
+    assert.equal(st.inboxes[0].email, 'myreal@agency.in');
+    assert.equal(st.crmClients.length, 1);
+    assert.equal(st.crmClients[0].name, 'Real Client Co');
+    assert.ok(st.plans.length >= 6);
+  } finally {
+    server.close();
+  }
+
+  // Verify START_CLEAN=true boots completely clean from second 1
+  const cleanSrv = await startTestServer({ START_CLEAN: 'true' });
+  try {
+    const stateRes = await reqJson(cleanSrv.baseUrl, '/api/state');
+    assert.equal(stateRes.status, 200);
+    assert.equal(stateRes.json.state.leads.length, 0);
+    assert.equal(stateRes.json.state.crmClients.length, 0);
+    assert.equal(stateRes.json.state.reviews.length, 0);
+    assert.equal(stateRes.json.state.reelsGrowth.reelsCatalog.length, 0);
+    assert.equal(stateRes.json.state.inboxes[0].sentToday, 0);
+  } finally {
+    cleanSrv.server.close();
+  }
+});
+

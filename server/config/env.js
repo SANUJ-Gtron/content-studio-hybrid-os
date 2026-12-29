@@ -80,6 +80,7 @@ export function loadEnv(source = process.env) {
 
     WEBHOOK_SECRET: parseNonEmptyString(source.WEBHOOK_SECRET, ''),
     CRON_SECRET: parseNonEmptyString(source.CRON_SECRET, ''),
+    START_CLEAN: parseNonEmptyString(source.START_CLEAN, 'false').toLowerCase() === 'true',
     STATE_FILE_PATH: parseNonEmptyString(
       source.STATE_FILE_PATH,
       process.env.VERCEL ? '/tmp/content-studio-state.json' : path.resolve(process.cwd(), 'data/studio-state.json')
