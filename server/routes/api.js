@@ -1,0 +1,834 @@
+import express from 'express';
+import { getIntegrationStatus } from '../config/env.js';
+import {
+  getClientIp,
+  isValidEmail,
+  normalizeHandle,
+  safeNumber,
+  timingSafeEqualStr
+} from '../lib/security.js';
+import {
+  buildInstantSample,
+  buildOutreachPitch,
+  findPlanOrFocus,
+  generateCoachReply
+} from '../services/aiCoach.js';
+import {
+  autoHealEmailSystem,
+  dispatchEmailBatch,
+  normalizeInboxStatuses,
+  RECOMMENDED_MAX_DAILY_CAP,
+  resetDailyInboxCaps
+} from '../services/emailRotation.js';
+import {
+  broadcastCollectiveDirective,
+  calculateScaleMetrics,
+  discoverWebsiteContactEmails,
+  runExecutionAgent,
+  runParallelHunt
+} from '../services/agentsEngine.js';
+import {
+  computeCrmKpis,
+  exportCrmToCsv,
+  recordDealWon,
+  syncPlanChangesToCrm
+} from '../services/crmService.js';
+import {
+  promoteReelWithAds,
+  queueReelPost,
+  setReelsApproval
+} from '../services/reelsGuard.js';
+import {
+  formatDeliveryPackAsMarkdown,
+  runServiceFulfillmentAgent
+} from '../services/fulfillmentAgent.js';
+import {
+  processInstagramCommentWebhook,
+  processNewLeadWebhook,
+  processRazorpayWebhook,
+  processWhatsAppWebhook
+} from './webhooks.js';
+
+function buildFullPayload(state, env) {
+  const inFocus = findPlanOrFocus(state.plans, null, 'INR');
+  const glFocus = findPlanOrFocus(state.plans, null, 'USD');
+  const avgInboxCap = state.inboxes.length > 0
+    ? Math.round(state.inboxes.reduce((sum, i) => sum + safeNumber(i.dailyCap, 15, { min: 1 }), 0) / state.inboxes.length)
+    : 35;
+
+  return {
+    state,
+    crmKpis: computeCrmKpis(state),
+    scaleMetrics: calculateScaleMetrics({
+      targetClientsPerDay: state.settings.dailyClientGoal,
+      conversionRatePct: state.settings.conversionRatePct,
+      dailyCapPerInbox: Math.max(avgInboxCap, 35),
+      focusPlanInrPrice: inFocus?.price || 999,
+      focusPlanUsdPrice: glFocus?.price || 99
+    }),
+    integrations: getIntegrationStatus(env)
+  };
+}
+
+export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
+  const router = express.Router();
+
+  // Health endpoint for Render / Vercel / Uptime checks
+  router.get('/health', (_req, res) => {
+    const state = store.getState();
+    res.json({
+      ok: true,
+      app: 'Content Studio — Hybrid OS',
+      env: env.NODE_ENV,
+      uptimeSeconds: Math.round(process.uptime()),
+      directiveId: state.strategyDirective?.id,
+      inboxCount: state.inboxes.length,
+      reelsLocked: !state.reelsGrowth.approved,
+      integrations: getIntegrationStatus(env)
+    });
+  });
+
+  // Full state hydration
+  router.get('/state', (_req, res) => {
+    res.json({ ok: true, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.post('/state/reset', (_req, res) => {
+    const state = store.reset();
+    res.json({ ok: true, ...buildFullPayload(state, env) });
+  });
+
+  // Update agency settings
+  router.put('/settings', (req, res) => {
+    const body = req.body || {};
+    const state = store.update((s) => {
+      if (typeof body.agencyName === 'string' && body.agencyName.trim()) {
+        s.settings.agencyName = body.agencyName.trim().slice(0, 80);
+      }
+      if (typeof body.upiId === 'string' && body.upiId.trim()) {
+        s.settings.upiId = body.upiId.trim().slice(0, 80);
+      }
+      if (typeof body.razorpayLinkBase === 'string' && body.razorpayLinkBase.trim()) {
+        s.settings.razorpayLinkBase = body.razorpayLinkBase.trim().slice(0, 200);
+      }
+      if (['INR', 'USD'].includes(body.activeCurrency)) {
+        s.settings.activeCurrency = body.activeCurrency;
+      }
+      if (body.fxUsdToInr !== undefined) {
+        s.settings.fxUsdToInr = safeNumber(body.fxUsdToInr, s.settings.fxUsdToInr, { min: 1, max: 500 });
+      }
+      if (body.dailyClientGoal !== undefined) {
+        s.settings.dailyClientGoal = safeNumber(body.dailyClientGoal, 20, { min: 1, max: 500 });
+      }
+      if (body.weeklySprintGoal !== undefined) {
+        s.settings.weeklySprintGoal = safeNumber(body.weeklySprintGoal, 10, { min: 1, max: 200 });
+      }
+      if (body.conversionRatePct !== undefined) {
+        s.settings.conversionRatePct = safeNumber(body.conversionRatePct, 2.5, { min: 0.1, max: 100 });
+      }
+      if (['hinglish', 'english_us', 'english_uk'].includes(body.defaultLanguage)) {
+        s.settings.defaultLanguage = body.defaultLanguage;
+      }
+      return s;
+    });
+    res.json({ ok: true, ...buildFullPayload(state, env) });
+  });
+
+  // =========================================================================
+  // DYNAMIC PRICING MANAGER (INR + USD)
+  // =========================================================================
+  router.post('/plans', (req, res) => {
+    const body = req.body || {};
+    const currency = body.currency === 'USD' ? 'USD' : 'INR';
+    const name = String(body.name || '').trim();
+    const price = safeNumber(body.price, -1);
+    const deliverables = String(body.deliverables || '').trim();
+
+    if (!name || price <= 0 || !deliverables) {
+      return res.status(400).json({ ok: false, error: 'Plan name, positive price (> 0), and deliverables are required.' });
+    }
+
+    const plan = store.update((s) => {
+      const makeFocus = Boolean(body.isFocus);
+      if (makeFocus) {
+        for (const p of s.plans) {
+          if (p.currency === currency) p.isFocus = false;
+        }
+      }
+      const created = {
+        id: `plan-${currency.toLowerCase()}-${Date.now()}`,
+        currency,
+        name: name.slice(0, 60),
+        price: Math.round(price * 100) / 100,
+        assetCount: safeNumber(body.assetCount, 20, { min: 1, max: 5000 }),
+        deliverables: deliverables.slice(0, 220),
+        bonus: String(body.bonus || 'FREE Hashtags + CTA Sheet').trim().slice(0, 140),
+        deliveryHours: safeNumber(body.deliveryHours, 48, { min: 6, max: 720 }),
+        edgeNote: String(body.edgeNote || '+10% extra copy vs competitors').trim().slice(0, 140),
+        isFocus: makeFocus,
+        isRetainer: Boolean(body.isRetainer)
+      };
+      s.plans.push(created);
+      if (makeFocus) {
+        broadcastCollectiveDirective(s, { focusMarket: currency === 'INR' ? 'IN' : 'ALL' });
+      }
+      return created;
+    });
+
+    res.status(201).json({ ok: true, plan, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.put('/plans/:id', (req, res) => {
+    const body = req.body || {};
+    const result = store.update((s) => {
+      const plan = s.plans.find((p) => p.id === req.params.id);
+      if (!plan) return { ok: false, status: 404, error: 'Plan not found.' };
+
+      if (body.price !== undefined) {
+        const nextPrice = safeNumber(body.price, -1);
+        if (nextPrice <= 0) {
+          return { ok: false, status: 400, error: 'Price must be a valid positive number (> 0).' };
+        }
+        plan.price = Math.round(nextPrice * 100) / 100;
+      }
+      if (typeof body.name === 'string' && body.name.trim()) plan.name = body.name.trim().slice(0, 60);
+      if (typeof body.deliverables === 'string' && body.deliverables.trim()) {
+        plan.deliverables = body.deliverables.trim().slice(0, 220);
+      }
+      if (typeof body.bonus === 'string') plan.bonus = body.bonus.trim().slice(0, 140);
+      if (typeof body.edgeNote === 'string') plan.edgeNote = body.edgeNote.trim().slice(0, 140);
+      if (body.assetCount !== undefined) plan.assetCount = safeNumber(body.assetCount, plan.assetCount, { min: 1, max: 5000 });
+      if (body.deliveryHours !== undefined) plan.deliveryHours = safeNumber(body.deliveryHours, 48, { min: 6, max: 720 });
+      if (body.isRetainer !== undefined) plan.isRetainer = Boolean(body.isRetainer);
+
+      if (body.isFocus === true) {
+        for (const p of s.plans) {
+          if (p.currency === plan.currency) p.isFocus = p.id === plan.id;
+        }
+      }
+
+      syncPlanChangesToCrm(s, plan);
+      return { ok: true, plan };
+    });
+
+    if (!result.ok) return res.status(result.status).json(result);
+    res.json({ ok: true, plan: result.plan, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.post('/plans/:id/focus', (req, res) => {
+    const result = store.update((s) => {
+      const target = s.plans.find((p) => p.id === req.params.id);
+      if (!target) return { ok: false, status: 404, error: 'Plan not found.' };
+      for (const p of s.plans) {
+        if (p.currency === target.currency) {
+          p.isFocus = p.id === target.id;
+        }
+      }
+      broadcastCollectiveDirective(s, { focusMarket: target.currency === 'INR' ? 'IN' : 'ALL' });
+      return { ok: true, plan: target };
+    });
+
+    if (!result.ok) return res.status(result.status).json(result);
+    res.json({ ok: true, plan: result.plan, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.delete('/plans/:id', (req, res) => {
+    const result = store.update((s) => {
+      const idx = s.plans.findIndex((p) => p.id === req.params.id);
+      if (idx === -1) return { ok: false, status: 404, error: 'Plan not found.' };
+      const target = s.plans[idx];
+      const sameCurrency = s.plans.filter((p) => p.currency === target.currency);
+      if (sameCurrency.length <= 1) {
+        return { ok: false, status: 400, error: `At least one ${target.currency} plan must remain.` };
+      }
+      s.plans.splice(idx, 1);
+      if (target.isFocus) {
+        const replacement = s.plans.find((p) => p.currency === target.currency);
+        if (replacement) replacement.isFocus = true;
+      }
+      return { ok: true };
+    });
+    if (!result.ok) return res.status(result.status).json(result);
+    res.json({ ok: true, ...buildFullPayload(store.getState(), env) });
+  });
+
+  // =========================================================================
+  // MANUAL OUTREACH QUEUE & AI NEGOTIATION COACH
+  // =========================================================================
+  router.post('/leads', (req, res) => {
+    const body = req.body || {};
+    const name = String(body.name || '').trim();
+    const handle = String(body.handle || '').trim();
+    const email = String(body.email || '').trim();
+
+    if (!name || !handle) {
+      return res.status(400).json({ ok: false, error: 'Client name and handle/phone/ID are required.' });
+    }
+    if (email && !isValidEmail(email)) {
+      return res.status(400).json({ ok: false, error: 'Invalid email address format.' });
+    }
+
+    const result = store.update((s) => {
+      const norm = normalizeHandle(handle);
+      const existing = s.leads.find((l) => normalizeHandle(l.handle) === norm);
+      if (existing) {
+        return { ok: false, status: 409, error: `Lead with handle "${handle}" already exists in queue.` };
+      }
+      const market = ['IN', 'US', 'UK', 'UAE', 'EU'].includes(String(body.market || '').toUpperCase())
+        ? String(body.market).toUpperCase()
+        : 'IN';
+      const currency = body.currency === 'USD' || (body.currency !== 'INR' && market !== 'IN') ? 'USD' : 'INR';
+      const plan = findPlanOrFocus(s.plans, body.planId, currency);
+      const nowIso = new Date().toISOString();
+
+      const lead = {
+        id: `lead-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        name: name.slice(0, 80),
+        niche: String(body.niche || 'D2C Brand').trim().slice(0, 80),
+        channel: String(body.channel || 'Instagram Cold DM').trim(),
+        handle: handle.slice(0, 120),
+        email,
+        market,
+        currency,
+        language: body.language || (market === 'IN' ? 'hinglish' : market === 'UK' ? 'english_uk' : 'english_us'),
+        britishEnglish: Boolean(body.britishEnglish || market === 'UK' || body.language === 'english_uk'),
+        planId: plan.id,
+        status: 'Pending',
+        stage: 1,
+        lastClientReply: '',
+        lastAiReply: '',
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+      s.leads.unshift(lead);
+      return { ok: true, lead };
+    });
+
+    if (!result.ok) return res.status(result.status).json(result);
+    res.status(201).json({ ok: true, lead: result.lead, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.put('/leads/:id', (req, res) => {
+    const body = req.body || {};
+    const result = store.update((s) => {
+      const lead = s.leads.find((l) => l.id === req.params.id);
+      if (!lead) return { ok: false, status: 404, error: 'Lead not found.' };
+
+      if (body.planId) {
+        const plan = s.plans.find((p) => p.id === body.planId);
+        if (plan) {
+          lead.planId = plan.id;
+          lead.currency = plan.currency;
+        }
+      }
+      if (['Pending', 'Sent', 'Negotiating', 'Closed Won'].includes(body.status)) {
+        lead.status = body.status;
+      }
+      if (body.stage !== undefined) {
+        lead.stage = safeNumber(body.stage, lead.stage, { min: 1, max: 5 });
+      }
+      if (typeof body.language === 'string') {
+        lead.language = body.language;
+        lead.britishEnglish = body.language === 'english_uk' || lead.market === 'UK';
+      }
+      if (typeof body.lastClientReply === 'string') lead.lastClientReply = body.lastClientReply;
+      if (typeof body.lastAiReply === 'string') lead.lastAiReply = body.lastAiReply;
+      lead.updatedAt = new Date().toISOString();
+      return { ok: true, lead };
+    });
+
+    if (!result.ok) return res.status(result.status).json(result);
+    res.json({ ok: true, lead: result.lead, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.delete('/leads/:id', (req, res) => {
+    const result = store.update((s) => {
+      const idx = s.leads.findIndex((l) => l.id === req.params.id);
+      if (idx === -1) return { ok: false, status: 404, error: 'Lead not found.' };
+      s.leads.splice(idx, 1);
+      return { ok: true };
+    });
+    if (!result.ok) return res.status(result.status).json(result);
+    res.json({ ok: true, ...buildFullPayload(store.getState(), env) });
+  });
+
+  // Live Gemini API + Automatic Zero-Cost Negotiation Engine Fallback
+  router.post('/ai/coach', async (req, res) => {
+    const body = req.body || {};
+    const state = store.getState();
+    const existingLead = body.leadId ? state.leads.find((l) => l.id === body.leadId) : null;
+
+    const leadContext = {
+      ...(existingLead || {}),
+      ...(body.lead || {}),
+      planId: body.planId || existingLead?.planId || body.lead?.planId,
+      language: body.language || existingLead?.language || state.settings.defaultLanguage,
+      britishEnglish: Boolean(
+        body.britishEnglish ??
+        existingLead?.britishEnglish ??
+        ((body.language || existingLead?.language) === 'english_uk')
+      )
+    };
+
+    // Never store user-entered API key on server; accept only transient request header or env var
+    const sessionApiKey = String(req.get('x-gemini-key') || '').trim();
+    const effectiveApiKey = sessionApiKey || env.GEMINI_API_KEY;
+
+    const coachResult = await generateCoachReply({
+      lead: leadContext,
+      clientReply: body.clientReply || '',
+      plans: state.plans,
+      settings: state.settings,
+      directive: state.strategyDirective,
+      apiKey: effectiveApiKey,
+      model: env.GEMINI_MODEL,
+      timeoutMs: env.GEMINI_TIMEOUT_MS,
+      fetchFn
+    });
+
+    if (existingLead) {
+      store.update((s) => {
+        const l = s.leads.find((item) => item.id === existingLead.id);
+        if (l) {
+          l.lastClientReply = String(body.clientReply || '');
+          l.lastAiReply = coachResult.reply;
+          l.stage = coachResult.stage;
+          if (l.status === 'Pending' || l.status === 'Sent') {
+            l.status = 'Negotiating';
+          }
+          l.updatedAt = new Date().toISOString();
+        }
+        const closerAgent = s.executionAgents.find((a) => a.id === 'exec-closer');
+        if (closerAgent) {
+          closerAgent.runsToday += 1;
+          closerAgent.syncedDirectiveId = s.strategyDirective.id;
+          closerAgent.lastRunAt = new Date().toISOString();
+        }
+      });
+    }
+
+    res.json({ ok: true, coach: coachResult, ...buildFullPayload(store.getState(), env) });
+  });
+
+  // Instant Free Sample Generator
+  router.post('/ai/sample', (req, res) => {
+    const body = req.body || {};
+    const state = store.getState();
+    const lead = body.leadId ? state.leads.find((l) => l.id === body.leadId) : (body.lead || {});
+    const plan = findPlanOrFocus(state.plans, body.planId || lead?.planId, lead?.currency || state.settings.activeCurrency);
+    const sample = buildInstantSample({ lead, plan });
+    const pitch = buildOutreachPitch({ lead, plan, directive: state.strategyDirective, variantIndex: safeNumber(body.variantIndex, 0) });
+    res.json({ ok: true, sample, pitch });
+  });
+
+  // =========================================================================
+  // MULTI-INBOX ROTATION & MANDATORY AI AUTO-FAILOVER
+  // =========================================================================
+  router.post('/email/inboxes', (req, res) => {
+    const body = req.body || {};
+    const email = String(body.email || '').trim();
+    const dailyCap = safeNumber(body.dailyCap, 15, { min: 1, max: 100 });
+
+    if (!isValidEmail(email)) {
+      return res.status(400).json({ ok: false, error: 'Please enter a valid sender email address.' });
+    }
+
+    const result = store.update((s) => {
+      if (s.inboxes.some((i) => i.email.toLowerCase() === email.toLowerCase())) {
+        return { ok: false, status: 409, error: `Inbox ${email} already exists.` };
+      }
+      const nextNum = s.inboxes.length + 1;
+      const inbox = {
+        id: `inbox-${Date.now()}`,
+        label: String(body.label || `Inbox #${nextNum}`).trim(),
+        email,
+        provider: String(body.provider || 'Gmail Apps Script (HTTPS 443)').trim(),
+        transport: String(body.transport || 'https_gas_relay'),
+        dailyCap,
+        sentToday: 0,
+        health: 99,
+        consecutiveFailures: 0,
+        status: 'STANDBY QUEUE',
+        cooldownUntil: null,
+        lastError: ''
+      };
+      s.inboxes.push(inbox);
+      normalizeInboxStatuses(s.inboxes);
+      return {
+        ok: true,
+        inbox,
+        warning: dailyCap > RECOMMENDED_MAX_DAILY_CAP
+          ? `Warning: Daily cap ${dailyCap} exceeds the safe cold-email ceiling (${RECOMMENDED_MAX_DAILY_CAP}/day).`
+          : ''
+      };
+    });
+
+    if (!result.ok) return res.status(result.status).json(result);
+    res.status(201).json({ ok: true, inbox: result.inbox, warning: result.warning, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.put('/email/inboxes/:id', (req, res) => {
+    const body = req.body || {};
+    const result = store.update((s) => {
+      const inbox = s.inboxes.find((i) => i.id === req.params.id);
+      if (!inbox) return { ok: false, status: 404, error: 'Inbox not found.' };
+      if (body.dailyCap !== undefined) {
+        inbox.dailyCap = safeNumber(body.dailyCap, inbox.dailyCap, { min: 1, max: 100 });
+      }
+      if (typeof body.provider === 'string' && body.provider.trim()) {
+        inbox.provider = body.provider.trim();
+      }
+      normalizeInboxStatuses(s.inboxes);
+      return {
+        ok: true,
+        inbox,
+        warning: inbox.dailyCap > RECOMMENDED_MAX_DAILY_CAP
+          ? `Warning: Cap ${inbox.dailyCap}/day is above the safe cold-email limit (${RECOMMENDED_MAX_DAILY_CAP}/day).`
+          : ''
+      };
+    });
+    if (!result.ok) return res.status(result.status).json(result);
+    res.json({ ok: true, inbox: result.inbox, warning: result.warning, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.delete('/email/inboxes/:id', (req, res) => {
+    const result = store.update((s) => {
+      if (s.inboxes.length <= 1) {
+        return { ok: false, status: 400, error: 'At least one sending inbox must remain.' };
+      }
+      const idx = s.inboxes.findIndex((i) => i.id === req.params.id);
+      if (idx === -1) return { ok: false, status: 404, error: 'Inbox not found.' };
+      s.inboxes.splice(idx, 1);
+      normalizeInboxStatuses(s.inboxes);
+      return { ok: true };
+    });
+    if (!result.ok) return res.status(result.status).json(result);
+    res.json({ ok: true, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.post('/email/send-batch', async (req, res) => {
+    const body = req.body || {};
+    const state = store.getState();
+    const report = await dispatchEmailBatch({
+      state,
+      batchSize: safeNumber(body.batchSize, 5, { min: 1, max: 60 }),
+      recipients: Array.isArray(body.recipients) ? body.recipients : [],
+      env,
+      simulate: body.liveMode !== true,
+      simulateFailureOnFirstInbox: Boolean(body.simulateFailureOnFirstInbox),
+      fetchFn
+    });
+    store.update(() => {});
+    res.json({ ok: true, report, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.post('/email/reset-caps', (_req, res) => {
+    store.update((s) => resetDailyInboxCaps(s));
+    res.json({ ok: true, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.post('/email/auto-heal', (_req, res) => {
+    const result = store.update((s) => autoHealEmailSystem(s));
+    res.json({ ok: true, heal: result, ...buildFullPayload(store.getState(), env) });
+  });
+
+  // =========================================================================
+  // 2-LAYER COLLECTIVE STRATEGY & INDEPENDENT EXECUTION AGENTS + HUNTS
+  // =========================================================================
+  router.post('/agents/broadcast', (req, res) => {
+    const body = req.body || {};
+    const directive = store.update((s) => broadcastCollectiveDirective(s, body));
+    res.json({ ok: true, directive, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.post('/agents/:id/run', (req, res) => {
+    const agent = store.update((s) => runExecutionAgent(s, req.params.id));
+    if (!agent) return res.status(404).json({ ok: false, error: 'Agent not found.' });
+    res.json({ ok: true, agent, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.put('/agents/:id/toggle', (req, res) => {
+    const agent = store.update((s) => {
+      const a = s.executionAgents.find((item) => item.id === req.params.id);
+      if (!a) return null;
+      a.status = a.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
+      return a;
+    });
+    if (!agent) return res.status(404).json({ ok: false, error: 'Agent not found.' });
+    res.json({ ok: true, agent, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.post('/hunts/launch', (req, res) => {
+    const huntId = req.body?.huntId || 'ALL';
+    const result = store.update((s) => runParallelHunt(s, huntId));
+    res.json({ ok: true, huntResult: result, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.post('/hunts', (req, res) => {
+    const body = req.body || {};
+    const name = String(body.name || '').trim();
+    const niche = String(body.niche || '').trim();
+    if (!name || !niche) {
+      return res.status(400).json({ ok: false, error: 'Hunt name and target niche are required.' });
+    }
+    const country = ['IN', 'US', 'UK', 'UAE', 'EU'].includes(String(body.country || '').toUpperCase())
+      ? String(body.country).toUpperCase()
+      : 'IN';
+    const currency = country === 'IN' ? 'INR' : 'USD';
+    const hunt = store.update((s) => {
+      const plan = findPlanOrFocus(s.plans, body.targetPlanId, currency);
+      const created = {
+        id: `hunt-${Date.now()}`,
+        name: name.slice(0, 70),
+        country,
+        currency,
+        language: country === 'IN' ? 'hinglish' : country === 'UK' ? 'english_uk' : 'english_us',
+        britishEnglish: country === 'UK',
+        niche: niche.slice(0, 100),
+        targetPlanId: plan.id,
+        channelMix: String(body.channelMix || 'Multi-Inbox Cold Email + Manual Cold DM'),
+        status: 'RUNNING',
+        leadsFound: 0,
+        dailyTarget: safeNumber(body.dailyTarget, 40, { min: 5, max: 500 })
+      };
+      s.parallelHunts.push(created);
+      return created;
+    });
+    res.status(201).json({ ok: true, hunt, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.post('/hunts/extract-email', async (req, res) => {
+    const url = String(req.body?.url || '').trim();
+    if (!url) return res.status(400).json({ ok: false, error: 'Website URL is required.' });
+    try {
+      const found = await discoverWebsiteContactEmails(url, { fetchFn });
+      res.json({ ok: true, ...found });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message });
+    }
+  });
+
+  // =========================================================================
+  // CRM, PAYMENT LEDGER & CSV EXPORT
+  // =========================================================================
+  router.post('/crm/deal-won', (req, res) => {
+    const result = store.update((s) => recordDealWon(s, req.body || {}));
+    if (!result.ok) return res.status(result.status || 400).json(result);
+    res.json({ ok: true, ...result, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.put('/crm/:id', (req, res) => {
+    const body = req.body || {};
+    const result = store.update((s) => {
+      const client = s.crmClients.find((c) => c.id === req.params.id);
+      if (!client) return { ok: false, status: 404, error: 'CRM client not found.' };
+      if (body.progress !== undefined) {
+        client.progress = safeNumber(body.progress, client.progress, { min: 0, max: 100 });
+      }
+      if (body.advancePaid !== undefined) client.advancePaid = Boolean(body.advancePaid);
+      if (body.finalPaid !== undefined) client.finalPaid = Boolean(body.finalPaid);
+      if (typeof body.clientBrief === 'string') client.clientBrief = body.clientBrief.trim().slice(0, 2000);
+      if (body.planId) {
+        const plan = s.plans.find((p) => p.id === body.planId);
+        if (plan) {
+          client.planId = plan.id;
+          client.planName = plan.name;
+          client.price = plan.price;
+          client.currency = plan.currency;
+          client.deliverables = `${plan.deliverables} + ${plan.bonus}`;
+        }
+      }
+      client.updatedAt = new Date().toISOString();
+      return { ok: true, client };
+    });
+    if (!result.ok) return res.status(result.status).json(result);
+    res.json({ ok: true, client: result.client, ...buildFullPayload(store.getState(), env) });
+  });
+
+  // Dedicated 7. Service Fulfillment AI Agent: builds complete deliverables from customer description
+  router.post('/agents/fulfill', async (req, res) => {
+    const body = req.body || {};
+    const state = store.getState();
+    const crmClient = body.clientId ? state.crmClients.find((c) => c.id === body.clientId) : null;
+    const sessionApiKey = String(req.get('x-gemini-key') || '').trim();
+    const effectiveApiKey = sessionApiKey || env.GEMINI_API_KEY;
+
+    const result = await runServiceFulfillmentAgent({
+      client: crmClient,
+      clientName: body.clientName || crmClient?.name,
+      niche: body.niche || crmClient?.niche || 'D2C Brand',
+      clientBrief: body.clientBrief || crmClient?.clientBrief,
+      targetAudience: body.targetAudience || '',
+      tone: body.tone || 'Premium & Conversion-Focused',
+      planId: body.planId || crmClient?.planId,
+      plans: state.plans,
+      currency: body.currency || crmClient?.currency || state.settings.activeCurrency,
+      directive: state.strategyDirective,
+      language: body.language || (crmClient?.market === 'UK' ? 'english_uk' : crmClient?.currency === 'USD' ? 'english_us' : 'hinglish'),
+      britishEnglish: Boolean(body.britishEnglish || crmClient?.market === 'UK' || body.language === 'english_uk'),
+      apiKey: effectiveApiKey,
+      model: env.GEMINI_MODEL,
+      timeoutMs: Math.max(env.GEMINI_TIMEOUT_MS, 15000),
+      fetchFn
+    });
+
+    if (!result.ok) return res.status(result.status || 400).json(result);
+
+    store.update((s) => {
+      if (crmClient) {
+        const target = s.crmClients.find((c) => c.id === crmClient.id);
+        if (target) {
+          target.clientBrief = String(body.clientBrief || target.clientBrief || '').trim().slice(0, 2000);
+          target.deliveryPackage = result.package;
+          target.progress = Math.max(safeNumber(target.progress, 0), 85);
+          target.updatedAt = new Date().toISOString();
+        }
+      }
+      const agent = s.executionAgents.find((a) => a.id === 'exec-fulfillment');
+      if (agent) {
+        agent.runsToday = safeNumber(agent.runsToday, 0, { min: 0 }) + 1;
+        agent.syncedDirectiveId = s.strategyDirective.id;
+        agent.lastRunAt = new Date().toISOString();
+        agent.outputSummary = `[${s.strategyDirective.id}] Built ${result.package.counts.descriptions} desc, ${result.package.counts.captionsAndHooks} hooks, ${result.package.counts.salesScripts} scripts & ${result.package.counts.hashtags} hashtags for ${result.package.clientName}.`;
+      }
+    });
+
+    res.json({
+      ok: true,
+      package: result.package,
+      markdown: result.markdown,
+      ...buildFullPayload(store.getState(), env)
+    });
+  });
+
+  router.get('/crm/:id/delivery.txt', (req, res) => {
+    const client = store.getState().crmClients.find((c) => c.id === req.params.id);
+    if (!client || !client.deliveryPackage) {
+      return res.status(404).json({ ok: false, error: 'No generated delivery package found for this client yet.' });
+    }
+    const md = formatDeliveryPackAsMarkdown(client.deliveryPackage);
+    const safeFile = String(client.name || 'client').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'client';
+    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFile}-content-studio-delivery.md"`);
+    res.send(md);
+  });
+
+  router.delete('/crm/:id', (req, res) => {
+    const result = store.update((s) => {
+      const idx = s.crmClients.findIndex((c) => c.id === req.params.id);
+      if (idx === -1) return { ok: false, status: 404, error: 'CRM client not found.' };
+      s.crmClients.splice(idx, 1);
+      return { ok: true };
+    });
+    if (!result.ok) return res.status(result.status).json(result);
+    res.json({ ok: true, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.get('/crm/export.csv', (_req, res) => {
+    const csv = exportCrmToCsv(store.getState().crmClients);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="content-studio-crm-ledger.csv"');
+    res.send(csv);
+  });
+
+  // =========================================================================
+  // STANDBY GROWTH MODULE: AI REELS, AUTO-POSTING & PAID ADS
+  // =========================================================================
+  router.post('/reels/approve', (req, res) => {
+    const result = store.update((s) => setReelsApproval(s, req.body || {}));
+    if (!result.ok) return res.status(result.status || 400).json(result);
+    res.json({ ok: true, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.post('/reels/queue', (req, res) => {
+    const result = store.update((s) => queueReelPost(s, req.body || {}));
+    if (!result.ok) return res.status(result.status || 400).json(result);
+    res.json({ ok: true, queued: result, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.post('/reels/promote', (req, res) => {
+    const result = store.update((s) => promoteReelWithAds(s, req.body || {}));
+    if (!result.ok) return res.status(result.status || 400).json(result);
+    res.json({ ok: true, promoted: result, ...buildFullPayload(store.getState(), env) });
+  });
+
+  // =========================================================================
+  // RATINGS & SOCIAL PROOF MANAGER
+  // =========================================================================
+  router.post('/reviews', (req, res) => {
+    const body = req.body || {};
+    const clientName = String(body.clientName || '').trim();
+    const quote = String(body.quote || '').trim();
+    if (!clientName || !quote) {
+      return res.status(400).json({ ok: false, error: 'Client name and testimonial quote are required.' });
+    }
+    const review = store.update((s) => {
+      const created = {
+        id: `rev-${Date.now()}`,
+        clientName: clientName.slice(0, 80),
+        market: ['IN', 'US', 'UK', 'UAE', 'EU'].includes(String(body.market || '').toUpperCase())
+          ? String(body.market).toUpperCase()
+          : 'IN',
+        rating: safeNumber(body.rating, 5, { min: 1, max: 5 }),
+        quote: quote.slice(0, 260),
+        isSample: false, // Real user-added review!
+        createdAt: new Date().toISOString()
+      };
+      s.reviews.unshift(created);
+      return created;
+    });
+    res.status(201).json({ ok: true, review, ...buildFullPayload(store.getState(), env) });
+  });
+
+  router.delete('/reviews/:id', (req, res) => {
+    store.update((s) => {
+      s.reviews = s.reviews.filter((r) => r.id !== req.params.id);
+    });
+    res.json({ ok: true, ...buildFullPayload(store.getState(), env) });
+  });
+
+  // =========================================================================
+  // SAFE IN-APP WEBHOOK SIMULATORS (Separate from real HMAC-guarded /webhook/*)
+  // =========================================================================
+  router.post('/webhooks/simulate/:kind', (req, res) => {
+    const { kind } = req.params;
+    const ip = getClientIp(req);
+    const result = store.update((s) => {
+      switch (kind) {
+        case 'new-lead':
+          return processNewLeadWebhook(s, req.body, { ip });
+        case 'razorpay':
+          return processRazorpayWebhook(s, req.body, { ip });
+        case 'instagram':
+          return processInstagramCommentWebhook(s, req.body, { ip });
+        case 'whatsapp':
+          return processWhatsAppWebhook(s, req.body, { ip });
+        default:
+          return { ok: false, status: 400, error: `Unknown webhook simulator: ${kind}` };
+      }
+    });
+    if (!result.ok) return res.status(result.status || 400).json(result);
+    res.json({ ok: true, simulation: result, ...buildFullPayload(store.getState(), env) });
+  });
+
+  // =========================================================================
+  // CRON AUTO-HEAL & DAILY CAP RESET ENDPOINT
+  // =========================================================================
+  router.post('/cron/tick', (req, res) => {
+    if (env.CRON_SECRET) {
+      const provided = req.get('x-cron-secret') || (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+      if (!timingSafeEqualStr(provided, env.CRON_SECRET)) {
+        return res.status(401).json({ ok: false, error: 'Unauthorized cron request.' });
+      }
+    }
+    const resetCaps = Boolean(req.body?.resetDailyCaps);
+    const summary = store.update((s) => {
+      const heal = autoHealEmailSystem(s);
+      if (resetCaps) resetDailyInboxCaps(s);
+      return { heal, resetCaps };
+    });
+    res.json({ ok: true, ...summary });
+  });
+
+  return router;
+}

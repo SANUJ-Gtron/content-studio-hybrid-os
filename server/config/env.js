@@ -1,0 +1,127 @@
+import path from 'node:path';
+
+/**
+ * Parses an integer env var safely.
+ * Empty strings, whitespace, NaN, or non-finite values fall back to defaultValue
+ * instead of silently turning into 0 or crashing (regression fix from prior project).
+ */
+function parsePositiveInt(raw, defaultValue, { min = 1, max = Number.MAX_SAFE_INTEGER } = {}) {
+  if (raw === undefined || raw === null) return defaultValue;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return defaultValue;
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isFinite(parsed) || parsed < min || parsed > max) return defaultValue;
+  return parsed;
+}
+
+function parsePositiveFloat(raw, defaultValue, { min = 0.0001, max = 100000 } = {}) {
+  if (raw === undefined || raw === null) return defaultValue;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return defaultValue;
+  const parsed = Number.parseFloat(trimmed);
+  if (!Number.isFinite(parsed) || parsed < min || parsed > max) return defaultValue;
+  return parsed;
+}
+
+function parseNonEmptyString(raw, defaultValue = '') {
+  if (raw === undefined || raw === null) return defaultValue;
+  const trimmed = String(raw).trim();
+  return trimmed.length > 0 ? trimmed : defaultValue;
+}
+
+let cachedEnv = null;
+
+export function resetEnvCache() {
+  cachedEnv = null;
+}
+
+export function loadEnv(source = process.env) {
+  if (source === process.env && cachedEnv) return cachedEnv;
+
+  const nodeEnvRaw = parseNonEmptyString(source.NODE_ENV, 'development').toLowerCase();
+  const nodeEnv = ['development', 'production', 'test'].includes(nodeEnvRaw)
+    ? nodeEnvRaw
+    : 'development';
+
+  const port = parsePositiveInt(source.PORT, 3000, { min: 1, max: 65535 });
+
+  const env = {
+    NODE_ENV: nodeEnv,
+    PORT: port,
+    APP_BASE_URL: parseNonEmptyString(source.APP_BASE_URL, `http://localhost:${port}`).replace(/\/+$/, ''),
+    AGENCY_NAME: parseNonEmptyString(source.AGENCY_NAME, 'Content Studio'),
+    DEFAULT_UPI_ID: parseNonEmptyString(source.DEFAULT_UPI_ID, 'contentstudio@upi'),
+    DEFAULT_FX_USD_TO_INR: parsePositiveFloat(source.DEFAULT_FX_USD_TO_INR, 85, { min: 1, max: 500 }),
+
+    GEMINI_API_KEY: parseNonEmptyString(source.GEMINI_API_KEY, ''),
+    GEMINI_MODEL: parseNonEmptyString(source.GEMINI_MODEL, 'gemini-2.5-flash'),
+    GEMINI_TIMEOUT_MS: parsePositiveInt(source.GEMINI_TIMEOUT_MS, 10000, { min: 1000, max: 60000 }),
+
+    GAS_EMAIL_RELAY_URL: parseNonEmptyString(source.GAS_EMAIL_RELAY_URL, ''),
+    GAS_EMAIL_RELAY_SECRET: parseNonEmptyString(source.GAS_EMAIL_RELAY_SECRET, ''),
+    BREVO_API_KEY: parseNonEmptyString(source.BREVO_API_KEY, ''),
+    RESEND_API_KEY: parseNonEmptyString(source.RESEND_API_KEY, ''),
+
+    SMTP_HOST: parseNonEmptyString(source.SMTP_HOST, ''),
+    SMTP_PORT: parsePositiveInt(source.SMTP_PORT, 465, { min: 1, max: 65535 }),
+    SMTP_USER: parseNonEmptyString(source.SMTP_USER, ''),
+    SMTP_PASS: parseNonEmptyString(source.SMTP_PASS, ''),
+    SMTP_TIMEOUT_MS: parsePositiveInt(source.SMTP_TIMEOUT_MS, 12000, { min: 1000, max: 60000 }),
+
+    RAZORPAY_KEY_ID: parseNonEmptyString(source.RAZORPAY_KEY_ID, ''),
+    RAZORPAY_KEY_SECRET: parseNonEmptyString(source.RAZORPAY_KEY_SECRET, ''),
+    RAZORPAY_WEBHOOK_SECRET: parseNonEmptyString(source.RAZORPAY_WEBHOOK_SECRET, ''),
+
+    META_VERIFY_TOKEN: parseNonEmptyString(source.META_VERIFY_TOKEN, ''),
+    META_APP_SECRET: parseNonEmptyString(source.META_APP_SECRET, ''),
+    META_IG_ACCESS_TOKEN: parseNonEmptyString(source.META_IG_ACCESS_TOKEN, ''),
+    META_WA_ACCESS_TOKEN: parseNonEmptyString(source.META_WA_ACCESS_TOKEN, ''),
+    META_WA_PHONE_NUMBER_ID: parseNonEmptyString(source.META_WA_PHONE_NUMBER_ID, ''),
+
+    WEBHOOK_SECRET: parseNonEmptyString(source.WEBHOOK_SECRET, ''),
+    CRON_SECRET: parseNonEmptyString(source.CRON_SECRET, ''),
+    STATE_FILE_PATH: parseNonEmptyString(
+      source.STATE_FILE_PATH,
+      process.env.VERCEL ? '/tmp/content-studio-state.json' : path.resolve(process.cwd(), 'data/studio-state.json')
+    )
+  };
+
+  if (source === process.env) cachedEnv = env;
+  return env;
+}
+
+/**
+ * Returns non-secret readiness indicators for UI / health endpoints.
+ * Never exposes any actual keys, tokens, or passwords.
+ */
+export function getIntegrationStatus(env = loadEnv()) {
+  return {
+    gemini: {
+      configured: Boolean(env.GEMINI_API_KEY),
+      model: env.GEMINI_MODEL,
+      fallbackReady: true
+    },
+    emailRelays: {
+      gasHttpsRelay: Boolean(env.GAS_EMAIL_RELAY_URL),
+      brevoApi: Boolean(env.BREVO_API_KEY),
+      resendApi: Boolean(env.RESEND_API_KEY),
+      smtpFallback: Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS),
+      smtpPort: env.SMTP_PORT
+    },
+    razorpay: {
+      apiConfigured: Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET),
+      webhookSecured: Boolean(env.RAZORPAY_WEBHOOK_SECRET)
+    },
+    meta: {
+      instagramConfigured: Boolean(env.META_IG_ACCESS_TOKEN),
+      whatsappConfigured: Boolean(env.META_WA_ACCESS_TOKEN && env.META_WA_PHONE_NUMBER_ID),
+      webhookSecured: Boolean(env.META_APP_SECRET && env.META_VERIFY_TOKEN)
+    },
+    leadWebhook: {
+      secretProtected: Boolean(env.WEBHOOK_SECRET)
+    },
+    cron: {
+      secretProtected: Boolean(env.CRON_SECRET)
+    }
+  };
+}

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Content Studio — Hybrid OS | High-Velocity Content Agency System</title>
+  <meta name="description" content="Content Studio — Hybrid OS: Black & Gold AI-assisted content agency operating system for product descriptions, viral hooks, WhatsApp sales scripts, multi-inbox cold email auto-failover, and CRM." />
+  <meta name="theme-color" content="#0b0d10" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Content Studio" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.svg" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <!-- Sticky Top Header & Desktop Navigation -->
+    <header class="topbar" role="banner">
+      <div class="topbar-inner">
+        <div class="brand-cluster">
+          <div class="brand-emblem" aria-hidden="true">CS</div>
+          <div class="brand-copy">
+            <h1 class="brand-title" id="brand-agency-name">Content Studio</h1>
+            <span class="brand-subtitle">Hybrid OS · 20/Day Closer</span>
+          </div>
+        </div>
+
+        <!-- Desktop Single-Row Top Navigation (>= 768px) -->
+        <nav class="desktop-nav" aria-label="Primary Navigation">
+          <button type="button" class="nav-tab is-active" data-tab="manual" id="nav-desktop-manual">Manual + AI Reply</button>
+          <button type="button" class="nav-tab" data-tab="global" id="nav-desktop-global">Global AI &amp; Multi-Hunt</button>
+          <button type="button" class="nav-tab" data-tab="api" id="nav-desktop-api">API Automation</button>
+          <button type="button" class="nav-tab" data-tab="crm" id="nav-desktop-crm">CRM &amp; Payments</button>
+          <button type="button" class="nav-tab" data-tab="reels" id="nav-desktop-reels">AI Reels &amp; Ads</button>
+          <button type="button" class="nav-tab" data-tab="plans" id="nav-desktop-plans">Plans Manager</button>
+          <button type="button" class="nav-tab" data-tab="app" id="nav-desktop-app">App</button>
+        </nav>
+
+        <!-- Compact Global Controls -->
+        <div class="topbar-actions">
+          <div class="currency-toggle" role="group" aria-label="Active Currency">
+            <button type="button" class="cur-btn is-active" data-currency="INR" id="btn-cur-inr">₹ INR</button>
+            <button type="button" class="cur-btn" data-currency="USD" id="btn-cur-usd">$ USD</button>
+          </div>
+          <button type="button" class="btn-icon-pill" id="btn-open-install-modal" title="Install PWA / Offline Guide">
+            <span aria-hidden="true">📲</span><span class="hide-sm">Install</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Compact Live Status Strip -->
+      <div class="status-ribbon" id="status-ribbon">
+        <div class="status-ribbon-inner" id="status-ribbon-content"></div>
+      </div>
+    </header>
+
+    <!-- Main Dynamic Workspace -->
+    <main class="main-content" id="main-content" role="main" tabindex="-1">
+      <div class="loading-state">
+        <div class="gold-spinner" aria-hidden="true"></div>
+        <p>Loading Content Studio — Hybrid OS…</p>
+      </div>
+    </main>
+
+    <!-- Mobile & Tablet Fixed Bottom Navigation (< 768px) -->
+    <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+      <button type="button" class="mob-nav-btn is-active" data-tab="manual" id="nav-mob-manual">
+        <span class="mob-icon" aria-hidden="true">💬</span>
+        <span class="mob-label">Manual</span>
+      </button>
+      <button type="button" class="mob-nav-btn" data-tab="global" id="nav-mob-global">
+        <span class="mob-icon" aria-hidden="true">🌐</span>
+        <span class="mob-label">Agents</span>
+      </button>
+      <button type="button" class="mob-nav-btn" data-tab="api" id="nav-mob-api">
+        <span class="mob-icon" aria-hidden="true">⚡</span>
+        <span class="mob-label">API</span>
+      </button>
+      <button type="button" class="mob-nav-btn" data-tab="crm" id="nav-mob-crm">
+        <span class="mob-icon" aria-hidden="true">💼</span>
+        <span class="mob-label">CRM</span>
+      </button>
+      <button type="button" class="mob-nav-btn" data-tab="reels" id="nav-mob-reels">
+        <span class="mob-icon" aria-hidden="true">🎬</span>
+        <span class="mob-label">Reels</span>
+      </button>
+      <button type="button" class="mob-nav-btn" data-tab="plans" id="nav-mob-plans">
+        <span class="mob-icon" aria-hidden="true">💎</span>
+        <span class="mob-label">Plans</span>
+      </button>
+      <button type="button" class="mob-nav-btn" data-tab="app" id="nav-mob-app">
+        <span class="mob-icon" aria-hidden="true">⚙️</span>
+        <span class="mob-label">App</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Live Reply / AI Negotiation Coach Modal Drawer -->
+  <div class="modal-backdrop" id="coach-modal" hidden role="dialog" aria-modal="true" aria-labelledby="coach-modal-title">
+    <div class="modal-panel modal-panel-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="coach-modal-title" class="modal-title">Reply / AI Negotiation Coach</h2>
+          <p id="coach-modal-subtitle" class="modal-subtitle"></p>
+        </div>
+        <button type="button" class="btn-close-modal" data-close-modal="coach-modal" aria-label="Close AI Coach">✕</button>
+      </div>
+      <div class="modal-body" id="coach-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Dedicated 7. Service Fulfillment AI Agent Modal (Client Brief -> Complete Services) -->
+  <div class="modal-backdrop" id="fulfillment-modal" hidden role="dialog" aria-modal="true" aria-labelledby="fulfillment-modal-title">
+    <div class="modal-panel modal-panel-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="fulfillment-modal-title" class="modal-title">7. Service Fulfillment AI Agent</h2>
+          <p id="fulfillment-modal-subtitle" class="modal-subtitle">Generate complete client deliverables strictly from their business description &amp; ordered plan</p>
+        </div>
+        <button type="button" class="btn-close-modal" data-close-modal="fulfillment-modal" aria-label="Close Fulfillment Agent">✕</button>
+      </div>
+      <div class="modal-body" id="fulfillment-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Install App Guide Modal -->
+  <div class="modal-backdrop" id="install-modal" hidden role="dialog" aria-modal="true" aria-labelledby="install-modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div>
+          <h2 id="install-modal-title" class="modal-title">Install Content Studio App (PWA)</h2>
+          <p class="modal-subtitle">Use like a native app on Android, iPhone, Tablet, or PC — plus offline HTML backup</p>
+        </div>
+        <button type="button" class="btn-close-modal" data-close-modal="install-modal" aria-label="Close Install Guide">✕</button>
+      </div>
+      <div class="modal-body" id="install-modal-body">
+        <div class="install-grid">
+          <article class="install-card">
+            <h3>Android (Chrome)</h3>
+            <ol>
+              <li>Open this live URL in Chrome.</li>
+              <li>Tap the <strong>⋮ menu</strong> (top-right).</li>
+              <li>Tap <strong>Add to Home screen</strong> → <strong>Install</strong>.</li>
+            </ol>
+          </article>
+          <article class="install-card">
+            <h3>iPhone / iPad (Safari)</h3>
+            <ol>
+              <li>Open this URL in Safari.</li>
+              <li>Tap the <strong>Share icon</strong> (bottom bar).</li>
+              <li>Scroll and tap <strong>Add to Home Screen</strong> → <strong>Add</strong>.</li>
+            </ol>
+          </article>
+          <article class="install-card">
+            <h3>Desktop (Chrome / Edge)</h3>
+            <p>Click the install button below or the computer-download icon inside your browser address bar.</p>
+            <button type="button" class="btn btn-gold btn-full" id="btn-trigger-pwa-install">Install Desktop / Mobile App</button>
+          </article>
+          <article class="install-card">
+            <h3>Standalone Offline HTML</h3>
+            <p>Need a zero-internet single-file backup? Download the full standalone HTML version that runs straight from your device storage.</p>
+            <a class="btn btn-outline btn-full" href="/content-studio-standalone.html" download="content-studio-hybrid-os.html" id="btn-download-standalone-modal">Download Standalone HTML</a>
+          </article>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-Page Confirmation Modal (Zero browser alert/confirm/prompt popups!) -->
+  <div class="modal-backdrop" id="confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+    <div class="modal-panel modal-panel-sm">
+      <div class="modal-header">
+        <h2 id="confirm-modal-title" class="modal-title">Confirm Action</h2>
+        <button type="button" class="btn-close-modal" data-close-modal="confirm-modal" aria-label="Close confirmation">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-modal-message" class="confirm-text"></p>
+        <div class="modal-footer-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="confirm-modal">Cancel</button>
+          <button type="button" class="btn btn-gold" id="confirm-modal-ok">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

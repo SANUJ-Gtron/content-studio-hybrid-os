@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+  <defs>
+    <linearGradient id="gold192" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f5d061"/>
+      <stop offset="100%" stop-color="#d4af37"/>
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="42" fill="#0b0d10"/>
+  <rect x="10" y="10" width="172" height="172" rx="34" fill="#13171e" stroke="url(#gold192)" stroke-width="6"/>
+  <text x="96" y="116" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="74" letter-spacing="-3" fill="url(#gold192)">CS</text>
+</svg>

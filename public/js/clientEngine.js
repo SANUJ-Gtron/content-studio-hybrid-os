@@ -1,0 +1,584 @@
+/* ============================================================================
+   Content Studio — Hybrid OS | Client Engine + Offline/Standalone Mirror
+   - Safe try/catch localStorage wrapper (never crashes in incognito/private mode)
+   - Strict XSS escapeHtml() helper
+   - Timeout-guarded API bridge with zero-downtime local fallback engine
+   - Full client parity for AI Coach, Service Fulfillment Agent #7, Multi-Inbox
+     Auto-Failover, 2-Layer Strategy Bus, CRM Deduplication & Reels Policy Guard
+   ============================================================================ */
+
+export const STORAGE_KEY_STATE = 'cs_hybrid_os_state_v1';
+export const STORAGE_KEY_GEMINI = 'cs_hybrid_os_gemini_key_v1';
+
+export function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function safeNumber(value, fallback = 0, { min = -Infinity, max = Infinity } = {}) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+export function safeDivide(a, b, fallback = 0) {
+  const n = Number(a);
+  const d = Number(b);
+  if (!Number.isFinite(n) || !Number.isFinite(d) || d === 0) return fallback;
+  const r = n / d;
+  return Number.isFinite(r) ? r : fallback;
+}
+
+export function normalizeHandle(raw) {
+  return String(raw ?? '').trim().toLowerCase().replace(/^@+/, '').replace(/\s+/g, '');
+}
+
+export function isValidEmail(email) {
+  if (typeof email !== 'string') return false;
+  const t = email.trim();
+  if (t.length < 5 || t.length > 254 || /\s/.test(t)) return false;
+  return /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/.test(t);
+}
+
+export function formatMoney(amount, currency = 'INR') {
+  const n = safeNumber(amount, 0, { min: 0 });
+  if (currency === 'USD') {
+    return `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+  }
+  return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+}
+
+export function sanitizeCsvCell(value) {
+  let str = String(value ?? '').replace(/\r\n/g, ' ').replace(/[\r\n]/g, ' ');
+  if (/^[=+\-@\t]/.test(str)) str = `'${str}`;
+  if (/[",]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
+  return str;
+}
+
+/* --- Safe localStorage wrapper (never throws in incognito/sandboxed iframes) --- */
+export function safeStorageGet(key, fallback = null) {
+  try {
+    const val = window.localStorage.getItem(key);
+    return val === null ? fallback : val;
+  } catch {
+    return fallback;
+  }
+}
+
+export function safeStorageSet(key, value) {
+  try {
+    window.localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function safeStorageRemove(key) {
+  try {
+    window.localStorage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* --- British English Enforcer (UK Hunts & UK Clients) --- */
+const UK_RULES = [
+  [/\bcolors\b/gi, 'colours'],
+  [/\bcolor\b/gi, 'colour'],
+  [/\borganizations\b/gi, 'organisations'],
+  [/\borganization\b/gi, 'organisation'],
+  [/\banalyze\b/gi, 'analyse'],
+  [/\boptimize\b/gi, 'optimise'],
+  [/\boptimized\b/gi, 'optimised'],
+  [/\bpersonalize\b/gi, 'personalise'],
+  [/\bpersonalized\b/gi, 'personalised'],
+  [/\bcatalogs\b/gi, 'catalogues'],
+  [/\bcatalog\b/gi, 'catalogue'],
+  [/\bcenter\b/gi, 'centre'],
+  [/\bprogram\b/gi, 'programme'],
+  [/\bfavorite\b/gi, 'favourite'],
+  [/\bbehavior\b/gi, 'behaviour'],
+  [/\bprioritize\b/gi, 'prioritise'],
+  [/\bcustomize\b/gi, 'customise']
+];
+
+export function enforceBritishEnglish(text) {
+  let out = String(text ?? '');
+  for (const [re, rep] of UK_RULES) {
+    out = out.replace(re, (m) => {
+      if (m === m.toUpperCase()) return rep.toUpperCase();
+      if (m[0] === m[0].toUpperCase()) return rep[0].toUpperCase() + rep.slice(1);
+      return rep;
+    });
+  }
+  return out;
+}
+
+export function cleanHumanCopy(text, { maxWords = 88, britishEnglish = false } = {}) {
+  let out = String(text ?? '')
+    .replace(/\b(synergy|leverage|turnkey|delve|game-changer|unlock your potential|seamless ecosystem|cutting-edge)\b/gi, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+  if (britishEnglish) out = enforceBritishEnglish(out);
+  const words = out.split(/\s+/).filter(Boolean);
+  if (words.length > maxWords) out = words.slice(0, maxWords).join(' ').replace(/[,;:-]+$/, '') + '.';
+  return out;
+}
+
+export function findPlanOrFocus(plans = [], planId, currency = 'INR') {
+  const exact = plans.find((p) => p.id === planId);
+  if (exact) return exact;
+  const filtered = plans.filter((p) => p.currency === currency);
+  return filtered.find((p) => p.isFocus) || filtered[0] || plans[0];
+}
+
+export function findStarterPlan(plans = [], currency = 'INR') {
+  const filtered = plans.filter((p) => p.currency === currency);
+  if (!filtered.length) return plans[0];
+  return [...filtered].sort((a, b) => a.price - b.price)[0];
+}
+
+export function buildOutreachPitch({ lead, plan, variantIndex = 0 }) {
+  const currency = plan?.currency || lead?.currency || 'INR';
+  const priceText = formatMoney(plan?.price || (currency === 'USD' ? 99 : 999), currency);
+  const isUk = Boolean(lead?.britishEnglish || lead?.market === 'UK' || lead?.language === 'english_uk');
+  const isHinglish = lead?.language === 'hinglish' || (currency === 'INR' && !isUk && lead?.language !== 'english_us' && lead?.language !== 'english_global');
+  const brand = lead?.name || 'there';
+  const niche = lead?.niche || 'your brand';
+  const deliv = plan?.deliverables || '17 Desc · 14 Captions/Hooks · 17 WA Scripts';
+  const bonus = plan?.bonus || 'FREE 30 Hashtags + CTA Sheet';
+  const hours = plan?.deliveryHours || 48;
+
+  if (isHinglish) {
+    const v = [
+      `Hi ${brand} team! Aapke ${niche} page par products strong hain, par sharp hooks aur WhatsApp scripts se DM conversions fast badh sakte hain. Hamare ${plan?.name || 'Growth Pack'} (${priceText}) mein ${deliv} (+10% extra copy) + ${bonus} milta hai — ${hours}h delivery. Kya aapke 1 product ka FREE sample bheju?`,
+      `Hello ${brand}! ${niche} buyers 3 seconds mein decide karte hain. Hum ${deliv} (+10% extra volume) + ${bonus} sirf ${priceText} mein ${hours}h ke andar ready karke dete hain. Ek quick FREE sample share karun?`,
+      `Namaste ${brand} team! Aapke ${niche} catalogue ke liye crisp descriptions, viral hooks aur WA sales replies ready kar sakte hain — ${plan?.name || 'Growth Pack'} (${priceText}: ${deliv} + ${bonus}, ${hours}h delivery). FREE sample bheju?`
+    ];
+    return cleanHumanCopy(v[Math.abs(variantIndex) % v.length], { maxWords: 85 });
+  }
+  const en = [
+    `Hi ${brand} team — loved your ${niche} lineup. Sharper product copy and scroll-stopping hooks lift conversions fast. Our ${plan?.name || 'Global Growth'} (${priceText}) includes ${deliv} (+10% extra volume) + ${bonus}, delivered in ${hours}h. Open to a quick FREE sample for 1 product?`,
+    `Hello ${brand}! We help ${niche} brands optimize product descriptions, hooks, and DM sales scripts in ${hours}h (${plan?.name || 'Global Growth'} at ${priceText}: ${deliv} + ${bonus}). Want me to send 1 FREE mini-sample today?`,
+    `Hi ${brand} — quick note on your ${niche} catalog. Our ${plan?.name || 'Global Growth'} (${priceText}) delivers ${deliv} (+10% extra copy vs market) + ${bonus} in ${hours}h. Can I send a tailored FREE sample?`
+  ];
+  return cleanHumanCopy(en[Math.abs(variantIndex) % en.length], { maxWords: 85, britishEnglish: isUk });
+}
+
+export function buildWhatsappPricingMenu(plans = [], currency = 'INR', settings = {}) {
+  const list = plans.filter((p) => p.currency === currency);
+  const agency = settings.agencyName || 'Content Studio';
+  if (currency === 'INR') {
+    const lines = [
+      `*${agency} — Content Growth Packs (+10% Extra Copy + FREE Bonus)*`,
+      ''
+    ];
+    for (const p of list) {
+      lines.push(`${p.isFocus ? '★ ' : '• '}*${p.name} — ${formatMoney(p.price, 'INR')}*${p.isFocus ? ' (Most Popular)' : ''}`);
+      lines.push(`  ${p.deliverables}`);
+      lines.push(`  Bonus: ${p.bonus} | ${p.deliveryHours || 48}h Delivery`);
+      lines.push('');
+    }
+    lines.push(`Start process: 50% advance via UPI (${settings.upiId || 'contentstudio@upi'}), baaki 50% delivery par.`);
+    lines.push('Kaunsa pack aapke brand ke liye best rahega?');
+    return lines.join('\n');
+  }
+  const lines = [
+    `*${agency} — Global Copywriting Packs (+10% Extra Volume + FREE Bonus)*`,
+    ''
+  ];
+  for (const p of list) {
+    lines.push(`${p.isFocus ? '★ ' : '• '}*${p.name} — ${formatMoney(p.price, 'USD')}*${p.isFocus ? ' (Recommended)' : ''}`);
+    lines.push(`  ${p.deliverables}`);
+    lines.push(`  Bonus: ${p.bonus} | ${p.deliveryHours || 48}h Turnaround`);
+    lines.push('');
+  }
+  lines.push(`Simple start: 50% deposit (${settings.razorpayLinkBase || 'payment link'}), remaining 50% on delivery.`);
+  lines.push('Which pack would you like to lock in today?');
+  return lines.join('\n');
+}
+
+export function calculateClientFinancials(client) {
+  const price = safeNumber(client?.price, 0, { min: 0 });
+  const half = Math.round(price * 0.5 * 100) / 100;
+  const collected = client.advancePaid && client.finalPaid ? price : (client.advancePaid || client.finalPaid ? half : 0);
+  const balanceDue = Math.max(0, Math.round((price - collected) * 100) / 100);
+  return { price, half, collected, balanceDue };
+}
+
+export function computeCrmKpis(state) {
+  const fx = safeNumber(state.settings?.fxUsdToInr, 85, { min: 1, max: 500 });
+  const focusIds = new Set((state.plans || []).filter((p) => p.isFocus).map((p) => p.id));
+  const totals = {
+    INR: { count: 0, booked: 0, collected: 0, pending: 0 },
+    USD: { count: 0, booked: 0, collected: 0, pending: 0 }
+  };
+  let focusCount = 0;
+  let realClosedCount = 0;
+
+  for (const c of state.crmClients || []) {
+    const cur = c.currency === 'USD' ? 'USD' : 'INR';
+    const fin = calculateClientFinancials(c);
+    totals[cur].count += 1;
+    totals[cur].booked = Math.round((totals[cur].booked + fin.price) * 100) / 100;
+    totals[cur].collected = Math.round((totals[cur].collected + fin.collected) * 100) / 100;
+    totals[cur].pending = Math.round((totals[cur].pending + fin.balanceDue) * 100) / 100;
+    if (focusIds.has(c.planId)) focusCount += 1;
+    if (!c.isSample) realClosedCount += 1;
+  }
+
+  const totalDeals = (state.crmClients || []).length;
+  return {
+    inr: totals.INR,
+    usd: totals.USD,
+    fxUsdToInr: fx,
+    combinedBookedEstimateInr: Math.round(totals.INR.booked + totals.USD.booked * fx),
+    combinedCollectedEstimateInr: Math.round(totals.INR.collected + totals.USD.collected * fx),
+    totalDeals,
+    realClosedCount,
+    focusPlanSharePct: totalDeals === 0 ? 0 : Math.round(safeDivide(focusCount * 100, totalDeals, 0))
+  };
+}
+
+export function calculateScaleMetrics({
+  targetClientsPerDay = 20,
+  conversionRatePct = 2.5,
+  dailyCapPerInbox = 35,
+  manualDmTouchesPerDay = 60,
+  focusPlanInrPrice = 999,
+  focusPlanUsdPrice = 99
+} = {}) {
+  const clients = safeNumber(targetClientsPerDay, 20, { min: 1, max: 500 });
+  const convPct = safeNumber(conversionRatePct, 2.5, { min: 0.1, max: 100 });
+  const capPerInbox = safeNumber(dailyCapPerInbox, 35, { min: 1, max: 100 });
+  const manualTouches = safeNumber(manualDmTouchesPerDay, 60, { min: 0, max: 1000 });
+  const inrPrice = safeNumber(focusPlanInrPrice, 999, { min: 1 });
+  const usdPrice = safeNumber(focusPlanUsdPrice, 99, { min: 1 });
+
+  const requiredDailyTouches = Math.ceil(safeDivide(clients * 100, convPct, clients * 40));
+  const emailTouchesNeeded = Math.max(0, requiredDailyTouches - manualTouches);
+  const requiredSafeInboxes = emailTouchesNeeded === 0 ? 0 : Math.ceil(safeDivide(emailTouchesNeeded, capPerInbox, 1));
+
+  return {
+    targetClientsPerDay: clients,
+    conversionRatePct: convPct,
+    dailyCapPerInbox: capPerInbox,
+    capWarning: capPerInbox > 50 ? 'Warning: Daily cap above 50/inbox risks spam placement.' : '',
+    requiredDailyTouches,
+    manualDmTouchesPerDay: manualTouches,
+    emailTouchesNeeded,
+    requiredSafeInboxes,
+    projectedDailyInr: clients * inrPrice,
+    projectedMonthlyInr: clients * inrPrice * 26,
+    projectedDailyUsd: clients * usdPrice,
+    projectedMonthlyUsd: clients * usdPrice * 26
+  };
+}
+
+export function computeCommentToDmPct(reel) {
+  const comments = safeNumber(reel?.comments, 0, { min: 0 });
+  const dms = safeNumber(reel?.dmsTriggered, 0, { min: 0 });
+  if (comments <= 0) return 0;
+  return Number(safeDivide(dms * 100, comments, 0).toFixed(1));
+}
+
+export function exportCrmCsvString(crmClients = []) {
+  const headers = [
+    'Client Name', 'Handle / ID', 'Market', 'Currency', 'Plan', 'Price',
+    'Deliverables', 'Progress (%)', '50% Advance Paid', '50% Final Paid',
+    'Collected', 'Balance Due', 'Updated At'
+  ];
+  const rows = [headers.map(sanitizeCsvCell).join(',')];
+  for (const c of crmClients) {
+    const fin = calculateClientFinancials(c);
+    rows.push([
+      c.name, c.handle, c.market, c.currency, c.planName, fin.price,
+      c.deliverables, safeNumber(c.progress, 0, { min: 0, max: 100 }),
+      c.advancePaid ? 'Paid' : 'Pending', c.finalPaid ? 'Paid' : 'Pending',
+      fin.collected, fin.balanceDue, c.updatedAt
+    ].map(sanitizeCsvCell).join(','));
+  }
+  return rows.join('\n') + '\n';
+}
+
+/* --- Timeout-guarded API bridge with zero infinite spinners --- */
+export async function apiFetch(path, { method = 'GET', body = null, timeoutMs = 12000, includeGeminiKey = false } = {}) {
+  const isOfflineStandalone = typeof window !== 'undefined' && (
+    window.location.protocol === 'file:' ||
+    window.location.search.includes('offline=1')
+  );
+  if (isOfflineStandalone) {
+    return { offline: true, ok: false, error: 'Standalone offline HTML mode active.' };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const headers = { 'Content-Type': 'application/json' };
+  if (includeGeminiKey) {
+    const key = safeStorageGet(STORAGE_KEY_GEMINI, '');
+    if (key) headers['X-Gemini-Key'] = key;
+  }
+
+  try {
+    const res = await fetch(path, {
+      method,
+      headers,
+      body: body !== null ? JSON.stringify(body) : undefined,
+      signal: controller.signal
+    });
+    const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+    return { offline: false, status: res.status, ...data };
+  } catch (err) {
+    return {
+      offline: true,
+      ok: false,
+      error: err?.name === 'AbortError' ? 'Server wake-up timed out — using instant local engine.' : 'Offline — using local engine.'
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* --- Offline Fallback Seed State (Used only in standalone HTML or when backend unreachable) --- */
+export function createLocalSeedState() {
+  const nowIso = new Date().toISOString();
+  const daysAgo = (d) => new Date(Date.now() - d * 86400 * 1000).toISOString();
+  return {
+    schemaVersion: 1,
+    updatedAt: nowIso,
+    settings: {
+      agencyName: 'Content Studio',
+      upiId: 'contentstudio@upi',
+      razorpayLinkBase: 'https://rzp.io/l/content-studio',
+      activeCurrency: 'INR',
+      fxUsdToInr: 85,
+      dailyClientGoal: 20,
+      weeklySprintGoal: 10,
+      conversionRatePct: 2.5,
+      defaultLanguage: 'hinglish'
+    },
+    plans: [
+      { id: 'in-starter', currency: 'INR', name: 'Starter Pack', price: 499, assetCount: 18, deliverables: '6 Desc · 6 Captions · 6 WA Replies', bonus: 'FREE 15 Niche Hashtags', deliveryHours: 48, edgeNote: '+10% more copy than ₹500 market packs', isFocus: false, isRetainer: false },
+      { id: 'in-growth', currency: 'INR', name: 'Growth Pack', price: 999, assetCount: 48, deliverables: '17 Desc · 14 Captions/Hooks · 17 WA Scripts', bonus: 'FREE 30 Hashtags + High-Convert CTA Sheet', deliveryHours: 48, edgeNote: '+10% extra volume vs competitors + CTA Bonus', isFocus: true, isRetainer: false },
+      { id: 'in-scale', currency: 'INR', name: 'Scale Pack', price: 1499, assetCount: 78, deliverables: '28 Desc · 22 Captions · 28 WA Scripts', bonus: 'FREE 50 Hashtags + Brand Voice Guide', deliveryHours: 48, edgeNote: '+10% extra deliverables + full brand voice playbook', isFocus: false, isRetainer: false },
+      { id: 'gl-starter', currency: 'USD', name: 'Global Starter', price: 49, assetCount: 20, deliverables: '11 SEO Desc · 9 Hooks', bonus: 'FREE 25 Niche Hashtags', deliveryHours: 48, edgeNote: '+10% extra SEO assets vs $50 US/UK freelancers', isFocus: false, isRetainer: false },
+      { id: 'gl-growth', currency: 'USD', name: 'Global Growth', price: 99, assetCount: 61, deliverables: '28 SEO Desc · 22 Viral Hooks · 11 DM Scripts', bonus: 'FREE 50 Hashtags + CTA Playbook', deliveryHours: 48, edgeNote: '+10% extra volume + conversion-tested DM scripts', isFocus: true, isRetainer: false },
+      { id: 'gl-scale', currency: 'USD', name: 'Global Scale', price: 199, assetCount: 84, deliverables: '44 Assets · 28 Hooks · Full Funnel', bonus: 'FREE 75 Hashtags + Conversion Copy Audit', deliveryHours: 48, edgeNote: '+10% extra funnel assets + full conversion audit', isFocus: false, isRetainer: false }
+    ],
+    leads: [
+      { id: 'lead-101', name: 'Aarav Botanicals', niche: 'Ayurvedic Skincare D2C', channel: 'Instagram Cold DM', handle: '@aaravbotanicals.in', email: '', market: 'IN', currency: 'INR', language: 'hinglish', britishEnglish: false, planId: 'in-growth', status: 'Pending', stage: 1, lastClientReply: '', lastAiReply: '', createdAt: nowIso, updatedAt: nowIso },
+      { id: 'lead-102', name: 'Kora Loom Jaipur', niche: 'Handblock Ethnic Wear', channel: 'Non-Opt-In WhatsApp', handle: '+91 98290 44120', email: '', market: 'IN', currency: 'INR', language: 'hinglish', britishEnglish: false, planId: 'in-growth', status: 'Negotiating', stage: 4, lastClientReply: 'Price zyada hai, ₹499 wala chahiye ya pehle sample dikhao.', lastAiReply: '', createdAt: nowIso, updatedAt: nowIso },
+      { id: 'lead-103', name: 'Mayfair Linen Co.', niche: 'UK Boutique Bedding & Home', channel: 'LinkedIn Cold DM', handle: 'linkedin.com/in/claire-mayfair-linen', email: 'hello@mayfairlinenco.co.uk', market: 'UK', currency: 'USD', language: 'english_uk', britishEnglish: true, planId: 'gl-growth', status: 'Pending', stage: 1, lastClientReply: '', lastAiReply: '', createdAt: nowIso, updatedAt: nowIso }
+    ],
+    inboxes: [
+      { id: 'inbox-1', label: 'Inbox #1', email: 'outreach1@contentstudio.in', provider: 'Gmail Apps Script (HTTPS 443)', transport: 'https_gas_relay', dailyCap: 12, sentToday: 9, health: 99, consecutiveFailures: 0, status: 'SENDING NOW', cooldownUntil: null, lastError: '' },
+      { id: 'inbox-2', label: 'Inbox #2', email: 'outreach2@contentstudio.in', provider: 'Brevo API (HTTPS 443)', transport: 'brevo_api', dailyCap: 12, sentToday: 0, health: 100, consecutiveFailures: 0, status: 'STANDBY QUEUE', cooldownUntil: null, lastError: '' },
+      { id: 'inbox-3', label: 'Inbox #3', email: 'growth@contentstudio.in', provider: 'Resend API (HTTPS 443)', transport: 'resend_api', dailyCap: 15, sentToday: 0, health: 98, consecutiveFailures: 0, status: 'STANDBY QUEUE', cooldownUntil: null, lastError: '' },
+      { id: 'inbox-4', label: 'Inbox #4', email: 'hello@contentstudio-global.com', provider: 'Google Workspace (HTTPS Relay)', transport: 'https_gas_relay', dailyCap: 15, sentToday: 0, health: 97, consecutiveFailures: 0, status: 'STANDBY QUEUE', cooldownUntil: null, lastError: '' },
+      { id: 'inbox-5', label: 'Inbox #5', email: 'uk@contentstudio-global.com', provider: 'Zoho Mail (IPv4 Smart TLS)', transport: 'smtp_ipv4', dailyCap: 15, sentToday: 0, health: 96, consecutiveFailures: 0, status: 'STANDBY QUEUE', cooldownUntil: null, lastError: '' },
+      { id: 'inbox-6', label: 'Inbox #6', email: 'scale@contentstudio-global.com', provider: 'Custom SMTP (IPv4 Port 465)', transport: 'smtp_ipv4', dailyCap: 15, sentToday: 0, health: 95, consecutiveFailures: 0, status: 'STANDBY QUEUE', cooldownUntil: null, lastError: '' }
+    ],
+    emailFailoverLog: [{ at: nowIso, event: 'SYSTEM_READY', fromInbox: 'Inbox #1', toInbox: 'Inbox #2', detail: '6-inbox safe rotation armed (offline/standalone ready).' }],
+    stalledEmailQueue: [],
+    webhookEvents: [],
+    strategyDirective: {
+      id: 'DIR-001', version: 1, updatedAt: nowIso, targetMarkets: ['IN', 'US', 'UK', 'UAE'],
+      marketNeed: 'D2C brands and Instagram boutiques losing buyer clicks due to weak product copy and slow DM replies.',
+      trendingFormat: '3-second curiosity hook + benefit-led product story + keyword CTA.',
+      qualitySpec: 'Under 90 words, zero robotic AI clichés, strict British English for UK clients, natural Hinglish for India.',
+      pricingAnchor: 'Lead with Growth Focus Plan (₹999 INR / $99 USD) + 10% extra copy + FREE Hashtag & CTA Bonus.',
+      contributors: [
+        { agent: 'Global Market Analyst Agent', status: 'ACTIVE', insight: 'India D2C & US/UK Shopify stores convert fastest on 48h turnkey copy bundles.' },
+        { agent: 'Competitor Spy Agent', status: 'ACTIVE', insight: 'Our +10% volume + FREE hashtag/CTA pack beats standard market pricing.' },
+        { agent: 'Quality Director Agent', status: 'ACTIVE', insight: 'Enforcing <90-word clarity and strict UK British English.' }
+      ]
+    },
+    executionAgents: [
+      { id: 'exec-hunter', order: 1, name: '1. Hunter Agent', channel: 'Multi-Country Lead Discovery', status: 'ACTIVE', syncedDirectiveId: 'DIR-001', runsToday: 14, lastRunAt: nowIso, outputSummary: 'Qualified 14 leads across IN, US, UK, UAE.' },
+      { id: 'exec-sample', order: 2, name: '2. Sample Maker', channel: 'Instant Mini-Sample Generator', status: 'ACTIVE', syncedDirectiveId: 'DIR-001', runsToday: 11, lastRunAt: nowIso, outputSummary: 'Built 11 tailored micro-samples.' },
+      { id: 'exec-sender', order: 3, name: '3. Auto-Sender', channel: 'Multi-Inbox Safe Email Rotation', status: 'ACTIVE', syncedDirectiveId: 'DIR-001', runsToday: 28, lastRunAt: nowIso, outputSummary: 'Sent 28 spintax emails via safe rotation.' },
+      { id: 'exec-followup', order: 4, name: '4. Follow-Up Bot (Day 2 / 4 / 7)', channel: 'Non-Spammy Value Follow-Ups', status: 'ACTIVE', syncedDirectiveId: 'DIR-001', runsToday: 9, lastRunAt: nowIso, outputSummary: 'Queued Day 2/4 value nudges.' },
+      { id: 'exec-closer', order: 5, name: '5. AI Closer', channel: 'Live Hinglish/English Negotiation', status: 'ACTIVE', syncedDirectiveId: 'DIR-001', runsToday: 7, lastRunAt: nowIso, outputSummary: 'Closing objections under 90 words.' },
+      { id: 'exec-review', order: 6, name: '6. Review Collector', channel: 'Post-Delivery 5★ Reviews', status: 'ACTIVE', syncedDirectiveId: 'DIR-001', runsToday: 2, lastRunAt: nowIso, outputSummary: 'Watching 100%-complete CRM orders.' },
+      { id: 'exec-fulfillment', order: 7, name: '7. Service Fulfillment Agent', channel: 'Client-Brief -> Complete Service Pack Builder', status: 'ACTIVE', syncedDirectiveId: 'DIR-001', runsToday: 4, lastRunAt: nowIso, outputSummary: 'Generates complete product descriptions, hooks, WA scripts & bonus packs from customer description.' }
+    ],
+    parallelHunts: [
+      { id: 'hunt-in-d2c', name: 'India D2C & Ethnic Boutiques', country: 'IN', currency: 'INR', language: 'hinglish', britishEnglish: false, niche: 'D2C Skincare & Ethnic Wear', targetPlanId: 'in-growth', channelMix: 'Instagram Cold DM + Non-Opt-In WA + Email', status: 'RUNNING', leadsFound: 18, dailyTarget: 60 },
+      { id: 'hunt-us-shopify', name: 'USA Shopify & DTC Brands', country: 'US', currency: 'USD', language: 'english_us', britishEnglish: false, niche: 'Shopify Home & Beauty', targetPlanId: 'gl-growth', channelMix: 'Cold Email + LinkedIn Cold DM', status: 'RUNNING', leadsFound: 14, dailyTarget: 50 },
+      { id: 'hunt-uk-boutiques', name: 'UK Boutiques (British English)', country: 'UK', currency: 'USD', language: 'english_uk', britishEnglish: true, niche: 'UK Boutiques & Jewellery', targetPlanId: 'gl-growth', channelMix: 'Cold Email + IG Cold DM', status: 'RUNNING', leadsFound: 11, dailyTarget: 40 },
+      { id: 'hunt-uae-luxury', name: 'UAE Luxury Clinics & Perfumery', country: 'UAE', currency: 'USD', language: 'english_global', britishEnglish: false, niche: 'Dubai Luxury & Aesthetics', targetPlanId: 'gl-scale', channelMix: 'LinkedIn Cold DM + Email', status: 'RUNNING', leadsFound: 8, dailyTarget: 30 }
+    ],
+    crmClients: [
+      { id: 'crm-sample-in-1', name: '[SAMPLE] Zari Craft Studio', handle: '@zaricraft.sample', currency: 'INR', market: 'IN', planId: 'in-growth', planName: 'Growth Pack', price: 999, deliverables: '17 Desc · 14 Captions/Hooks · 17 WA Scripts + FREE 30 Hashtags + High-Convert CTA Sheet', progress: 60, advancePaid: true, finalPaid: false, paymentLinkId: '', clientBrief: 'Handcrafted Banarasi & Zari festive ethnic wear for Indian wedding shoppers aged 22-40.', deliveryPackage: null, isSample: true, createdAt: daysAgo(1), updatedAt: nowIso },
+      { id: 'crm-sample-gl-1', name: '[SAMPLE] Solstice Candle Co.', handle: '@solsticecandle.sample', currency: 'USD', market: 'US', planId: 'gl-growth', planName: 'Global Growth', price: 99, deliverables: '28 SEO Desc · 22 Viral Hooks · 11 DM Scripts + FREE 50 Hashtags + CTA Playbook', progress: 100, advancePaid: true, finalPaid: true, paymentLinkId: '', clientBrief: 'Small-batch vegan soy wax aromatherapy candles poured in Austin, TX.', deliveryPackage: null, isSample: true, createdAt: daysAgo(2), updatedAt: nowIso }
+    ],
+    reviews: [
+      { id: 'rev-sample-1', clientName: '[SAMPLE] Rhea Malhotra — Ethnic Wear', market: 'IN', rating: 5, quote: '[SAMPLE] 48 hours mein 17 descriptions aur WA scripts mili — DM replies double fast ho gaye.', isSample: true, createdAt: daysAgo(2) },
+      { id: 'rev-sample-2', clientName: '[SAMPLE] Oliver Grant — UK Boutique', market: 'UK', rating: 5, quote: '[SAMPLE] Crisp British English product copy and high-converting hooks delivered ahead of schedule.', isSample: true, createdAt: daysAgo(3) }
+    ],
+    reelsGrowth: {
+      approved: false, approvedAt: null, monthlyBudgetInr: 7500, igCooldownDays: 21, minAdConversionPct: 10,
+      youtubePostedRegistry: [{ videoId: 'REEL-001', contentHash: 'yt-hash-reel001', title: '3 Hooks That Fix Dead Shopify Product Pages', postedAt: daysAgo(18) }],
+      instagramPostHistory: [
+        { videoId: 'REEL-001', title: '3 Hooks That Fix Dead Shopify Product Pages', postedAt: daysAgo(25) },
+        { videoId: 'REEL-002', title: 'Why Your Instagram Bio Loses WhatsApp Buyers', postedAt: daysAgo(5) }
+      ],
+      reelsCatalog: [
+        { videoId: 'REEL-001', contentHash: 'yt-hash-reel001', title: '3 Hooks That Fix Dead Shopify Product Pages', triggerKeyword: 'HOOKS', views: 14200, comments: 180, dmsTriggered: 26, promoted: false, lastIgPostedAt: daysAgo(25), ytPosted: true },
+        { videoId: 'REEL-002', contentHash: 'yt-hash-reel002', title: 'Why Your Instagram Bio Loses WhatsApp Buyers', triggerKeyword: 'SCRIPTS', views: 8600, comments: 110, dmsTriggered: 7, promoted: false, lastIgPostedAt: daysAgo(5), ytPosted: false },
+        { videoId: 'REEL-003', contentHash: 'yt-hash-reel003', title: 'Before vs After: ₹999 Copy Rewrite Case Study', triggerKeyword: 'SAMPLE', views: 11400, comments: 140, dmsTriggered: 19, promoted: false, lastIgPostedAt: null, ytPosted: false }
+      ],
+      activityLog: [{ at: nowIso, level: 'info', message: 'AI Reels & Ads is LOCKED (Standby). Zero ad spend until approved.' }]
+    }
+  };
+}
+
+/* --- Local Offline Engines (Parity for Standalone HTML / Offline Mode) --- */
+export function runLocalCoachFallback({ state, lead, clientReply, planId, language }) {
+  const currency = lead?.currency || state.settings.activeCurrency || 'INR';
+  const plan = findPlanOrFocus(state.plans, planId || lead?.planId, currency);
+  const starter = findStarterPlan(state.plans, currency);
+  const isUk = Boolean(lead?.britishEnglish || lead?.market === 'UK' || language === 'english_uk');
+  const isHinglish = language === 'hinglish' || (plan.currency === 'INR' && !isUk && language !== 'english_us' && language !== 'english_global');
+  const text = String(clientReply || '').toLowerCase();
+  const priceText = formatMoney(plan.price, plan.currency);
+  const adv = formatMoney(Math.round(plan.price * 0.5), plan.currency);
+  const upi = state.settings.upiId || 'contentstudio@upi';
+  const payStep = plan.currency === 'INR' ? `50% advance (${adv}) UPI: ${upi}` : `50% deposit (${adv}) via ${state.settings.razorpayLinkBase}`;
+  let intent = 'value_anchor';
+  let stage = 3;
+  let reply = '';
+
+  if (/\b(not interested|no thanks|nahi chahiye|abhi nahi|stop|unsubscribe)\b/i.test(text)) {
+    intent = 'not_interested';
+    stage = 4;
+    reply = isHinglish
+      ? `Bilkul koi baat nahi! Aapke time ke liye shukriya. Jab bhi future mein product descriptions ya WhatsApp scripts chahiye hon, bas ping kar dijiyega.`
+      : `Completely understood — thank you for your time. Whenever you need fresh product copy or hooks later, feel free to reach out.`;
+  } else if (/\b(done|upi|bhejo|send link|ready to pay|confirm|start)\b/i.test(text)) {
+    intent = 'ready_to_close';
+    stage = 5;
+    reply = isHinglish
+      ? `Awesome, let's start! ${plan.name} (${priceText}): ${plan.deliverables} (+10% extra copy) + ${plan.bonus}, ${plan.deliveryHours || 48}h delivery. Start karne ke liye ${payStep} send karke screenshot bhej dijiye.`
+      : `Wonderful! ${plan.name} (${priceText}) includes ${plan.deliverables} (+10% extra volume) + ${plan.bonus}, delivered in ${plan.deliveryHours || 48}h. Send ${payStep} and share your product links to begin.`;
+  } else if (/\b(advance kyun|why advance|trust|after delivery|50%)\b/i.test(text)) {
+    intent = 'advance_objection';
+    stage = 4;
+    reply = isHinglish
+      ? `Fair question! 50% advance (${adv}) aapka ${plan.deliveryHours || 48}h priority slot lock karta hai — baaki 50% poora ${plan.name} review karne ke baad. Pehle 1 FREE sample dekhenge?`
+      : `Fair question! The 50% deposit (${adv}) locks your ${plan.deliveryHours || 48}h delivery slot, and the balance is due only after you review all deliverables. Want a quick FREE sample first?`;
+  } else if (/\b(499|starter|chhota|basic|49\$|\$49)\b/i.test(text)) {
+    intent = 'starter_request';
+    stage = 4;
+    const sPrice = formatMoney(starter.price, starter.currency);
+    const sAdv = formatMoney(Math.round(starter.price * 0.5), starter.currency);
+    reply = isHinglish
+      ? `Bilkul! ${starter.name} (${sPrice}) mein ${starter.deliverables} (+10% extra) + ${starter.bonus} milta hai (${starter.deliveryHours || 48}h delivery). Lock karne ke liye 50% advance (${sAdv}) UPI: ${upi} share karun?`
+      : `Of course! ${starter.name} (${sPrice}) includes ${starter.deliverables} (+10% extra) + ${starter.bonus} in ${starter.deliveryHours || 48}h. Ready to lock it with 50% deposit (${sAdv})?`;
+  } else if (/\b(price zyada|mehenga|expensive|costly|budget|discount)\b/i.test(text)) {
+    intent = 'price_objection';
+    stage = 4;
+    reply = isHinglish
+      ? `Samajhta hoon! ${plan.name} (${priceText}) mein market se +10% extra copy milti hai: ${plan.deliverables} + ${plan.bonus} (${plan.deliveryHours || 48}h delivery). Chota start chahiye toh ${starter.name} (${formatMoney(starter.price, starter.currency)}) bhi open hai.`
+      : `I hear you! ${plan.name} (${priceText}) packs +10% extra volume vs market: ${plan.deliverables} + ${plan.bonus} in ${plan.deliveryHours || 48}h. Or start smaller with ${starter.name} (${formatMoney(starter.price, starter.currency)}).`;
+  } else if (/\b(sample|dikhao|demo|example)\b/i.test(text)) {
+    intent = 'sample_request';
+    stage = 2;
+    reply = isHinglish
+      ? `Zaroor! Quick sample for ${lead?.name || 'your brand'}: "Premium ${lead?.niche || 'D2C'} quality, zero compromise — aaj hi order lock karein." Full ${plan.name} (${priceText}): ${plan.deliverables} + ${plan.bonus}, 48h delivery. Start with ${payStep}?`
+      : `Gladly! Quick line for ${lead?.name || 'your brand'}: "Crafted to optimize everyday ${lead?.niche || 'D2C'} quality — order today for fast dispatch." Full ${plan.name} (${priceText}): ${plan.deliverables} + ${plan.bonus}. Lock slot with ${payStep}?`;
+  } else {
+    reply = isHinglish
+      ? `${plan.name} (${priceText}) mein ${plan.deliverables} (+10% extra copy) + ${plan.bonus} milta hai — ${plan.deliveryHours || 48}h delivery. Start: ${payStep}, baaki 50% delivery par. Slot reserve karun?`
+      : `${plan.name} (${priceText}) includes ${plan.deliverables} (+10% extra volume) + ${plan.bonus} within ${plan.deliveryHours || 48}h. Simple start: ${payStep}, balance on delivery. Shall I reserve today's slot?`;
+  }
+
+  const finalText = cleanHumanCopy(reply, { maxWords: 88, britishEnglish: isUk });
+  return {
+    source: 'zero_cost_fallback',
+    intent,
+    stage,
+    wordCount: finalText.split(/\s+/).filter(Boolean).length,
+    britishEnglishApplied: isUk,
+    directiveId: state.strategyDirective?.id || 'DIR-001',
+    planUsed: { id: plan.id, name: plan.name, price: plan.price, currency: plan.currency, advanceAmount: adv },
+    reply: finalText,
+    nextAction: stage === 5 ? 'Collect 50% advance & click Deal Won!' : 'Send reply and guide toward 50% advance.'
+  };
+}
+
+export function runLocalFulfillmentFallback({ state, clientName, niche, clientBrief, targetAudience, tone, planId, currency, language, britishEnglish }) {
+  const plan = findPlanOrFocus(state.plans, planId, currency || state.settings.activeCurrency);
+  const isUk = Boolean(britishEnglish || language === 'english_uk');
+  const isHinglish = language === 'hinglish' && !isUk;
+  const fmt = (t) => (isUk ? enforceBritishEnglish(t) : t);
+  const extractNum = (re, fb) => {
+    const m = `${plan.deliverables} ${plan.bonus}`.match(re);
+    return m ? safeNumber(m[1], fb, { min: 1, max: 50 }) : fb;
+  };
+  const dCount = extractNum(/(\d+)\s*(?:seo\s*)?(?:desc|asset)/i, 12);
+  const cCount = extractNum(/(\d+)\s*(?:viral\s*)?(?:caption|hook)/i, 10);
+  const sCount = extractNum(/(\d+)\s*(?:wa|whatsapp|dm)\s*(?:script|repl)/i, 10);
+  const hCount = extractNum(/(\d+)\s*hashtag/i, 30);
+  const briefShort = String(clientBrief || '').trim().slice(0, 140) || `${clientName} signature ${niche} lineup`;
+  const aud = String(targetAudience || '').trim() || 'daily quality-focused buyers';
+
+  const descriptions = Array.from({ length: dCount }, (_, i) => fmt(
+    isHinglish
+      ? `${clientName} Pick #${i + 1}: ${briefShort}. Specially ${aud} ke liye — fast dispatch, clean quality. Aaj hi order lock karein.`
+      : `${clientName} Spotlight #${i + 1}: ${briefShort}. Built for ${aud} to optimize daily style and color-true quality. Shop now.`
+  ));
+  const captionsAndHooks = Array.from({ length: cCount }, (_, i) => fmt(
+    isHinglish
+      ? `Hook #${i + 1}: "${niche} buy karne se pehle ye 3-second check zaroor dekhein!" Caption: ${briefShort}. Comment 'PRICE' details ke liye.`
+      : `Hook #${i + 1}: "Stop scrolling if your ${niche} catalog still blends in." Caption: ${briefShort}. Comment 'LINK' to shop.`
+  ));
+  const salesScripts = Array.from({ length: sCount }, (_, i) => fmt(
+    isHinglish
+      ? `Script #${i + 1}: "Hi! ${clientName} mein swagat hai. ${briefShort} abhi ready stock mein hai — kya aapka variant reserve kar dun?"`
+      : `Script #${i + 1}: "Hi! Thanks for messaging ${clientName}. ${briefShort} is in stock today — shall I send the direct checkout link?"`
+  ));
+  const slug = String(clientName || 'studio').toLowerCase().replace(/[^a-z0-9]+/g, '') || 'studio';
+  const hashtags = Array.from({ length: hCount }, (_, i) => i === 0 ? `#${slug}` : `#${slug}pick${i}`);
+  const ctaSheet = isHinglish
+    ? ['Comment "PRICE" instant DM ke liye.', 'WhatsApp par "ORDER" bhejein — 48h dispatch.', 'Save & share this reel!']
+    : [fmt('Comment "INFO" for instant catalog DM.'), fmt('Tap bio to reserve your color today.'), 'Save this post for your next upgrade.'];
+
+  const pkg = {
+    id: `pkg-${Date.now()}`,
+    generatedAt: new Date().toISOString(),
+    source: 'zero_cost_fulfillment_engine',
+    agentName: '7. Service Fulfillment Agent',
+    directiveId: state.strategyDirective?.id || 'DIR-001',
+    clientName,
+    niche,
+    planId: plan.id,
+    planName: plan.name,
+    language: isHinglish ? 'hinglish' : isUk ? 'english_uk' : 'english_us',
+    britishEnglishApplied: isUk,
+    clientBrief,
+    targetAudience: aud,
+    tone,
+    counts: { descriptions: descriptions.length, captionsAndHooks: captionsAndHooks.length, salesScripts: salesScripts.length, hashtags: hashtags.length, ctaLines: ctaSheet.length },
+    deliverables: { descriptions, captionsAndHooks, salesScripts, hashtags, ctaSheet }
+  };
+
+  const markdown = [
+    `# ${pkg.clientName} — Content Studio Delivery Package`,
+    `Plan: ${pkg.planName} | Language: ${pkg.language} | Directive: ${pkg.directiveId}`,
+    '', '## Client Brief', pkg.clientBrief,
+    '', `## 1. Product Descriptions (${descriptions.length})`, ...descriptions.map((x, i) => `${i + 1}. ${x}`),
+    '', `## 2. Viral Captions & Hooks (${captionsAndHooks.length})`, ...captionsAndHooks.map((x, i) => `${i + 1}. ${x}`),
+    '', `## 3. WhatsApp / DM Sales Scripts (${salesScripts.length})`, ...salesScripts.map((x, i) => `${i + 1}. ${x}`),
+    '', `## 4. FREE Hashtags (${hashtags.length})`, hashtags.join(' '),
+    '', '## 5. CTA Sheet', ...ctaSheet.map((x) => `- ${x}`)
+  ].join('\n');
+
+  return { ok: true, package: pkg, markdown };
+}

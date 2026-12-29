@@ -1,0 +1,22 @@
+{
+  "name": "content-studio-hybrid-os",
+  "version": "1.0.0",
+  "description": "Content Studio — Hybrid OS: Black & Gold AI-assisted content agency operating system with manual outreach coach, multi-inbox safe rotation, 2-layer strategy/execution agents, dynamic INR/USD pricing, CRM, and locked AI Reels & Ads.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "build": "node scripts/build-standalone.js",
+    "test": "node --test tests/*.test.js",
+    "check": "node scripts/syntax-check.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "helmet": "^8.1.0",
+    "nodemailer": "^6.10.1"
+  }
+}

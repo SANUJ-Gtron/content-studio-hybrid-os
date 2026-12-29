@@ -1,0 +1,267 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import http from 'node:http';
+import { createApp } from '../server/app.js';
+import { loadEnv, resetEnvCache } from '../server/config/env.js';
+
+function startTestServer(extraEnv = {}, fetchFn) {
+  resetEnvCache();
+  const env = loadEnv({
+    NODE_ENV: 'test',
+    PORT: '0',
+    WEBHOOK_SECRET: 'test-wh-secret-999',
+    RAZORPAY_WEBHOOK_SECRET: 'test-rzp-secret-888',
+    META_VERIFY_TOKEN: 'test-meta-verify-777',
+    META_APP_SECRET: 'test-meta-app-666',
+    CRON_SECRET: 'test-cron-secret-555',
+    ...extraEnv
+  });
+  const app = createApp({ env, inMemory: true, fetchFn });
+  const server = http.createServer(app);
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      resolve({ server, baseUrl: `http://127.0.0.1:${port}`, env });
+    });
+  });
+}
+
+async function reqJson(baseUrl, path, { method = 'GET', body, headers = {} } = {}) {
+  const res = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: body !== undefined ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* plain text */ }
+  return { status: res.status, text, json, headers: res.headers };
+}
+
+test('1. Health check, PWA static serving, standalone HTML, and strict 404 on unknown /api routes', async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const health = await reqJson(baseUrl, '/api/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.json.ok, true);
+    assert.equal(health.json.reelsLocked, true);
+
+    const html = await fetch(`${baseUrl}/`);
+    assert.equal(html.status, 200);
+    assert.match(await html.text(), /Content Studio — Hybrid OS/);
+
+    const manifest = await reqJson(baseUrl, '/manifest.json');
+    assert.equal(manifest.status, 200);
+    assert.equal(manifest.json.theme_color, '#0b0d10');
+
+    const standalone = await fetch(`${baseUrl}/content-studio-standalone.html`);
+    assert.equal(standalone.status, 200);
+    assert.match(await standalone.text(), /Content Studio — Hybrid OS/);
+
+    const missingApi = await reqJson(baseUrl, '/api/does-not-exist');
+    assert.equal(missingApi.status, 404);
+    assert.equal(missingApi.json.ok, false);
+  } finally {
+    server.close();
+  }
+});
+
+test('2. Full Lead -> AI Coach -> Deal Won (Zero Duplicates) -> Agent #7 Fulfillment -> CSV & Separate INR/USD KPIs', async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    // Add lead
+    const added = await reqJson(baseUrl, '/api/leads', {
+      method: 'POST',
+      body: {
+        name: 'Kesar Loom',
+        handle: '@kesarloom.in',
+        niche: 'Festive Sarees',
+        channel: 'Instagram Cold DM',
+        market: 'IN',
+        planId: 'in-growth'
+      }
+    });
+    assert.equal(added.status, 201);
+    const leadId = added.json.lead.id;
+
+    // Paste reply in AI Coach (no API key -> zero-cost fallback)
+    const coach = await reqJson(baseUrl, '/api/ai/coach', {
+      method: 'POST',
+      body: { leadId, clientReply: 'Done, UPI bhejo!' }
+    });
+    assert.equal(coach.status, 200);
+    assert.equal(coach.json.coach.stage, 5);
+    assert.ok(coach.json.coach.wordCount <= 90);
+
+    // Click Deal Won TWICE -> CRM must NOT duplicate handle!
+    const won1 = await reqJson(baseUrl, '/api/crm/deal-won', { method: 'POST', body: { leadId } });
+    assert.equal(won1.status, 200);
+    assert.equal(won1.json.deduplicated, false);
+    const crmClientId = won1.json.client.id;
+
+    const won2 = await reqJson(baseUrl, '/api/crm/deal-won', { method: 'POST', body: { leadId } });
+    assert.equal(won2.status, 200);
+    assert.equal(won2.json.deduplicated, true);
+
+    const matches = won2.json.state.crmClients.filter((c) => c.handle === '@kesarloom.in');
+    assert.equal(matches.length, 1, 'Clicking Deal Won twice must NEVER duplicate CRM record');
+
+    // Separate INR & USD KPIs: ₹999 (sample) + ₹999 (Kesar Loom) = ₹1998 INR; $99 USD (never mixed as 2097!)
+    assert.equal(won2.json.crmKpis.inr.booked, 1998);
+    assert.equal(won2.json.crmKpis.usd.booked, 99);
+    assert.equal(won2.json.crmKpis.combinedBookedEstimateInr, 1998 + 99 * 85);
+
+    // Run Dedicated Agent #7 Service Fulfillment on this CRM client
+    const fulfill = await reqJson(baseUrl, '/api/agents/fulfill', {
+      method: 'POST',
+      body: {
+        clientId: crmClientId,
+        clientBrief: 'Handwoven Kesar silk sarees for Diwali & weddings, COD available across India, ₹3,499-₹8,999.',
+        language: 'hinglish'
+      }
+    });
+    assert.equal(fulfill.status, 200);
+    assert.equal(fulfill.json.package.counts.descriptions, 17);
+    const updatedClient = fulfill.json.state.crmClients.find((c) => c.id === crmClientId);
+    assert.ok(updatedClient.progress >= 85);
+    assert.ok(updatedClient.deliveryPackage);
+
+    // Download generated client service delivery pack (.md)
+    const dl = await fetch(`${baseUrl}/api/crm/${crmClientId}/delivery.txt`);
+    assert.equal(dl.status, 200);
+    assert.match(await dl.text(), /Kesar Loom — Content Studio Delivery Package/);
+
+    // Export CSV (verifies formula-safe escaping of leading @ in handle)
+    const csvRes = await fetch(`${baseUrl}/api/crm/export.csv`);
+    assert.equal(csvRes.status, 200);
+    const csvText = await csvRes.text();
+    assert.match(csvText, /Client Name,Handle \/ ID/);
+    assert.match(csvText, /Kesar Loom,'@kesarloom\.in/);
+  } finally {
+    server.close();
+  }
+});
+
+test('3. Dynamic Pricing Manager edits & Focus Plan switch sync immediately to CRM & AI Coach and reject negative prices', async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    // Reject negative/zero price
+    const bad = await reqJson(baseUrl, '/api/plans/in-growth', { method: 'PUT', body: { price: -100 } });
+    assert.equal(bad.status, 400);
+
+    // Update Growth Pack price to ₹1,199
+    const updated = await reqJson(baseUrl, '/api/plans/in-growth', {
+      method: 'PUT',
+      body: { price: 1199, deliverables: '20 Desc · 16 Hooks · 20 WA Scripts' }
+    });
+    assert.equal(updated.status, 200);
+
+    // Verify CRM sample client on in-growth synced immediately
+    const crmSample = updated.json.state.crmClients.find((c) => c.planId === 'in-growth');
+    assert.equal(crmSample.price, 1199);
+
+    // Switch Default Focus Plan (★) to Scale Pack
+    const focusRes = await reqJson(baseUrl, '/api/plans/in-scale/focus', { method: 'POST', body: {} });
+    assert.equal(focusRes.status, 200);
+    assert.equal(focusRes.json.state.plans.find((p) => p.id === 'in-scale').isFocus, true);
+    assert.equal(focusRes.json.state.plans.find((p) => p.id === 'in-growth').isFocus, false);
+
+    // Verify AI Coach uses newly updated deliverables/price
+    const coach = await reqJson(baseUrl, '/api/ai/coach', {
+      method: 'POST',
+      body: { lead: { name: 'Glow Co', currency: 'INR', language: 'hinglish', planId: 'in-growth' }, clientReply: 'details please' }
+    });
+    assert.match(coach.json.coach.reply, /1,199/);
+  } finally {
+    server.close();
+  }
+});
+
+test('4. Policy-Compliant Webhooks enforce secrets/HMAC, 24h Meta windows, Opt-In guard, and CRON_SECRET', async () => {
+  const { server, baseUrl, env } = await startTestServer();
+  try {
+    // 1. Lead capture webhook requires X-Webhook-Secret
+    const unauthLead = await reqJson(baseUrl, '/webhook/new-lead', {
+      method: 'POST',
+      body: { name: 'Form Client', handle: '+91 9900112233' }
+    });
+    assert.equal(unauthLead.status, 401);
+
+    const authLead = await reqJson(baseUrl, '/webhook/new-lead', {
+      method: 'POST',
+      headers: { 'X-Webhook-Secret': env.WEBHOOK_SECRET },
+      body: { name: 'Form Client', handle: '+91 9900112233', market: 'IN' }
+    });
+    assert.equal(authLead.status, 200);
+    assert.ok(authLead.json.brochureReply.length > 20);
+
+    // 2. Razorpay HMAC signature verification + automatic CRM paid sync
+    const rzpBody = JSON.stringify({
+      event: 'payment_link.paid',
+      payload: {
+        payment_link: {
+          entity: {
+            id: 'plink_test_001',
+            notes: { clientName: 'Form Client', handle: '+91 9900112233', paymentStage: 'advance', market: 'IN', planId: 'in-growth' }
+          }
+        }
+      }
+    });
+    const badRzp = await reqJson(baseUrl, '/webhook/razorpay', {
+      method: 'POST',
+      headers: { 'X-Razorpay-Signature': 'wrong' },
+      body: rzpBody
+    });
+    assert.equal(badRzp.status, 401);
+
+    const validSig = crypto.createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET).update(rzpBody).digest('hex');
+    const goodRzp = await reqJson(baseUrl, '/webhook/razorpay', {
+      method: 'POST',
+      headers: { 'X-Razorpay-Signature': validSig },
+      body: rzpBody
+    });
+    assert.equal(goodRzp.status, 200);
+    assert.equal(goodRzp.json.client.advancePaid, true);
+
+    // 3. Meta IG webhook verification + 24h window enforcement
+    const igVerify = await fetch(`${baseUrl}/webhook/meta/instagram?hub.mode=subscribe&hub.verify_token=${env.META_VERIFY_TOKEN}&hub.challenge=CHALLENGE123`);
+    assert.equal(igVerify.status, 200);
+    assert.equal(await igVerify.text(), 'CHALLENGE123');
+
+    const igExpiredBody = JSON.stringify({ username: '@lateuser', commentText: 'SAMPLE', hoursSinceInteraction: 30 });
+    const igExpiredSig = 'sha256=' + crypto.createHmac('sha256', env.META_APP_SECRET).update(igExpiredBody).digest('hex');
+    const igExpired = await reqJson(baseUrl, '/webhook/meta/instagram', {
+      method: 'POST',
+      headers: { 'X-Hub-Signature-256': igExpiredSig },
+      body: igExpiredBody
+    });
+    assert.equal(igExpired.status, 422);
+    assert.equal(igExpired.json.code, 'META_24H_WINDOW_EXPIRED');
+
+    // 4. WhatsApp non-opt-in cold send strictly blocked (403)
+    const waColdBody = JSON.stringify({ phone: '+91 9811111111', optIn: false, within24hWindow: true });
+    const waColdSig = 'sha256=' + crypto.createHmac('sha256', env.META_APP_SECRET).update(waColdBody).digest('hex');
+    const waCold = await reqJson(baseUrl, '/webhook/meta/whatsapp', {
+      method: 'POST',
+      headers: { 'X-Hub-Signature-256': waColdSig },
+      body: waColdBody
+    });
+    assert.equal(waCold.status, 403);
+    assert.equal(waCold.json.code, 'NON_OPT_IN_ROUTED_TO_MANUAL');
+
+    // 5. Cron tick requires CRON_SECRET
+    const cronUnauth = await reqJson(baseUrl, '/api/cron/tick', { method: 'POST', body: {} });
+    assert.equal(cronUnauth.status, 401);
+
+    const cronOk = await reqJson(baseUrl, '/api/cron/tick', {
+      method: 'POST',
+      headers: { 'X-Cron-Secret': env.CRON_SECRET },
+      body: { resetDailyCaps: true }
+    });
+    assert.equal(cronOk.status, 200);
+    assert.equal(cronOk.json.ok, true);
+  } finally {
+    server.close();
+  }
+});

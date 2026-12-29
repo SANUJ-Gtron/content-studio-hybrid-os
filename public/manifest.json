@@ -1,0 +1,26 @@
+{
+  "name": "Content Studio — Hybrid OS",
+  "short_name": "Content Studio",
+  "description": "Black & Gold AI-assisted content agency operating system for product descriptions, viral hooks, WhatsApp sales scripts, multi-inbox cold email rotation, and CRM.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0d10",
+  "theme_color": "#0b0d10",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

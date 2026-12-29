@@ -1,0 +1,75 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { loadEnv } from './config/env.js';
+import { StateStore } from './services/store.js';
+import { createApiRouter } from './routes/api.js';
+import { createWebhookRouter } from './routes/webhooks.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const PUBLIC_DIR = path.resolve(__dirname, '../public');
+
+export function createApp({ env: customEnv = null, store: customStore = null, inMemory = false, fetchFn } = {}) {
+  const env = customEnv || loadEnv();
+  const store = customStore || new StateStore({ filePath: env.STATE_FILE_PATH, env, inMemory });
+
+  const app = express();
+  app.set('trust proxy', 1);
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: false, // Allows Google Fonts & local standalone PWA manifest cleanly
+      crossOriginEmbedderPolicy: false
+    })
+  );
+  app.use(cors());
+
+  // Preserve rawBody for exact Razorpay & Meta HMAC webhook signature verification
+  app.use(
+    express.json({
+      limit: '1mb',
+      verify: (req, _res, buf) => {
+        req.rawBody = buf.toString('utf8');
+      }
+    })
+  );
+  app.use(express.urlencoded({ extended: false, limit: '1mb' }));
+
+  // Mount policy-compliant webhooks and REST API
+  app.use('/webhook', createWebhookRouter({ store, env }));
+  app.use('/api', createApiRouter({ store, env, fetchFn }));
+
+  // Serve static PWA frontend
+  app.use(
+    express.static(PUBLIC_DIR, {
+      extensions: ['html'],
+      maxAge: env.NODE_ENV === 'production' ? '1h' : 0
+    })
+  );
+
+  // SPA fallback ONLY for non-API/non-webhook GET routes (avoids masking missing API routes)
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/webhook/')) {
+      return res.status(404).json({ ok: false, error: 'Endpoint not found.' });
+    }
+    res.sendFile(path.join(PUBLIC_DIR, 'index.html'), (err) => {
+      if (err) next(err);
+    });
+  });
+
+  // Centralized error handler (no stack leaks in production)
+  app.use((err, _req, res, _next) => {
+    const status = err?.status || 500;
+    res.status(status).json({
+      ok: false,
+      error: env.NODE_ENV === 'production' ? 'Internal server error' : (err?.message || 'Unexpected error')
+    });
+  });
+
+  app.locals.store = store;
+  app.locals.env = env;
+  return app;
+}
