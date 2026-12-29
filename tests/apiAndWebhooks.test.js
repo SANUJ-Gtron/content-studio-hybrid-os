@@ -326,3 +326,53 @@ test('5. Clear Demo Data wipes all starter samples/counters while preserving set
   }
 });
 
+test('6. Bulk-replace demo emails with real emails and update runtime API keys without exposing secrets', async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    // Reject invalid email in bulk replace
+    const bad = await reqJson(baseUrl, '/api/email/inboxes/replace-all', {
+      method: 'POST',
+      body: { emailsText: 'not-an-email' }
+    });
+    assert.equal(bad.status, 400);
+
+    // Replace all 6 demo @contentstudio.in emails with 2 real user emails
+    const rep = await reqJson(baseUrl, '/api/email/inboxes/replace-all', {
+      method: 'POST',
+      body: {
+        emailsText: 'sanuj1@gmail.com\nsanuj2@gmail.com',
+        provider: 'Brevo API (HTTPS 443)',
+        dailyCap: 20
+      }
+    });
+    assert.equal(rep.status, 200);
+    assert.equal(rep.json.state.inboxes.length, 2);
+    assert.equal(rep.json.state.inboxes[0].email, 'sanuj1@gmail.com');
+    assert.equal(rep.json.state.inboxes[0].status, 'SENDING NOW');
+    assert.equal(rep.json.state.inboxes[1].email, 'sanuj2@gmail.com');
+    assert.equal(rep.json.state.inboxes[1].status, 'STANDBY QUEUE');
+
+    // Update runtime API keys -> readiness flags flip true, but raw secrets NEVER appear in GET /api/state or /api/health
+    const rt = await reqJson(baseUrl, '/api/integrations/runtime', {
+      method: 'POST',
+      body: {
+        GEMINI_API_KEY: 'test-secret-gemini-value-999',
+        BREVO_API_KEY: 'test-secret-brevo-value-888'
+      }
+    });
+    assert.equal(rt.status, 200);
+    assert.equal(rt.json.integrations.gemini.configured, true);
+    assert.equal(rt.json.integrations.emailRelays.brevoApi, true);
+
+    const stateCheck = await reqJson(baseUrl, '/api/state');
+    assert.ok(!stateCheck.text.includes('test-secret-gemini-value-999'), 'Gemini key must NEVER leak in /api/state');
+    assert.ok(!stateCheck.text.includes('test-secret-brevo-value-888'), 'Brevo key must NEVER leak in /api/state');
+
+    const healthCheck = await reqJson(baseUrl, '/api/health');
+    assert.ok(!healthCheck.text.includes('test-secret-gemini-value-999'), 'Gemini key must NEVER leak in /api/health');
+  } finally {
+    server.close();
+  }
+});
+
+

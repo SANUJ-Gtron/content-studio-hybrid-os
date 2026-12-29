@@ -1,13 +1,11 @@
 import {
   apiFetch,
-  buildOutreachPitch,
   buildWhatsappPricingMenu,
   createLocalSeedState,
-  escapeHtml,
   exportCrmCsvString,
   findPlanOrFocus,
-  formatMoney,
   isValidEmail,
+  loadLocalApiKeys,
   normalizeHandle,
   runLocalCoachFallback,
   runLocalFulfillmentFallback,
@@ -15,7 +13,9 @@ import {
   safeStorageGet,
   safeStorageRemove,
   safeStorageSet,
+  saveLocalApiKeys,
   STORAGE_KEY_GEMINI,
+  STORAGE_KEY_GUIDE_HIDDEN,
   STORAGE_KEY_STATE
 } from './clientEngine.js';
 import {
@@ -34,6 +34,9 @@ import {
 const ui = {
   activeTab: 'manual',
   offlineMode: false,
+  guideHidden: safeStorageGet(STORAGE_KEY_GUIDE_HIDDEN, '0') === '1',
+  showAddLeadForm: false,
+  serverIntegrations: {},
   leadFilter: 'All',
   pitchVariants: {},
   activeCoachLeadId: null,
@@ -58,7 +61,6 @@ const ui = {
 
 let appState = null;
 
-/* --- Toast Notifications (Zero browser alert/confirm/prompt popups!) --- */
 function showToast(message, type = 'info') {
   const stack = document.getElementById('toast-stack');
   if (!stack) return;
@@ -66,9 +68,7 @@ function showToast(message, type = 'info') {
   toast.className = `toast is-${type}`;
   toast.textContent = String(message || '');
   stack.appendChild(toast);
-  setTimeout(() => {
-    toast.remove();
-  }, 3800);
+  setTimeout(() => toast.remove(), 4000);
 }
 
 async function copyToClipboard(text, label = 'Text') {
@@ -86,9 +86,9 @@ async function copyToClipboard(text, label = 'Text') {
       document.execCommand('copy');
       ta.remove();
     }
-    showToast(`${label} copied to clipboard.`, 'success');
+    showToast(`${label} copied!`, 'success');
   } catch {
-    showToast(`Copy blocked by browser permissions — select text manually.`, 'warning');
+    showToast('Copy blocked by browser — select text manually.', 'warning');
   }
 }
 
@@ -105,9 +105,7 @@ function downloadTextFile(filename, content, mime = 'text/plain;charset=utf-8') 
 }
 
 function persistLocalMirror() {
-  if (appState) {
-    safeStorageSet(STORAGE_KEY_STATE, JSON.stringify(appState));
-  }
+  if (appState) safeStorageSet(STORAGE_KEY_STATE, JSON.stringify(appState));
 }
 
 function loadLocalMirror() {
@@ -117,7 +115,7 @@ function loadLocalMirror() {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.plans)) return parsed;
     } catch {
-      // Fall through to fresh defaults
+      // Fallback cleanly
     }
   }
   return createLocalSeedState();
@@ -140,6 +138,19 @@ function openConfirmModal(message, onConfirm) {
   openModal('confirm-modal');
 }
 
+function jumpToSetupSection(sectionId) {
+  ui.activeTab = 'app';
+  renderApp();
+  setTimeout(() => {
+    const target = document.getElementById(sectionId);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, 40);
+}
+
 /* --- Master Render Loop --- */
 function renderApp() {
   if (!appState) return;
@@ -147,54 +158,34 @@ function renderApp() {
   const agencyTitle = document.getElementById('brand-agency-name');
   if (agencyTitle) agencyTitle.textContent = appState.settings?.agencyName || 'Content Studio';
 
-  // Sync currency buttons
   const cur = appState.settings?.activeCurrency || 'INR';
   document.querySelectorAll('.cur-btn').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.currency === cur);
   });
 
-  // Sync desktop + mobile nav active state
   document.querySelectorAll('[data-tab]').forEach((btn) => {
     const active = btn.dataset.tab === ui.activeTab;
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-current', active ? 'page' : 'false');
   });
 
-  // Status ribbon
   const ribbon = document.getElementById('status-ribbon-content');
   if (ribbon) ribbon.innerHTML = renderStatusRibbon(appState, ui);
 
-  // Main tab content
   const main = document.getElementById('main-content');
   if (main) {
     switch (ui.activeTab) {
-      case 'manual':
-        main.innerHTML = renderManualTab(appState, ui);
-        break;
-      case 'global':
-        main.innerHTML = renderGlobalTab(appState, ui);
-        break;
-      case 'api':
-        main.innerHTML = renderApiTab(appState, ui);
-        break;
-      case 'crm':
-        main.innerHTML = renderCrmTab(appState);
-        break;
-      case 'reels':
-        main.innerHTML = renderReelsTab(appState);
-        break;
-      case 'plans':
-        main.innerHTML = renderPlansTab(appState);
-        break;
-      case 'app':
-        main.innerHTML = renderAppTab(appState, ui);
-        break;
-      default:
-        main.innerHTML = renderManualTab(appState, ui);
+      case 'manual': main.innerHTML = renderManualTab(appState, ui); break;
+      case 'global': main.innerHTML = renderGlobalTab(appState, ui); break;
+      case 'api': main.innerHTML = renderApiTab(appState, ui); break;
+      case 'crm': main.innerHTML = renderCrmTab(appState, ui); break;
+      case 'reels': main.innerHTML = renderReelsTab(appState, ui); break;
+      case 'plans': main.innerHTML = renderPlansTab(appState, ui); break;
+      case 'app': main.innerHTML = renderAppTab(appState, ui); break;
+      default: main.innerHTML = renderManualTab(appState, ui);
     }
   }
 
-  // Re-render open modals if visible
   const coachModal = document.getElementById('coach-modal');
   if (coachModal && !coachModal.hidden) {
     const body = document.getElementById('coach-modal-body');
@@ -211,11 +202,11 @@ function renderApp() {
   }
 }
 
-/* --- Hybrid API + Local Fallback Mutation Helper --- */
 async function syncCall(path, { method = 'POST', body = {}, includeGeminiKey = false, localMutator = null } = {}) {
   const res = await apiFetch(path, { method, body, includeGeminiKey });
   if (!res.offline) {
     ui.offlineMode = false;
+    if (res.integrations) ui.serverIntegrations = res.integrations;
     if (res.ok && res.state) {
       appState = res.state;
       persistLocalMirror();
@@ -226,7 +217,6 @@ async function syncCall(path, { method = 'POST', body = {}, includeGeminiKey = f
     return res;
   }
 
-  // Offline / Standalone HTML Mode — run deterministic local parity mutator!
   ui.offlineMode = true;
   if (typeof localMutator === 'function') {
     const localRes = localMutator(appState);
@@ -241,7 +231,6 @@ async function syncCall(path, { method = 'POST', body = {}, includeGeminiKey = f
   return { ok: false, error: 'Offline mode active.' };
 }
 
-/* --- Local Parity Helpers for Standalone HTML Mode --- */
 function localNormalizeInboxes(inboxes) {
   let active = false;
   for (const ib of inboxes) {
@@ -296,636 +285,6 @@ function localDealWon(state, lead) {
   };
   state.crmClients.unshift(client);
   return { ok: true, deduplicated: false, client };
-}
-
-/* --- Action Dispatcher --- */
-async function handleClick(e) {
-  const closeBtn = e.target.closest('[data-close-modal]');
-  if (closeBtn) {
-    closeModal(closeBtn.dataset.closeModal);
-    return;
-  }
-
-  const tabBtn = e.target.closest('[data-tab]');
-  if (tabBtn) {
-    ui.activeTab = tabBtn.dataset.tab;
-    renderApp();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    return;
-  }
-
-  const curBtn = e.target.closest('[data-currency]');
-  if (curBtn) {
-    const nextCur = curBtn.dataset.currency;
-    const res = await syncCall('/api/settings', {
-      method: 'PUT',
-      body: { activeCurrency: nextCur },
-      localMutator: (s) => { s.settings.activeCurrency = nextCur; return { ok: true }; }
-    });
-    if (res.ok) showToast(`Switched pricing focus to ${nextCur === 'INR' ? 'India (₹ INR)' : 'Global ($ USD)'}.`, 'success');
-    return;
-  }
-
-  if (e.target.closest('#btn-open-install-modal')) {
-    openModal('install-modal');
-    return;
-  }
-
-  if (e.target.closest('#btn-trigger-pwa-install')) {
-    if (ui.deferredInstallPrompt) {
-      ui.deferredInstallPrompt.prompt();
-      await ui.deferredInstallPrompt.userChoice;
-      ui.deferredInstallPrompt = null;
-      showToast('Install prompt launched!', 'success');
-    } else {
-      showToast('Use your browser menu → "Add to Home Screen" or "Install App".', 'info');
-    }
-    return;
-  }
-
-  if (e.target.closest('#confirm-modal-ok')) {
-    closeModal('confirm-modal');
-    if (typeof ui.confirmAction === 'function') {
-      const fn = ui.confirmAction;
-      ui.confirmAction = null;
-      await fn();
-    }
-    return;
-  }
-
-  const actionEl = e.target.closest('[data-action]');
-  if (!actionEl) return;
-  const action = actionEl.dataset.action;
-
-  switch (action) {
-    case 'copy-text':
-      await copyToClipboard(actionEl.dataset.copy, actionEl.dataset.label || 'Text');
-      break;
-
-    case 'copy-pricing-menu': {
-      const menu = buildWhatsappPricingMenu(appState.plans, appState.settings.activeCurrency, appState.settings);
-      await copyToClipboard(menu, `${appState.settings.activeCurrency} Pricing Menu`);
-      break;
-    }
-
-    case 'filter-leads':
-      ui.leadFilter = actionEl.dataset.filter;
-      renderApp();
-      break;
-
-    case 'rotate-pitch': {
-      const id = actionEl.dataset.leadId;
-      ui.pitchVariants[id] = (ui.pitchVariants[id] || 0) + 1;
-      renderApp();
-      showToast('Generated fresh spintax pitch variant.', 'info');
-      break;
-    }
-
-    case 'quick-sample': {
-      const id = actionEl.dataset.leadId;
-      const lead = appState.leads.find((l) => l.id === id);
-      if (!lead) return;
-      const res = await apiFetch('/api/ai/sample', { method: 'POST', body: { leadId: id } });
-      const sampleText = res?.sample?.sampleText ||
-        `FREE Mini-Sample for ${lead.name} (${lead.niche}):\n1. Desc: "${lead.name} signature ${lead.niche} — clean quality, fast dispatch. Order today."\n2. Hook: "Stop scrolling if your ${lead.niche} still looks average."`;
-      await copyToClipboard(sampleText, `Free Sample for ${lead.name}`);
-      break;
-    }
-
-    case 'mark-sent': {
-      const id = actionEl.dataset.leadId;
-      const res = await syncCall(`/api/leads/${encodeURIComponent(id)}`, {
-        method: 'PUT',
-        body: { status: 'Sent', stage: 2 },
-        localMutator: (s) => {
-          const l = s.leads.find((x) => x.id === id);
-          if (l) { l.status = 'Sent'; l.stage = 2; }
-          return { ok: true };
-        }
-      });
-      if (res.ok) showToast('Lead marked as Sent.', 'success');
-      break;
-    }
-
-    case 'delete-lead': {
-      const id = actionEl.dataset.leadId;
-      const res = await syncCall(`/api/leads/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        body: null,
-        localMutator: (s) => { s.leads = s.leads.filter((x) => x.id !== id); return { ok: true }; }
-      });
-      if (res.ok) showToast('Lead removed from queue.', 'info');
-      break;
-    }
-
-    case 'open-coach': {
-      const id = actionEl.dataset.leadId;
-      const lead = appState.leads.find((l) => l.id === id);
-      if (!lead) return;
-      ui.activeCoachLeadId = id;
-      ui.coachPlanId = lead.planId;
-      ui.coachLanguage = lead.language || (lead.currency === 'INR' ? 'hinglish' : 'english_us');
-      ui.coachClientReply = lead.lastClientReply || '';
-      ui.coachResult = lead.lastAiReply
-        ? { source: 'saved', intent: 'saved', stage: lead.stage, wordCount: lead.lastAiReply.split(/\s+/).length, reply: lead.lastAiReply, nextAction: 'Send or regenerate.' }
-        : null;
-      openModal('coach-modal');
-      renderApp();
-      break;
-    }
-
-    case 'coach-chip': {
-      ui.coachClientReply = actionEl.dataset.chipText || '';
-      const ta = document.getElementById('coach-client-reply');
-      if (ta) ta.value = ui.coachClientReply;
-      await triggerCoachGeneration();
-      break;
-    }
-
-    case 'generate-coach': {
-      const ta = document.getElementById('coach-client-reply');
-      if (ta) ui.coachClientReply = ta.value;
-      await triggerCoachGeneration();
-      break;
-    }
-
-    case 'deal-won': {
-      const id = actionEl.dataset.leadId;
-      const lead = appState.leads.find((l) => l.id === id);
-      if (!lead) return;
-      const planId = ui.activeCoachLeadId === id && ui.coachPlanId ? ui.coachPlanId : lead.planId;
-      const res = await syncCall('/api/crm/deal-won', {
-        method: 'POST',
-        body: { leadId: id, planId },
-        localMutator: (s) => {
-          const l = s.leads.find((x) => x.id === id);
-          if (!l) return { ok: false, error: 'Lead not found' };
-          l.planId = planId;
-          return localDealWon(s, l);
-        }
-      });
-      if (res.ok) {
-        closeModal('coach-modal');
-        showToast(
-          res.deduplicated
-            ? `Updated existing CRM record for ${lead.name} (zero duplicates ✓).`
-            : `🏆 Deal Won! ${lead.name} pushed directly to CRM & Payment Ledger.`,
-          'success'
-        );
-      }
-      break;
-    }
-
-    /* --- Dedicated Agent #7 Service Fulfillment Studio --- */
-    case 'open-fulfillment': {
-      const cid = actionEl.dataset.clientId || null;
-      ui.fulfillmentClientId = cid || null;
-      const client = cid ? appState.crmClients.find((c) => c.id === cid) : null;
-      ui.fulfillmentDraft = client
-        ? {
-            clientName: client.name,
-            niche: client.niche || 'D2C Brand',
-            clientBrief: client.clientBrief || '',
-            planId: client.planId,
-            language: client.market === 'UK' ? 'english_uk' : client.currency === 'USD' ? 'english_us' : 'hinglish'
-          }
-        : {};
-      ui.fulfillmentResult = client?.deliveryPackage ? { package: client.deliveryPackage, markdown: '' } : null;
-      openModal('fulfillment-modal');
-      renderApp();
-      break;
-    }
-
-    case 'copy-fulfillment-pack': {
-      const client = ui.fulfillmentClientId ? appState.crmClients.find((c) => c.id === ui.fulfillmentClientId) : null;
-      const pkg = ui.fulfillmentResult?.package || client?.deliveryPackage;
-      if (!pkg) return;
-      const text = ui.fulfillmentResult?.markdown || formatPkgQuick(pkg);
-      await copyToClipboard(text, `${pkg.clientName} Service Delivery Pack`);
-      break;
-    }
-
-    case 'download-fulfillment-pack': {
-      const client = ui.fulfillmentClientId ? appState.crmClients.find((c) => c.id === ui.fulfillmentClientId) : null;
-      const pkg = ui.fulfillmentResult?.package || client?.deliveryPackage;
-      if (!pkg) return;
-      const text = ui.fulfillmentResult?.markdown || formatPkgQuick(pkg);
-      const slug = String(pkg.clientName || 'client').toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'client';
-      downloadTextFile(`${slug}-content-studio-services.md`, text, 'text/markdown;charset=utf-8');
-      showToast('Downloaded ready-to-deliver client services (.md).', 'success');
-      break;
-    }
-
-    case 'mark-delivered-100': {
-      const cid = actionEl.dataset.clientId;
-      await syncCall(`/api/crm/${encodeURIComponent(cid)}`, {
-        method: 'PUT',
-        body: { progress: 100 },
-        localMutator: (s) => {
-          const c = s.crmClients.find((x) => x.id === cid);
-          if (c) c.progress = 100;
-          return { ok: true };
-        }
-      });
-      showToast('Marked 100% Delivered — ready for final 50% balance & review request!', 'success');
-      break;
-    }
-
-    /* --- 2-Layer Strategy & Execution Agents --- */
-    case 'broadcast-directive': {
-      const marketEl = document.getElementById('broadcast-market-select');
-      const focusMarket = marketEl ? marketEl.value : 'ALL';
-      const res = await syncCall('/api/agents/broadcast', {
-        method: 'POST',
-        body: { focusMarket },
-        localMutator: (s) => {
-          const nextV = safeNumber(s.strategyDirective?.version, 1) + 1;
-          const nextId = `DIR-${String(nextV).padStart(3, '0')}`;
-          s.strategyDirective.version = nextV;
-          s.strategyDirective.id = nextId;
-          s.strategyDirective.updatedAt = new Date().toISOString();
-          for (const a of s.executionAgents) a.syncedDirectiveId = nextId;
-          return { ok: true, directive: s.strategyDirective };
-        }
-      });
-      if (res.ok) showToast(`Broadcasted ${appState.strategyDirective.id} to all 7 independent execution agents!`, 'success');
-      break;
-    }
-
-    case 'run-agent': {
-      const aid = actionEl.dataset.agentId;
-      await syncCall(`/api/agents/${encodeURIComponent(aid)}/run`, {
-        method: 'POST',
-        body: {},
-        localMutator: (s) => {
-          const a = s.executionAgents.find((x) => x.id === aid);
-          if (a) { a.runsToday += 1; a.syncedDirectiveId = s.strategyDirective.id; }
-          return { ok: true };
-        }
-      });
-      showToast('Execution agent step completed (synced with latest directive).', 'success');
-      break;
-    }
-
-    case 'toggle-agent': {
-      const aid = actionEl.dataset.agentId;
-      await syncCall(`/api/agents/${encodeURIComponent(aid)}/toggle`, {
-        method: 'PUT',
-        body: {},
-        localMutator: (s) => {
-          const a = s.executionAgents.find((x) => x.id === aid);
-          if (a) a.status = a.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
-          return { ok: true };
-        }
-      });
-      break;
-    }
-
-    case 'launch-hunt': {
-      const huntId = actionEl.dataset.huntId || 'ALL';
-      const res = await syncCall('/api/hunts/launch', {
-        method: 'POST',
-        body: { huntId },
-        localMutator: (s) => {
-          const targets = huntId === 'ALL' ? s.parallelHunts : s.parallelHunts.filter((h) => h.id === huntId);
-          for (const h of targets) {
-            h.leadsFound += 1;
-            const p = findPlanOrFocus(s.plans, h.targetPlanId, h.currency);
-            s.leads.unshift({
-              id: `lead-h-${Date.now()}-${h.leadsFound}`,
-              name: `${h.country} Boutique #${h.leadsFound}`,
-              niche: h.niche,
-              channel: h.country === 'IN' ? 'Instagram Cold DM' : 'LinkedIn Cold DM',
-              handle: `@${h.country.toLowerCase()}brand_${h.leadsFound}`,
-              email: '',
-              market: h.country,
-              currency: h.currency,
-              language: h.language,
-              britishEnglish: h.britishEnglish,
-              planId: p.id,
-              status: 'Pending',
-              stage: 1,
-              lastClientReply: '',
-              lastAiReply: '',
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString()
-            });
-          }
-          return { ok: true };
-        }
-      });
-      if (res.ok) showToast('Parallel Lead Hunt added fresh leads into Manual Queue!', 'success');
-      break;
-    }
-
-    case 'calc-rate':
-      ui.calcConvPct = safeNumber(actionEl.dataset.rate, 2.5);
-      renderApp();
-      break;
-
-    case 'delete-review': {
-      const rid = actionEl.dataset.reviewId;
-      await syncCall(`/api/reviews/${encodeURIComponent(rid)}`, {
-        method: 'DELETE',
-        body: null,
-        localMutator: (s) => { s.reviews = s.reviews.filter((r) => r.id !== rid); return { ok: true }; }
-      });
-      showToast('Review removed.', 'info');
-      break;
-    }
-
-    /* --- Multi-Inbox Auto-Failover --- */
-    case 'fire-email-batch':
-    case 'fire-email-error-test': {
-      const isErrTest = action === 'fire-email-error-test';
-      const batchSize = isErrTest ? 3 : safeNumber(ui.emailBatchSize, 6);
-      const res = await syncCall('/api/email/send-batch', {
-        method: 'POST',
-        body: { batchSize, simulateFailureOnFirstInbox: isErrTest },
-        localMutator: (s) => {
-          let failovers = 0;
-          let sent = 0;
-          for (let i = 0; i < batchSize; i += 1) {
-            localNormalizeInboxes(s.inboxes);
-            const cur = s.inboxes.find((x) => x.status === 'SENDING NOW');
-            if (!cur) break;
-            if (isErrTest && i === 0) {
-              cur.consecutiveFailures = 3;
-              cur.status = 'CIRCUIT OPEN';
-              localNormalizeInboxes(s.inboxes);
-              const next = s.inboxes.find((x) => x.status === 'SENDING NOW');
-              s.emailFailoverLog.unshift({ at: new Date().toISOString(), event: 'TRANSPORT_FAILOVER', detail: `${cur.label} tripped circuit -> switched to ${next?.label || 'queue'}.` });
-              failovers += 1;
-              continue;
-            }
-            cur.sentToday += 1;
-            sent += 1;
-            if (cur.sentToday >= cur.dailyCap) {
-              cur.status = 'CAP HIT · COOLDOWN';
-              localNormalizeInboxes(s.inboxes);
-              const next = s.inboxes.find((x) => x.status === 'SENDING NOW');
-              s.emailFailoverLog.unshift({ at: new Date().toISOString(), event: 'CAP_HIT_AUTO_FAILOVER', detail: `${cur.label} hit cap (${cur.sentToday}/${cur.dailyCap}) -> auto-switched to ${next?.label || 'standby'}.` });
-              failovers += 1;
-            }
-          }
-          return { ok: true, report: { sentCount: sent, failoverCount: failovers } };
-        }
-      });
-      if (res.ok) {
-        const rep = res.report || {};
-        showToast(`Dispatched ${rep.sentCount ?? batchSize} unique spintax emails (${rep.failoverCount ?? 0} auto-failover event(s)).`, 'success');
-      }
-      break;
-    }
-
-    case 'reset-inbox-caps': {
-      const res = await syncCall('/api/email/reset-caps', {
-        method: 'POST',
-        body: {},
-        localMutator: (s) => {
-          for (const ib of s.inboxes) { ib.sentToday = 0; ib.consecutiveFailures = 0; }
-          localNormalizeInboxes(s.inboxes);
-          return { ok: true };
-        }
-      });
-      if (res.ok) showToast('All inbox daily send counters reset to 0.', 'success');
-      break;
-    }
-
-    case 'auto-heal-email': {
-      const res = await syncCall('/api/email/auto-heal', {
-        method: 'POST',
-        body: {},
-        localMutator: (s) => {
-          for (const ib of s.inboxes) { ib.consecutiveFailures = 0; ib.health = Math.max(ib.health, 92); }
-          s.stalledEmailQueue = [];
-          localNormalizeInboxes(s.inboxes);
-          return { ok: true };
-        }
-      });
-      if (res.ok) showToast('Auto-heal complete: tripped circuits & parked leads recovered.', 'success');
-      break;
-    }
-
-    /* --- CRM Actions --- */
-    case 'crm-toggle-advance': {
-      const id = actionEl.dataset.crmId;
-      const client = appState.crmClients.find((c) => c.id === id);
-      if (!client) return;
-      await syncCall(`/api/crm/${encodeURIComponent(id)}`, {
-        method: 'PUT',
-        body: { advancePaid: !client.advancePaid },
-        localMutator: (s) => { const c = s.crmClients.find((x) => x.id === id); if (c) c.advancePaid = !c.advancePaid; return { ok: true }; }
-      });
-      break;
-    }
-
-    case 'crm-toggle-final': {
-      const id = actionEl.dataset.crmId;
-      const client = appState.crmClients.find((c) => c.id === id);
-      if (!client) return;
-      await syncCall(`/api/crm/${encodeURIComponent(id)}`, {
-        method: 'PUT',
-        body: { finalPaid: !client.finalPaid },
-        localMutator: (s) => { const c = s.crmClients.find((x) => x.id === id); if (c) c.finalPaid = !c.finalPaid; return { ok: true }; }
-      });
-      break;
-    }
-
-    case 'delete-crm': {
-      const id = actionEl.dataset.crmId;
-      const res = await syncCall(`/api/crm/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        body: null,
-        localMutator: (s) => { s.crmClients = s.crmClients.filter((x) => x.id !== id); return { ok: true }; }
-      });
-      if (res.ok) showToast('CRM client removed.', 'info');
-      break;
-    }
-
-    case 'export-csv': {
-      const csv = exportCrmCsvString(appState.crmClients);
-      downloadTextFile('content-studio-crm-ledger.csv', csv, 'text/csv;charset=utf-8');
-      showToast('Exported CRM & Payment Ledger CSV.', 'success');
-      break;
-    }
-
-    /* --- Reels & Ads Actions --- */
-    case 'set-reels-budget-preset': {
-      const inp = document.getElementById('reels-budget-input');
-      if (inp) inp.value = actionEl.dataset.budget;
-      break;
-    }
-
-    case 'lock-reels': {
-      const res = await syncCall('/api/reels/approve', {
-        method: 'POST',
-        body: { approved: false },
-        localMutator: (s) => { s.reelsGrowth.approved = false; return { ok: true }; }
-      });
-      if (res.ok) showToast('AI Reels & Ads re-locked to STANDBY.', 'warning');
-      break;
-    }
-
-    case 'queue-reel': {
-      const platform = actionEl.dataset.platform;
-      const videoId = actionEl.dataset.videoId;
-      const res = await syncCall('/api/reels/queue', {
-        method: 'POST',
-        body: { platform, videoId },
-        localMutator: (s) => localQueueReel(s, platform, videoId)
-      });
-      if (res.ok) showToast(`Queued ${videoId} on ${platform === 'youtube_shorts' ? 'YouTube Shorts' : 'Instagram Reels'}!`, 'success');
-      break;
-    }
-
-    case 'promote-reel': {
-      const videoId = actionEl.dataset.videoId;
-      const res = await syncCall('/api/reels/promote', {
-        method: 'POST',
-        body: { videoId },
-        localMutator: (s) => {
-          if (!s.reelsGrowth.approved) return { ok: false, error: 'Locked in standby.' };
-          const r = s.reelsGrowth.reelsCatalog.find((x) => x.videoId === videoId);
-          if (!r) return { ok: false, error: 'Reel not found.' };
-          const pct = r.comments > 0 ? (r.dmsTriggered * 100) / r.comments : 0;
-          if (pct < 10) return { ok: false, error: `Blocked: Comment-to-DM is ${pct.toFixed(1)}% (< 10% required).` };
-          r.promoted = true;
-          return { ok: true };
-        }
-      });
-      if (res.ok) showToast(`Promoted winning reel ${videoId} with Paid Ads!`, 'success');
-      break;
-    }
-
-    /* --- Plans Actions --- */
-    case 'set-focus-plan': {
-      const pid = actionEl.dataset.planId;
-      const res = await syncCall(`/api/plans/${encodeURIComponent(pid)}/focus`, {
-        method: 'POST',
-        body: {},
-        localMutator: (s) => {
-          const target = s.plans.find((p) => p.id === pid);
-          if (target) {
-            for (const p of s.plans) {
-              if (p.currency === target.currency) p.isFocus = p.id === target.id;
-            }
-          }
-          return { ok: true };
-        }
-      });
-      if (res.ok) showToast('Updated Default Focus Plan (★) across all modules!', 'success');
-      break;
-    }
-
-    case 'delete-plan': {
-      const pid = actionEl.dataset.planId;
-      const res = await syncCall(`/api/plans/${encodeURIComponent(pid)}`, {
-        method: 'DELETE',
-        body: null,
-        localMutator: (s) => {
-          const target = s.plans.find((p) => p.id === pid);
-          if (!target) return { ok: false, error: 'Plan not found' };
-          if (s.plans.filter((p) => p.currency === target.currency).length <= 1) {
-            return { ok: false, error: 'At least one plan must remain.' };
-          }
-          s.plans = s.plans.filter((p) => p.id !== pid);
-          return { ok: true };
-        }
-      });
-      if (res.ok) showToast('Plan deleted.', 'info');
-      break;
-    }
-
-    /* --- App & Settings Actions --- */
-    case 'open-install-modal':
-      openModal('install-modal');
-      break;
-
-    case 'clear-gemini-key':
-      safeStorageRemove(STORAGE_KEY_GEMINI);
-      renderApp();
-      showToast('Gemini API key cleared from browser. Zero-cost engine remains active.', 'info');
-      break;
-
-    case 'export-json-backup':
-      downloadTextFile('content-studio-backup.json', JSON.stringify(appState, null, 2), 'application/json');
-      showToast('Downloaded full workspace JSON backup.', 'success');
-      break;
-
-    case 'delete-inbox': {
-      const id = actionEl.dataset.inboxId;
-      const res = await syncCall(`/api/email/inboxes/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        body: null,
-        localMutator: (s) => {
-          if (s.inboxes.length <= 1) return { ok: false, error: 'At least one sending inbox must remain.' };
-          s.inboxes = s.inboxes.filter((x) => x.id !== id);
-          localNormalizeInboxes(s.inboxes);
-          return { ok: true };
-        }
-      });
-      if (res.ok) showToast('Inbox removed from rotation pool.', 'info');
-      break;
-    }
-
-    case 'confirm-clear-demo':
-      openConfirmModal(
-        'Clear all starter demo leads, [SAMPLE] CRM entries, [SAMPLE] reviews, demo reels, and demo counters? Your Plans, Settings (UPI/FX), and any real clients you added will stay safe.',
-        async () => {
-          const res = await syncCall('/api/state/clear-demo', {
-            method: 'POST',
-            body: {},
-            localMutator: (s) => {
-              const nowIso = new Date().toISOString();
-              s.leads = (s.leads || []).filter((l) => !l.isSample && !/^lead-10[1-5]$/.test(l.id));
-              s.crmClients = (s.crmClients || []).filter((c) => !c.isSample);
-              s.reviews = (s.reviews || []).filter((r) => !r.isSample);
-              for (const ib of s.inboxes || []) {
-                ib.sentToday = 0;
-                ib.consecutiveFailures = 0;
-                ib.cooldownUntil = null;
-                ib.lastError = '';
-                ib.health = 100;
-              }
-              localNormalizeInboxes(s.inboxes || []);
-              s.stalledEmailQueue = [];
-              s.webhookEvents = [];
-              s.emailFailoverLog = [{ at: nowIso, event: 'CLEAN_LIVE_READY', detail: 'Demo data cleared. Ready for live production outreach.' }];
-              for (const a of s.executionAgents || []) a.runsToday = 0;
-              for (const h of s.parallelHunts || []) h.leadsFound = 0;
-              if (s.reelsGrowth) {
-                s.reelsGrowth.approved = false;
-                s.reelsGrowth.youtubePostedRegistry = [];
-                s.reelsGrowth.instagramPostHistory = [];
-                s.reelsGrowth.reelsCatalog = [];
-                s.reelsGrowth.activityLog = [{ at: nowIso, level: 'info', message: 'Demo reels cleared. Module remains LOCKED until budget approved.' }];
-              }
-              return { ok: true, state: s };
-            }
-          });
-          if (res.ok) showToast('🧹 All demo data cleared! Workspace is clean & ready for live clients.', 'success');
-        }
-      );
-      break;
-
-    case 'confirm-reset-state':
-      openConfirmModal('Restore starter demo leads, sample CRM entries, plans, and logs?', async () => {
-        const res = await syncCall('/api/state/reset', {
-          method: 'POST',
-          body: {},
-          localMutator: () => {
-            appState = createLocalSeedState();
-            return { ok: true, state: appState };
-          }
-        });
-        if (res.ok) showToast('Workspace restored to starter demo defaults.', 'success');
-      });
-      break;
-
-    default:
-      break;
-  }
 }
 
 function localQueueReel(state, platform, videoId, title = '') {
@@ -1010,6 +369,645 @@ async function triggerCoachGeneration() {
   renderApp();
 }
 
+async function saveRuntimeKeys(partial, label) {
+  saveLocalApiKeys(partial);
+  const res = await apiFetch('/api/integrations/runtime', { method: 'POST', body: partial });
+  if (!res.offline && res.ok && res.integrations) {
+    ui.serverIntegrations = res.integrations;
+  }
+  renderApp();
+  showToast(`${label} saved! (Click "Copy Keys for Render" to make permanent on Render.)`, 'success');
+}
+
+/* --- Click Handler --- */
+async function handleClick(e) {
+  const closeBtn = e.target.closest('[data-close-modal]');
+  if (closeBtn) {
+    closeModal(closeBtn.dataset.closeModal);
+    return;
+  }
+
+  const tabBtn = e.target.closest('[data-tab]');
+  if (tabBtn) {
+    ui.activeTab = tabBtn.dataset.tab;
+    renderApp();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  const curBtn = e.target.closest('[data-currency]');
+  if (curBtn) {
+    const nextCur = curBtn.dataset.currency;
+    const res = await syncCall('/api/settings', {
+      method: 'PUT',
+      body: { activeCurrency: nextCur },
+      localMutator: (s) => { s.settings.activeCurrency = nextCur; return { ok: true }; }
+    });
+    if (res.ok) showToast(`Currency switched to ${nextCur === 'INR' ? 'India (₹ INR)' : 'Global ($ USD)'}.`, 'success');
+    return;
+  }
+
+  if (e.target.closest('#btn-open-install-modal')) {
+    openModal('install-modal');
+    return;
+  }
+
+  if (e.target.closest('#btn-trigger-pwa-install')) {
+    if (ui.deferredInstallPrompt) {
+      ui.deferredInstallPrompt.prompt();
+      await ui.deferredInstallPrompt.userChoice;
+      ui.deferredInstallPrompt = null;
+      showToast('Install prompt launched!', 'success');
+    } else {
+      showToast('Browser menu → "Add to Home Screen" ya "Install App" use karein.', 'info');
+    }
+    return;
+  }
+
+  if (e.target.closest('#confirm-modal-ok')) {
+    closeModal('confirm-modal');
+    if (typeof ui.confirmAction === 'function') {
+      const fn = ui.confirmAction;
+      ui.confirmAction = null;
+      await fn();
+    }
+    return;
+  }
+
+  const actionEl = e.target.closest('[data-action]');
+  if (!actionEl) return;
+  const action = actionEl.dataset.action;
+
+  switch (action) {
+    case 'toggle-guide':
+      ui.guideHidden = !ui.guideHidden;
+      safeStorageSet(STORAGE_KEY_GUIDE_HIDDEN, ui.guideHidden ? '1' : '0');
+      renderApp();
+      break;
+
+    case 'jump-setup':
+      jumpToSetupSection(actionEl.dataset.section || 'setup-emails-card');
+      break;
+
+    case 'copy-text':
+      await copyToClipboard(actionEl.dataset.copy, actionEl.dataset.label || 'Text');
+      break;
+
+    case 'copy-pricing-menu': {
+      const menu = buildWhatsappPricingMenu(appState.plans, appState.settings.activeCurrency, appState.settings);
+      await copyToClipboard(menu, `${appState.settings.activeCurrency} Price Menu`);
+      break;
+    }
+
+    case 'copy-render-env': {
+      const k = loadLocalApiKeys();
+      const lines = [
+        `AGENCY_NAME=${appState.settings.agencyName || 'Content Studio'}`,
+        `DEFAULT_UPI_ID=${appState.settings.upiId || 'contentstudio@upi'}`,
+        `DEFAULT_FX_USD_TO_INR=${appState.settings.fxUsdToInr || 85}`,
+        'START_CLEAN=true'
+      ];
+      for (const [envKey, val] of Object.entries(k)) {
+        if (String(val || '').trim()) lines.push(`${envKey}=${String(val).trim()}`);
+      }
+      await copyToClipboard(lines.join('\n'), 'Render Environment Variables');
+      break;
+    }
+
+    case 'filter-leads':
+      ui.leadFilter = actionEl.dataset.filter;
+      renderApp();
+      break;
+
+    case 'rotate-pitch': {
+      const id = actionEl.dataset.leadId;
+      ui.pitchVariants[id] = (ui.pitchVariants[id] || 0) + 1;
+      renderApp();
+      showToast('Message variant updated.', 'info');
+      break;
+    }
+
+    case 'quick-sample': {
+      const id = actionEl.dataset.leadId;
+      const lead = appState.leads.find((l) => l.id === id);
+      if (!lead) return;
+      const res = await apiFetch('/api/ai/sample', { method: 'POST', body: { leadId: id } });
+      const sampleText = res?.sample?.sampleText ||
+        `FREE Mini-Sample for ${lead.name} (${lead.niche}):\n1. Desc: "${lead.name} signature ${lead.niche} — clean quality, fast dispatch. Order today."\n2. Hook: "Stop scrolling if your ${lead.niche} still looks average."`;
+      await copyToClipboard(sampleText, `Free Sample for ${lead.name}`);
+      break;
+    }
+
+    case 'mark-sent': {
+      const id = actionEl.dataset.leadId;
+      const res = await syncCall(`/api/leads/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: { status: 'Sent', stage: 2 },
+        localMutator: (s) => {
+          const l = s.leads.find((x) => x.id === id);
+          if (l) { l.status = 'Sent'; l.stage = 2; }
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast('Marked as Sent ✓', 'success');
+      break;
+    }
+
+    case 'delete-lead': {
+      const id = actionEl.dataset.leadId;
+      const res = await syncCall(`/api/leads/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        body: null,
+        localMutator: (s) => { s.leads = s.leads.filter((x) => x.id !== id); return { ok: true }; }
+      });
+      if (res.ok) showToast('Lead deleted.', 'info');
+      break;
+    }
+
+    case 'open-coach': {
+      const id = actionEl.dataset.leadId;
+      const lead = appState.leads.find((l) => l.id === id);
+      if (!lead) return;
+      ui.activeCoachLeadId = id;
+      ui.coachPlanId = lead.planId;
+      ui.coachLanguage = lead.language || (lead.currency === 'INR' ? 'hinglish' : 'english_us');
+      ui.coachClientReply = lead.lastClientReply || '';
+      ui.coachResult = lead.lastAiReply
+        ? { source: 'saved', intent: 'saved', stage: lead.stage, wordCount: lead.lastAiReply.split(/\s+/).length, reply: lead.lastAiReply, nextAction: 'Send or regenerate.' }
+        : null;
+      openModal('coach-modal');
+      renderApp();
+      break;
+    }
+
+    case 'coach-chip': {
+      ui.coachClientReply = actionEl.dataset.chipText || '';
+      const ta = document.getElementById('coach-client-reply');
+      if (ta) ta.value = ui.coachClientReply;
+      await triggerCoachGeneration();
+      break;
+    }
+
+    case 'generate-coach': {
+      const ta = document.getElementById('coach-client-reply');
+      if (ta) ui.coachClientReply = ta.value;
+      await triggerCoachGeneration();
+      break;
+    }
+
+    case 'deal-won': {
+      const id = actionEl.dataset.leadId;
+      const lead = appState.leads.find((l) => l.id === id);
+      if (!lead) return;
+      const planId = ui.activeCoachLeadId === id && ui.coachPlanId ? ui.coachPlanId : lead.planId;
+      const res = await syncCall('/api/crm/deal-won', {
+        method: 'POST',
+        body: { leadId: id, planId },
+        localMutator: (s) => {
+          const l = s.leads.find((x) => x.id === id);
+          if (!l) return { ok: false, error: 'Lead not found' };
+          l.planId = planId;
+          return localDealWon(s, l);
+        }
+      });
+      if (res.ok) {
+        closeModal('coach-modal');
+        showToast(res.deduplicated ? `CRM updated for ${lead.name} (no duplicate ✓).` : `🏆 Deal Won! ${lead.name} added to CRM.`, 'success');
+      }
+      break;
+    }
+
+    case 'open-fulfillment': {
+      const cid = actionEl.dataset.clientId || null;
+      ui.fulfillmentClientId = cid || null;
+      const client = cid ? appState.crmClients.find((c) => c.id === cid) : null;
+      ui.fulfillmentDraft = client
+        ? {
+            clientName: client.name,
+            niche: client.niche || 'D2C Brand',
+            clientBrief: client.clientBrief || '',
+            planId: client.planId,
+            language: client.market === 'UK' ? 'english_uk' : client.currency === 'USD' ? 'english_us' : 'hinglish'
+          }
+        : {};
+      ui.fulfillmentResult = client?.deliveryPackage ? { package: client.deliveryPackage, markdown: '' } : null;
+      openModal('fulfillment-modal');
+      renderApp();
+      break;
+    }
+
+    case 'copy-fulfillment-pack': {
+      const client = ui.fulfillmentClientId ? appState.crmClients.find((c) => c.id === ui.fulfillmentClientId) : null;
+      const pkg = ui.fulfillmentResult?.package || client?.deliveryPackage;
+      if (!pkg) return;
+      await copyToClipboard(ui.fulfillmentResult?.markdown || formatPkgQuick(pkg), `${pkg.clientName} Services Pack`);
+      break;
+    }
+
+    case 'download-fulfillment-pack': {
+      const client = ui.fulfillmentClientId ? appState.crmClients.find((c) => c.id === ui.fulfillmentClientId) : null;
+      const pkg = ui.fulfillmentResult?.package || client?.deliveryPackage;
+      if (!pkg) return;
+      const slug = String(pkg.clientName || 'client').toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'client';
+      downloadTextFile(`${slug}-content-studio-services.md`, ui.fulfillmentResult?.markdown || formatPkgQuick(pkg), 'text/markdown;charset=utf-8');
+      showToast('Downloaded client service pack (.md).', 'success');
+      break;
+    }
+
+    case 'mark-delivered-100': {
+      const cid = actionEl.dataset.clientId;
+      const res = await syncCall(`/api/crm/${encodeURIComponent(cid)}`, {
+        method: 'PUT',
+        body: { progress: 100 },
+        localMutator: (s) => { const c = s.crmClients.find((x) => x.id === cid); if (c) c.progress = 100; return { ok: true }; }
+      });
+      if (res.ok) showToast('Marked 100% Delivered!', 'success');
+      break;
+    }
+
+    case 'broadcast-directive': {
+      const marketEl = document.getElementById('broadcast-market-select');
+      const focusMarket = marketEl ? marketEl.value : 'ALL';
+      const res = await syncCall('/api/agents/broadcast', {
+        method: 'POST',
+        body: { focusMarket },
+        localMutator: (s) => {
+          const nextV = safeNumber(s.strategyDirective?.version, 1) + 1;
+          const nextId = `DIR-${String(nextV).padStart(3, '0')}`;
+          s.strategyDirective.version = nextV;
+          s.strategyDirective.id = nextId;
+          for (const a of s.executionAgents) a.syncedDirectiveId = nextId;
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast(`All 7 agents updated to ${appState.strategyDirective.id}!`, 'success');
+      break;
+    }
+
+    case 'run-agent': {
+      const aid = actionEl.dataset.agentId;
+      const res = await syncCall(`/api/agents/${encodeURIComponent(aid)}/run`, {
+        method: 'POST',
+        body: {},
+        localMutator: (s) => {
+          const a = s.executionAgents.find((x) => x.id === aid);
+          if (a) { a.runsToday += 1; a.syncedDirectiveId = s.strategyDirective.id; }
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast('Agent step completed ✓', 'success');
+      break;
+    }
+
+    case 'toggle-agent': {
+      const aid = actionEl.dataset.agentId;
+      await syncCall(`/api/agents/${encodeURIComponent(aid)}/toggle`, {
+        method: 'PUT',
+        body: {},
+        localMutator: (s) => {
+          const a = s.executionAgents.find((x) => x.id === aid);
+          if (a) a.status = a.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
+          return { ok: true };
+        }
+      });
+      break;
+    }
+
+    case 'launch-hunt': {
+      const huntId = actionEl.dataset.huntId || 'ALL';
+      const res = await syncCall('/api/hunts/launch', {
+        method: 'POST',
+        body: { huntId },
+        localMutator: (s) => {
+          const targets = huntId === 'ALL' ? s.parallelHunts : s.parallelHunts.filter((h) => h.id === huntId);
+          for (const h of targets) {
+            h.leadsFound += 1;
+            const p = findPlanOrFocus(s.plans, h.targetPlanId, h.currency);
+            s.leads.unshift({
+              id: `lead-h-${Date.now()}-${h.leadsFound}`,
+              name: `${h.country} Boutique #${h.leadsFound}`,
+              niche: h.niche,
+              channel: h.country === 'IN' ? 'Instagram Cold DM' : 'LinkedIn Cold DM',
+              handle: `@${h.country.toLowerCase()}brand_${h.leadsFound}`,
+              email: '',
+              market: h.country,
+              currency: h.currency,
+              language: h.language,
+              britishEnglish: h.britishEnglish,
+              planId: p.id,
+              status: 'Pending',
+              stage: 1,
+              lastClientReply: '',
+              lastAiReply: '',
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString()
+            });
+          }
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast('New leads added to Manual DM Queue!', 'success');
+      break;
+    }
+
+    case 'calc-rate':
+      ui.calcConvPct = safeNumber(actionEl.dataset.rate, 2.5);
+      renderApp();
+      break;
+
+    case 'delete-review': {
+      const rid = actionEl.dataset.reviewId;
+      const res = await syncCall(`/api/reviews/${encodeURIComponent(rid)}`, {
+        method: 'DELETE',
+        body: null,
+        localMutator: (s) => { s.reviews = s.reviews.filter((r) => r.id !== rid); return { ok: true }; }
+      });
+      if (res.ok) showToast('Review deleted.', 'info');
+      break;
+    }
+
+    case 'fire-email-batch':
+    case 'fire-email-error-test': {
+      const isErrTest = action === 'fire-email-error-test';
+      const batchSize = isErrTest ? 3 : safeNumber(ui.emailBatchSize, 6);
+      const res = await syncCall('/api/email/send-batch', {
+        method: 'POST',
+        body: { batchSize, simulateFailureOnFirstInbox: isErrTest },
+        localMutator: (s) => {
+          let failovers = 0;
+          let sent = 0;
+          for (let i = 0; i < batchSize; i += 1) {
+            localNormalizeInboxes(s.inboxes);
+            const cur = s.inboxes.find((x) => x.status === 'SENDING NOW');
+            if (!cur) break;
+            if (isErrTest && i === 0) {
+              cur.consecutiveFailures = 3;
+              cur.status = 'CIRCUIT OPEN';
+              localNormalizeInboxes(s.inboxes);
+              const next = s.inboxes.find((x) => x.status === 'SENDING NOW');
+              s.emailFailoverLog.unshift({ at: new Date().toISOString(), event: 'TRANSPORT_FAILOVER', detail: `${cur.label} error -> switched to ${next?.label || 'queue'}.` });
+              failovers += 1;
+              continue;
+            }
+            cur.sentToday += 1;
+            sent += 1;
+            if (cur.sentToday >= cur.dailyCap) {
+              cur.status = 'CAP HIT · COOLDOWN';
+              localNormalizeInboxes(s.inboxes);
+              const next = s.inboxes.find((x) => x.status === 'SENDING NOW');
+              s.emailFailoverLog.unshift({ at: new Date().toISOString(), event: 'CAP_HIT_AUTO_FAILOVER', detail: `${cur.label} hit cap (${cur.sentToday}/${cur.dailyCap}) -> auto-switched to ${next?.label || 'standby'}.` });
+              failovers += 1;
+            }
+          }
+          return { ok: true, report: { sentCount: sent, failoverCount: failovers } };
+        }
+      });
+      if (res.ok) {
+        const rep = res.report || {};
+        showToast(`Sent ${rep.sentCount ?? batchSize} emails (${rep.failoverCount ?? 0} auto-failover switch).`, 'success');
+      }
+      break;
+    }
+
+    case 'reset-inbox-caps': {
+      const res = await syncCall('/api/email/reset-caps', {
+        method: 'POST',
+        body: {},
+        localMutator: (s) => {
+          for (const ib of s.inboxes) { ib.sentToday = 0; ib.consecutiveFailures = 0; }
+          localNormalizeInboxes(s.inboxes);
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast('Inbox counts reset to 0.', 'success');
+      break;
+    }
+
+    case 'auto-heal-email': {
+      const res = await syncCall('/api/email/auto-heal', {
+        method: 'POST',
+        body: {},
+        localMutator: (s) => {
+          for (const ib of s.inboxes) { ib.consecutiveFailures = 0; ib.health = Math.max(ib.health, 92); }
+          s.stalledEmailQueue = [];
+          localNormalizeInboxes(s.inboxes);
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast('Auto-heal completed ✓', 'success');
+      break;
+    }
+
+    case 'delete-inbox': {
+      const id = actionEl.dataset.inboxId;
+      const res = await syncCall(`/api/email/inboxes/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        body: null,
+        localMutator: (s) => {
+          if (s.inboxes.length <= 1) return { ok: false, error: 'Kam se kam 1 inbox zaroori hai.' };
+          s.inboxes = s.inboxes.filter((x) => x.id !== id);
+          localNormalizeInboxes(s.inboxes);
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast('Email inbox deleted.', 'info');
+      break;
+    }
+
+    case 'crm-toggle-advance': {
+      const id = actionEl.dataset.crmId;
+      const client = appState.crmClients.find((c) => c.id === id);
+      if (!client) return;
+      await syncCall(`/api/crm/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: { advancePaid: !client.advancePaid },
+        localMutator: (s) => { const c = s.crmClients.find((x) => x.id === id); if (c) c.advancePaid = !c.advancePaid; return { ok: true }; }
+      });
+      break;
+    }
+
+    case 'crm-toggle-final': {
+      const id = actionEl.dataset.crmId;
+      const client = appState.crmClients.find((c) => c.id === id);
+      if (!client) return;
+      await syncCall(`/api/crm/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: { finalPaid: !client.finalPaid },
+        localMutator: (s) => { const c = s.crmClients.find((x) => x.id === id); if (c) c.finalPaid = !c.finalPaid; return { ok: true }; }
+      });
+      break;
+    }
+
+    case 'delete-crm': {
+      const id = actionEl.dataset.crmId;
+      const res = await syncCall(`/api/crm/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        body: null,
+        localMutator: (s) => { s.crmClients = s.crmClients.filter((x) => x.id !== id); return { ok: true }; }
+      });
+      if (res.ok) showToast('CRM client deleted.', 'info');
+      break;
+    }
+
+    case 'export-csv':
+      downloadTextFile('content-studio-crm-ledger.csv', exportCrmCsvString(appState.crmClients), 'text/csv;charset=utf-8');
+      showToast('CRM CSV exported.', 'success');
+      break;
+
+    case 'set-reels-budget-preset': {
+      const inp = document.getElementById('reels-budget-input');
+      if (inp) inp.value = actionEl.dataset.budget;
+      break;
+    }
+
+    case 'lock-reels': {
+      const res = await syncCall('/api/reels/approve', {
+        method: 'POST',
+        body: { approved: false },
+        localMutator: (s) => { s.reelsGrowth.approved = false; return { ok: true }; }
+      });
+      if (res.ok) showToast('AI Reels & Ads locked back to Standby.', 'warning');
+      break;
+    }
+
+    case 'queue-reel': {
+      const platform = actionEl.dataset.platform;
+      const videoId = actionEl.dataset.videoId;
+      const res = await syncCall('/api/reels/queue', {
+        method: 'POST',
+        body: { platform, videoId },
+        localMutator: (s) => localQueueReel(s, platform, videoId)
+      });
+      if (res.ok) showToast(`Queued ${videoId} on ${platform === 'youtube_shorts' ? 'YouTube Shorts' : 'Instagram Reels'}!`, 'success');
+      break;
+    }
+
+    case 'promote-reel': {
+      const videoId = actionEl.dataset.videoId;
+      const res = await syncCall('/api/reels/promote', {
+        method: 'POST',
+        body: { videoId },
+        localMutator: (s) => {
+          if (!s.reelsGrowth.approved) return { ok: false, error: 'Locked in standby.' };
+          const r = s.reelsGrowth.reelsCatalog.find((x) => x.videoId === videoId);
+          if (!r) return { ok: false, error: 'Reel not found.' };
+          const pct = r.comments > 0 ? (r.dmsTriggered * 100) / r.comments : 0;
+          if (pct < 10) return { ok: false, error: `Blocked: Comment-to-DM is ${pct.toFixed(1)}% (< 10% required).` };
+          r.promoted = true;
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast(`Promoted ${videoId} with Paid Ads!`, 'success');
+      break;
+    }
+
+    case 'set-focus-plan': {
+      const pid = actionEl.dataset.planId;
+      const res = await syncCall(`/api/plans/${encodeURIComponent(pid)}/focus`, {
+        method: 'POST',
+        body: {},
+        localMutator: (s) => {
+          const target = s.plans.find((p) => p.id === pid);
+          if (target) {
+            for (const p of s.plans) {
+              if (p.currency === target.currency) p.isFocus = p.id === target.id;
+            }
+          }
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast('Main Focus Plan (★) updated everywhere!', 'success');
+      break;
+    }
+
+    case 'delete-plan': {
+      const pid = actionEl.dataset.planId;
+      const res = await syncCall(`/api/plans/${encodeURIComponent(pid)}`, {
+        method: 'DELETE',
+        body: null,
+        localMutator: (s) => {
+          const target = s.plans.find((p) => p.id === pid);
+          if (!target) return { ok: false, error: 'Plan not found' };
+          if (s.plans.filter((p) => p.currency === target.currency).length <= 1) {
+            return { ok: false, error: 'At least one plan must remain.' };
+          }
+          s.plans = s.plans.filter((p) => p.id !== pid);
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast('Plan deleted.', 'info');
+      break;
+    }
+
+    case 'open-install-modal':
+      openModal('install-modal');
+      break;
+
+    case 'clear-gemini-key':
+      safeStorageRemove(STORAGE_KEY_GEMINI);
+      saveLocalApiKeys({ GEMINI_API_KEY: '' });
+      renderApp();
+      showToast('Gemini key cleared (Built-in free AI active).', 'info');
+      break;
+
+    case 'export-json-backup':
+      downloadTextFile('content-studio-backup.json', JSON.stringify(appState, null, 2), 'application/json');
+      showToast('Backup JSON downloaded.', 'success');
+      break;
+
+    case 'confirm-clear-demo':
+      openConfirmModal(
+        'Saare demo leads, [SAMPLE] CRM clients, [SAMPLE] reviews aur demo counters clear kar dein? Aapke Plans, UPI, Settings, Emails aur Real Clients safe rahenge.',
+        async () => {
+          const res = await syncCall('/api/state/clear-demo', {
+            method: 'POST',
+            body: {},
+            localMutator: (s) => {
+              const nowIso = new Date().toISOString();
+              s.leads = (s.leads || []).filter((l) => !l.isSample && !/^lead-10[1-5]$/.test(l.id));
+              s.crmClients = (s.crmClients || []).filter((c) => !c.isSample);
+              s.reviews = (s.reviews || []).filter((r) => !r.isSample);
+              for (const ib of s.inboxes || []) {
+                ib.sentToday = 0; ib.consecutiveFailures = 0; ib.cooldownUntil = null; ib.lastError = ''; ib.health = 100;
+              }
+              localNormalizeInboxes(s.inboxes || []);
+              s.stalledEmailQueue = [];
+              s.webhookEvents = [];
+              s.emailFailoverLog = [{ at: nowIso, event: 'CLEAN_LIVE_READY', detail: 'Demo data cleared. Ready for live clients.' }];
+              for (const a of s.executionAgents || []) a.runsToday = 0;
+              for (const h of s.parallelHunts || []) h.leadsFound = 0;
+              if (s.reelsGrowth) {
+                s.reelsGrowth.approved = false;
+                s.reelsGrowth.youtubePostedRegistry = [];
+                s.reelsGrowth.instagramPostHistory = [];
+                s.reelsGrowth.reelsCatalog = [];
+                s.reelsGrowth.activityLog = [{ at: nowIso, level: 'info', message: 'Demo reels cleared. Module locked until approved.' }];
+              }
+              return { ok: true, state: s };
+            }
+          });
+          if (res.ok) showToast('🧹 Saara demo data clear ho gaya! Ab clean live workspace ready hai.', 'success');
+        }
+      );
+      break;
+
+    case 'confirm-reset-state':
+      openConfirmModal('Demo data wapas restore karna chahte hain?', async () => {
+        const res = await syncCall('/api/state/reset', {
+          method: 'POST',
+          body: {},
+          localMutator: () => { appState = createLocalSeedState(); return { ok: true, state: appState }; }
+        });
+        if (res.ok) showToast('Demo state restored.', 'success');
+      });
+      break;
+
+    default:
+      break;
+  }
+}
+
+/* --- Change Handler --- */
 async function handleChange(e) {
   const el = e.target;
   const action = el.dataset.action;
@@ -1029,67 +1027,16 @@ async function handleChange(e) {
           return { ok: true };
         }
       });
-      if (res.ok) showToast('Updated target plan & pitch for lead.', 'success');
+      if (res.ok) showToast('Lead plan updated.', 'success');
       break;
     }
-
-    case 'coach-plan-change':
-      ui.coachPlanId = el.value;
-      break;
-
-    case 'coach-lang-change':
-      ui.coachLanguage = el.value;
-      break;
-
-    case 'set-batch-size':
-      ui.emailBatchSize = safeNumber(el.value, 6, { min: 1, max: 60 });
-      renderApp();
-      break;
-
-    case 'update-inbox-email': {
-      const id = el.dataset.inboxId;
-      const email = String(el.value || '').trim();
-      if (!isValidEmail(email)) {
-        showToast('Please enter a valid sender email address.', 'error');
-        renderApp();
-        return;
-      }
-      const res = await syncCall(`/api/email/inboxes/${encodeURIComponent(id)}`, {
-        method: 'PUT',
-        body: { email },
-        localMutator: (s) => {
-          const ib = s.inboxes.find((x) => x.id === id);
-          if (ib) ib.email = email;
-          return { ok: true };
-        }
-      });
-      if (res.ok) showToast(`Updated sender inbox email to ${email}.`, 'success');
-      break;
-    }
-
-    case 'update-inbox-cap': {
-      const id = el.dataset.inboxId;
-      const dailyCap = safeNumber(el.value, 15, { min: 1, max: 100 });
-      const res = await syncCall(`/api/email/inboxes/${encodeURIComponent(id)}`, {
-        method: 'PUT',
-        body: { dailyCap },
-        localMutator: (s) => {
-          const ib = s.inboxes.find((x) => x.id === id);
-          if (ib) ib.dailyCap = dailyCap;
-          localNormalizeInboxes(s.inboxes);
-          return { ok: true };
-        }
-      });
-      if (dailyCap > 50 || res?.warning) {
-        showToast(`Warning: Daily cap ${dailyCap} is above the safe cold-email ceiling (50/day).`, 'warning');
-      }
-      break;
-    }
-
+    case 'coach-plan-change': ui.coachPlanId = el.value; break;
+    case 'coach-lang-change': ui.coachLanguage = el.value; break;
+    case 'set-batch-size': ui.emailBatchSize = safeNumber(el.value, 6, { min: 1, max: 60 }); renderApp(); break;
     case 'crm-change-plan': {
       const id = el.dataset.crmId;
       const planId = el.value;
-      await syncCall(`/api/crm/${encodeURIComponent(id)}`, {
+      const res = await syncCall(`/api/crm/${encodeURIComponent(id)}`, {
         method: 'PUT',
         body: { planId },
         localMutator: (s) => {
@@ -1099,10 +1046,9 @@ async function handleChange(e) {
           return { ok: true };
         }
       });
-      showToast('CRM client plan updated.', 'success');
+      if (res.ok) showToast('CRM client plan updated.', 'success');
       break;
     }
-
     case 'crm-progress': {
       const id = el.dataset.crmId;
       const progress = safeNumber(el.value, 0, { min: 0, max: 100 });
@@ -1113,29 +1059,125 @@ async function handleChange(e) {
       });
       break;
     }
-
     case 'calc-input':
       ui[el.dataset.field] = safeNumber(el.value, 20, { min: 1, max: 500 });
       renderApp();
       break;
-
     default:
       break;
   }
 }
 
+/* --- Form Submit Handler --- */
 async function handleSubmit(e) {
   const form = e.target;
   if (!form || form.tagName !== 'FORM') return;
   e.preventDefault();
-  const fd = new FormData(form);
-  const data = Object.fromEntries(fd.entries());
+  const data = Object.fromEntries(new FormData(form).entries());
+
+  // 1. Bulk Replace All Demo Emails With User's Real Emails
+  if (form.id === 'form-replace-all-emails') {
+    const emailsText = String(data.emailsText || '').trim();
+    const list = [...new Set(emailsText.split(/[\n,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean))];
+    if (list.length === 0) {
+      showToast('Kam se kam 1 valid email ID likhein (har line mein ek).', 'error');
+      return;
+    }
+    const bad = list.find((em) => !isValidEmail(em));
+    if (bad) {
+      showToast(`Galat email format: ${bad}`, 'error');
+      return;
+    }
+    const dailyCap = safeNumber(data.dailyCap, 15, { min: 1, max: 100 });
+    const provider = String(data.provider || 'Gmail Apps Script (HTTPS 443)');
+    const res = await syncCall('/api/email/inboxes/replace-all', {
+      method: 'POST',
+      body: { emails: list, provider, dailyCap },
+      localMutator: (s) => {
+        s.inboxes = list.map((email, idx) => ({
+          id: `inbox-user-${Date.now()}-${idx + 1}`,
+          label: `Inbox #${idx + 1}`,
+          email,
+          provider,
+          transport: 'https_gas_relay',
+          dailyCap,
+          sentToday: 0,
+          health: 100,
+          consecutiveFailures: 0,
+          status: idx === 0 ? 'SENDING NOW' : 'STANDBY QUEUE',
+          cooldownUntil: null,
+          lastError: ''
+        }));
+        localNormalizeInboxes(s.inboxes);
+        return { ok: true };
+      }
+    });
+    if (res.ok) showToast(`✅ Saare demo emails hat gaye! Aapke ${list.length} real email(s) save ho gaye.`, 'success');
+    return;
+  }
+
+  // 2. Save Individual Inbox Email & Daily Cap (Explicit Save Button!)
+  if (form.dataset.form === 'save-inbox') {
+    const id = form.dataset.inboxId;
+    const email = String(data.email || '').trim();
+    const dailyCap = safeNumber(data.dailyCap, 15, { min: 1, max: 100 });
+    if (!isValidEmail(email)) {
+      showToast('Please enter a valid email address.', 'error');
+      return;
+    }
+    const res = await syncCall(`/api/email/inboxes/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: { email, dailyCap },
+      localMutator: (s) => {
+        const ib = s.inboxes.find((x) => x.id === id);
+        if (ib) { ib.email = email; ib.dailyCap = dailyCap; }
+        localNormalizeInboxes(s.inboxes);
+        return { ok: true };
+      }
+    });
+    if (res.ok) {
+      showToast(dailyCap > 50 ? `Saved ${email} (⚠ Cap > 50 spam risk)` : `💾 Saved ${email} (Cap: ${dailyCap}/day).`, dailyCap > 50 ? 'warning' : 'success');
+    }
+    return;
+  }
+
+  // 3. Save API Key Forms (Gemini / Email / Razorpay / Meta)
+  if (form.id === 'form-api-gemini') {
+    await saveRuntimeKeys({ GEMINI_API_KEY: String(data.GEMINI_API_KEY || '').trim() }, 'Gemini AI Key');
+    return;
+  }
+  if (form.id === 'form-api-email') {
+    await saveRuntimeKeys({
+      BREVO_API_KEY: String(data.BREVO_API_KEY || '').trim(),
+      RESEND_API_KEY: String(data.RESEND_API_KEY || '').trim(),
+      GAS_EMAIL_RELAY_URL: String(data.GAS_EMAIL_RELAY_URL || '').trim(),
+      GAS_EMAIL_RELAY_SECRET: String(data.GAS_EMAIL_RELAY_SECRET || '').trim()
+    }, 'Email Sending API Keys');
+    return;
+  }
+  if (form.id === 'form-api-razorpay') {
+    await saveRuntimeKeys({
+      RAZORPAY_KEY_ID: String(data.RAZORPAY_KEY_ID || '').trim(),
+      RAZORPAY_KEY_SECRET: String(data.RAZORPAY_KEY_SECRET || '').trim(),
+      RAZORPAY_WEBHOOK_SECRET: String(data.RAZORPAY_WEBHOOK_SECRET || '').trim()
+    }, 'Razorpay Keys');
+    return;
+  }
+  if (form.id === 'form-api-meta') {
+    await saveRuntimeKeys({
+      META_VERIFY_TOKEN: String(data.META_VERIFY_TOKEN || '').trim(),
+      META_APP_SECRET: String(data.META_APP_SECRET || '').trim(),
+      META_IG_ACCESS_TOKEN: String(data.META_IG_ACCESS_TOKEN || '').trim(),
+      META_WA_ACCESS_TOKEN: String(data.META_WA_ACCESS_TOKEN || '').trim()
+    }, 'Meta Instagram & WhatsApp Keys');
+    return;
+  }
 
   if (form.id === 'form-add-lead') {
     const name = String(data.name || '').trim();
     const handle = String(data.handle || '').trim();
     if (!name || !handle) {
-      showToast('Please enter both Client Name and Handle / Phone ID.', 'error');
+      showToast('Client Name aur Handle/Phone dono zaroori hain.', 'error');
       return;
     }
     const res = await syncCall('/api/leads', {
@@ -1143,7 +1185,7 @@ async function handleSubmit(e) {
       body: data,
       localMutator: (s) => {
         if (s.leads.some((l) => normalizeHandle(l.handle) === normalizeHandle(handle))) {
-          return { ok: false, error: `Lead "${handle}" already exists in queue.` };
+          return { ok: false, error: `"${handle}" pehle se list mein hai.` };
         }
         const cur = data.market === 'IN' ? 'INR' : 'USD';
         const p = findPlanOrFocus(s.plans, data.planId, cur);
@@ -1169,7 +1211,10 @@ async function handleSubmit(e) {
         return { ok: true };
       }
     });
-    if (res.ok) showToast(`Added ${name} to Manual Outreach Queue.`, 'success');
+    if (res.ok) {
+      ui.showAddLeadForm = false;
+      showToast(`Added ${name} to Queue ✓`, 'success');
+    }
     return;
   }
 
@@ -1177,7 +1222,7 @@ async function handleSubmit(e) {
     const clientName = String(data.clientName || '').trim();
     const clientBrief = String(data.clientBrief || '').trim();
     if (!clientName || !clientBrief) {
-      showToast('Please enter both Client Name and Customer Description / Brief.', 'error');
+      showToast('Client Name aur Customer Description dono zaroori hain.', 'error');
       return;
     }
     ui.fulfillmentDraft = { ...data };
@@ -1206,7 +1251,7 @@ async function handleSubmit(e) {
       appState = res.state;
       ui.fulfillmentResult = { package: res.package, markdown: res.markdown };
       persistLocalMirror();
-      showToast(`Agent #7 generated complete service pack for ${clientName}!`, 'success');
+      showToast(`Agent #7 ne ${clientName} ki poori services ready kar di!`, 'success');
     } else {
       ui.offlineMode = true;
       const localRes = runLocalFulfillmentFallback({
@@ -1230,7 +1275,7 @@ async function handleSubmit(e) {
         }
       }
       persistLocalMirror();
-      showToast(`Agent #7 generated complete service pack for ${clientName} (local engine)!`, 'success');
+      showToast(`Agent #7 ne ${clientName} ki poori services ready kar di!`, 'success');
     }
     renderApp();
     return;
@@ -1240,7 +1285,7 @@ async function handleSubmit(e) {
     const email = String(data.email || '').trim();
     const dailyCap = safeNumber(data.dailyCap, 15, { min: 1, max: 100 });
     if (!isValidEmail(email)) {
-      showToast('Please enter a valid sender email address.', 'error');
+      showToast('Please enter a valid email address.', 'error');
       return;
     }
     const res = await syncCall('/api/email/inboxes', {
@@ -1255,7 +1300,7 @@ async function handleSubmit(e) {
           transport: 'https_gas_relay',
           dailyCap,
           sentToday: 0,
-          health: 99,
+          health: 100,
           consecutiveFailures: 0,
           status: 'STANDBY QUEUE',
           cooldownUntil: null,
@@ -1265,36 +1310,28 @@ async function handleSubmit(e) {
         return { ok: true };
       }
     });
-    if (res.ok) {
-      showToast(dailyCap > 50 ? `Added ${email} (⚠ Cap > 50/day warning!)` : `Added ${email} to rotation pool.`, dailyCap > 50 ? 'warning' : 'success');
-    }
+    if (res.ok) showToast(`Added ${email} to sending pool ✓`, 'success');
     return;
   }
 
   if (form.id === 'form-sim-ig') {
     const res = await syncCall('/api/webhooks/simulate/instagram', { method: 'POST', body: data });
-    if (res.ok) showToast(res.simulation?.triggered ? `IG Triggered (${res.simulation.keyword}) -> DM sent!` : res.simulation?.reason || 'Processed IG webhook.', 'success');
+    if (res.ok) showToast(res.simulation?.triggered ? `IG Triggered (${res.simulation.keyword})!` : res.simulation?.reason || 'Processed.', 'success');
     return;
   }
-
   if (form.id === 'form-sim-wa') {
-    const res = await syncCall('/api/webhooks/simulate/whatsapp', {
-      method: 'POST',
-      body: { phone: data.phone, optIn: data.optIn === 'true', within24hWindow: true }
-    });
-    if (res.ok) showToast('WhatsApp Opt-In service reply verified ✓', 'success');
+    const res = await syncCall('/api/webhooks/simulate/whatsapp', { method: 'POST', body: { phone: data.phone, optIn: data.optIn === 'true', within24hWindow: true } });
+    if (res.ok) showToast('WhatsApp Opt-In verified ✓', 'success');
     return;
   }
-
   if (form.id === 'form-sim-lead') {
     const res = await syncCall('/api/webhooks/simulate/new-lead', { method: 'POST', body: data });
-    if (res.ok) showToast(`Lead captured via /webhook/new-lead -> Brochure reply ready!`, 'success');
+    if (res.ok) showToast('Form lead captured & brochure ready ✓', 'success');
     return;
   }
-
   if (form.id === 'form-sim-rzp') {
     const res = await syncCall('/api/webhooks/simulate/razorpay', { method: 'POST', body: { event: 'payment_link.paid', ...data } });
-    if (res.ok) showToast(`Razorpay synced ${data.handle} (${data.paymentStage}) in CRM ✓`, 'success');
+    if (res.ok) showToast(`Razorpay synced ${data.handle} in CRM ✓`, 'success');
     return;
   }
 
@@ -1312,23 +1349,20 @@ async function handleSubmit(e) {
         return { ok: true };
       }
     });
-    if (res.ok) showToast(`AI Reels & Ads APPROVED with ₹${monthlyBudgetInr.toLocaleString('en-IN')}/mo budget!`, 'success');
+    if (res.ok) showToast(`AI Reels & Ads APPROVED (₹${monthlyBudgetInr.toLocaleString('en-IN')}/mo)!`, 'success');
     return;
   }
 
   if (form.id === 'form-new-reel') {
     const videoId = String(data.videoId || '').trim();
     const title = String(data.title || '').trim();
-    if (!videoId || !title) {
-      showToast('Enter both Video ID and Title.', 'error');
-      return;
-    }
+    if (!videoId || !title) { showToast('Enter Video ID & Title.', 'error'); return; }
     const res = await syncCall('/api/reels/queue', {
       method: 'POST',
       body: { platform: data.platform, videoId, title },
       localMutator: (s) => localQueueReel(s, data.platform, videoId, title)
     });
-    if (res.ok) showToast(`Queued ${videoId} cleanly!`, 'success');
+    if (res.ok) showToast(`Queued ${videoId} ✓`, 'success');
     return;
   }
 
@@ -1336,26 +1370,17 @@ async function handleSubmit(e) {
     const pid = form.dataset.planId;
     const price = safeNumber(data.price, -1);
     if (price <= 0 || !String(data.name || '').trim()) {
-      showToast('Plan name and a positive price (> 0) are required.', 'error');
+      showToast('Plan name and positive price (> 0) required.', 'error');
       return;
     }
     const res = await syncCall(`/api/plans/${encodeURIComponent(pid)}`, {
       method: 'PUT',
-      body: {
-        name: data.name,
-        price,
-        assetCount: safeNumber(data.assetCount, 20, { min: 1 }),
-        deliverables: data.deliverables,
-        bonus: data.bonus
-      },
+      body: { name: data.name, price, assetCount: safeNumber(data.assetCount, 20, { min: 1 }), deliverables: data.deliverables, bonus: data.bonus },
       localMutator: (s) => {
         const p = s.plans.find((x) => x.id === pid);
         if (p) {
-          p.name = data.name.trim();
-          p.price = price;
-          p.assetCount = safeNumber(data.assetCount, 20, { min: 1 });
-          p.deliverables = data.deliverables.trim();
-          p.bonus = String(data.bonus || '').trim();
+          p.name = data.name.trim(); p.price = price; p.assetCount = safeNumber(data.assetCount, 20, { min: 1 });
+          p.deliverables = data.deliverables.trim(); p.bonus = String(data.bonus || '').trim();
           for (const c of s.crmClients) {
             if (c.planId === p.id) { c.planName = p.name; c.price = p.price; c.deliverables = `${p.deliverables} + ${p.bonus}`; }
           }
@@ -1363,14 +1388,14 @@ async function handleSubmit(e) {
         return { ok: true };
       }
     });
-    if (res.ok) showToast(`Saved ${data.name} — synced across Queue, AI Coach, CRM & Menu!`, 'success');
+    if (res.ok) showToast(`Saved ${data.name} everywhere ✓`, 'success');
     return;
   }
 
   if (form.id === 'form-add-plan') {
     const price = safeNumber(data.price, -1);
     if (!String(data.name || '').trim() || price <= 0 || !String(data.deliverables || '').trim()) {
-      showToast('Enter plan name, positive price (> 0), and deliverables.', 'error');
+      showToast('Plan name, positive price, and deliverables required.', 'error');
       return;
     }
     const res = await syncCall('/api/plans', {
@@ -1378,22 +1403,14 @@ async function handleSubmit(e) {
       body: { ...data, price, assetCount: safeNumber(data.assetCount, 30, { min: 1 }), isRetainer: /retainer|month/i.test(data.name) },
       localMutator: (s) => {
         s.plans.push({
-          id: `plan-${Date.now()}`,
-          currency: data.currency || 'INR',
-          name: data.name.trim(),
-          price,
-          assetCount: safeNumber(data.assetCount, 30, { min: 1 }),
-          deliverables: data.deliverables.trim(),
-          bonus: String(data.bonus || 'FREE Hashtags').trim(),
-          deliveryHours: 48,
-          edgeNote: '+10% extra copy vs competitors',
-          isFocus: false,
-          isRetainer: /retainer|month/i.test(data.name)
+          id: `plan-${Date.now()}`, currency: data.currency || 'INR', name: data.name.trim(), price,
+          assetCount: safeNumber(data.assetCount, 30, { min: 1 }), deliverables: data.deliverables.trim(),
+          bonus: String(data.bonus || 'FREE Hashtags').trim(), deliveryHours: 48, edgeNote: '+10% extra copy', isFocus: false, isRetainer: /retainer|month/i.test(data.name)
         });
         return { ok: true };
       }
     });
-    if (res.ok) showToast(`Added custom plan "${data.name}"!`, 'success');
+    if (res.ok) showToast(`Added plan "${data.name}" ✓`, 'success');
     return;
   }
 
@@ -1402,14 +1419,12 @@ async function handleSubmit(e) {
       method: 'POST',
       body: { clientName: data.clientName, rating: safeNumber(data.rating, 5, { min: 1, max: 5 }), quote: data.quote },
       localMutator: (s) => {
-        if (!String(data.clientName || '').trim() || !String(data.quote || '').trim()) {
-          return { ok: false, error: 'Client name and quote required.' };
-        }
+        if (!String(data.clientName || '').trim() || !String(data.quote || '').trim()) return { ok: false, error: 'Name & feedback required.' };
         s.reviews.unshift({ id: `rev-${Date.now()}`, clientName: data.clientName.trim(), market: 'IN', rating: safeNumber(data.rating, 5), quote: data.quote.trim(), isSample: false, createdAt: new Date().toISOString() });
         return { ok: true };
       }
     });
-    if (res.ok) showToast('Saved verified client review!', 'success');
+    if (res.ok) showToast('Saved verified review ✓', 'success');
     return;
   }
 
@@ -1417,19 +1432,15 @@ async function handleSubmit(e) {
     const url = String(data.url || '').trim();
     if (!url) return;
     const res = await apiFetch('/api/hunts/extract-email', { method: 'POST', body: { url } });
-    if (!res.offline && res.ok) {
-      ui.extractEmailResult = res.emails.length > 0
-        ? `Found ${res.emails.length} public contact email(s): ${res.emails.join(', ')}`
-        : `Checked ${res.url} safely — no public non-noreply email found.`;
-    } else {
-      ui.extractEmailResult = res.error || 'Could not inspect URL (SSRF guard or offline).';
-    }
+    ui.extractEmailResult = !res.offline && res.ok
+      ? (res.emails.length > 0 ? `Found email(s): ${res.emails.join(', ')}` : `No public email found on ${res.url}.`)
+      : (res.error || 'Could not inspect URL.');
     renderApp();
     return;
   }
 
   if (form.id === 'form-settings') {
-    await syncCall('/api/settings', {
+    const res = await syncCall('/api/settings', {
       method: 'PUT',
       body: {
         agencyName: data.agencyName,
@@ -1449,34 +1460,18 @@ async function handleSubmit(e) {
         return { ok: true };
       }
     });
-    showToast('Agency settings saved & synced.', 'success');
-    return;
-  }
-
-  if (form.id === 'form-gemini-key') {
-    const key = String(data.geminiKey || '').trim();
-    if (key) {
-      safeStorageSet(STORAGE_KEY_GEMINI, key);
-      showToast('Gemini API key saved safely in browser localStorage only.', 'success');
-    } else {
-      safeStorageRemove(STORAGE_KEY_GEMINI);
-      showToast('Gemini key cleared — zero-cost engine active.', 'info');
-    }
-    renderApp();
+    if (res.ok) showToast('Agency Name & UPI saved ✓', 'success');
   }
 }
 
-/* --- Boot Sequence --- */
+/* --- Boot --- */
 async function init() {
   document.addEventListener('click', handleClick);
   document.addEventListener('change', handleChange);
   document.addEventListener('submit', handleSubmit);
 
-  // Close modals on Escape key or backdrop click
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      ['coach-modal', 'fulfillment-modal', 'install-modal', 'confirm-modal'].forEach(closeModal);
-    }
+    if (e.key === 'Escape') ['coach-modal', 'fulfillment-modal', 'install-modal', 'confirm-modal'].forEach(closeModal);
   });
   document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
     backdrop.addEventListener('click', (e) => {
@@ -1484,21 +1479,19 @@ async function init() {
     });
   });
 
-  // PWA beforeinstallprompt capture
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     ui.deferredInstallPrompt = e;
   });
 
-  // Register Service Worker safely when over http(s)
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
 
-  // Hydrate live backend state with instant local mirror fallback
   const res = await apiFetch('/api/state', { method: 'GET', timeoutMs: 7000 });
   if (!res.offline && res.ok && res.state) {
     appState = res.state;
+    ui.serverIntegrations = res.integrations || {};
     ui.offlineMode = false;
     persistLocalMirror();
   } else {

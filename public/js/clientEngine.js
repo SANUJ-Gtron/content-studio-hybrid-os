@@ -9,6 +9,65 @@
 
 export const STORAGE_KEY_STATE = 'cs_hybrid_os_state_v1';
 export const STORAGE_KEY_GEMINI = 'cs_hybrid_os_gemini_key_v1';
+export const STORAGE_KEY_API_KEYS = 'cs_hybrid_os_api_keys_v1';
+export const STORAGE_KEY_GUIDE_HIDDEN = 'cs_hybrid_os_guide_hidden_v1';
+
+export function loadLocalApiKeys() {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_API_KEYS);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const legacyGemini = window.localStorage.getItem(STORAGE_KEY_GEMINI) || '';
+    return {
+      GEMINI_API_KEY: parsed.GEMINI_API_KEY || legacyGemini || '',
+      GAS_EMAIL_RELAY_URL: parsed.GAS_EMAIL_RELAY_URL || '',
+      GAS_EMAIL_RELAY_SECRET: parsed.GAS_EMAIL_RELAY_SECRET || '',
+      BREVO_API_KEY: parsed.BREVO_API_KEY || '',
+      RESEND_API_KEY: parsed.RESEND_API_KEY || '',
+      SMTP_HOST: parsed.SMTP_HOST || '',
+      SMTP_PORT: parsed.SMTP_PORT || '465',
+      SMTP_USER: parsed.SMTP_USER || '',
+      SMTP_PASS: parsed.SMTP_PASS || '',
+      RAZORPAY_KEY_ID: parsed.RAZORPAY_KEY_ID || '',
+      RAZORPAY_KEY_SECRET: parsed.RAZORPAY_KEY_SECRET || '',
+      RAZORPAY_WEBHOOK_SECRET: parsed.RAZORPAY_WEBHOOK_SECRET || '',
+      META_VERIFY_TOKEN: parsed.META_VERIFY_TOKEN || '',
+      META_APP_SECRET: parsed.META_APP_SECRET || '',
+      META_IG_ACCESS_TOKEN: parsed.META_IG_ACCESS_TOKEN || '',
+      META_WA_ACCESS_TOKEN: parsed.META_WA_ACCESS_TOKEN || '',
+      META_WA_PHONE_NUMBER_ID: parsed.META_WA_PHONE_NUMBER_ID || ''
+    };
+  } catch {
+    return {};
+  }
+}
+
+export function saveLocalApiKeys(partial = {}) {
+  const current = loadLocalApiKeys();
+  const merged = { ...current, ...partial };
+  try {
+    window.localStorage.setItem(STORAGE_KEY_API_KEYS, JSON.stringify(merged));
+    if (typeof merged.GEMINI_API_KEY === 'string') {
+      if (merged.GEMINI_API_KEY.trim()) {
+        window.localStorage.setItem(STORAGE_KEY_GEMINI, merged.GEMINI_API_KEY.trim());
+      } else {
+        window.localStorage.removeItem(STORAGE_KEY_GEMINI);
+      }
+    }
+  } catch {
+    // Private browsing safe
+  }
+  return merged;
+}
+
+export function hasDemoEmails(state) {
+  return (state?.inboxes || []).some((ib) => /@contentstudio(\.in|-global\.com)$/i.test(String(ib.email || '')));
+}
+
+export function hasDemoRecords(state) {
+  return (state?.leads || []).some((l) => l.isSample || /^lead-10[1-5]$/.test(l.id))
+    || (state?.crmClients || []).some((c) => c.isSample)
+    || (state?.reviews || []).some((r) => r.isSample);
+}
 
 export function escapeHtml(value) {
   return String(value ?? '')

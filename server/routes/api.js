@@ -107,6 +107,45 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     res.json({ ok: true, cleared: true, ...buildFullPayload(state, env) });
   });
 
+  // Runtime-only API credentials updater (kept strictly in process memory, NEVER written to disk or returned in plaintext)
+  router.post('/integrations/runtime', (req, res) => {
+    const body = req.body || {};
+    const allowedKeys = [
+      'GEMINI_API_KEY',
+      'GAS_EMAIL_RELAY_URL',
+      'GAS_EMAIL_RELAY_SECRET',
+      'BREVO_API_KEY',
+      'RESEND_API_KEY',
+      'SMTP_HOST',
+      'SMTP_USER',
+      'SMTP_PASS',
+      'RAZORPAY_KEY_ID',
+      'RAZORPAY_KEY_SECRET',
+      'RAZORPAY_WEBHOOK_SECRET',
+      'META_VERIFY_TOKEN',
+      'META_APP_SECRET',
+      'META_IG_ACCESS_TOKEN',
+      'META_WA_ACCESS_TOKEN',
+      'META_WA_PHONE_NUMBER_ID'
+    ];
+    let updatedCount = 0;
+    for (const key of allowedKeys) {
+      if (typeof body[key] === 'string') {
+        env[key] = body[key].trim();
+        updatedCount += 1;
+      }
+    }
+    if (body.SMTP_PORT !== undefined) {
+      env.SMTP_PORT = safeNumber(body.SMTP_PORT, env.SMTP_PORT || 465, { min: 1, max: 65535 });
+    }
+    res.json({
+      ok: true,
+      updatedCount,
+      integrations: getIntegrationStatus(env),
+      ...buildFullPayload(store.getState(), env)
+    });
+  });
+
   // Update agency settings
   router.put('/settings', (req, res) => {
     const body = req.body || {};
@@ -520,6 +559,57 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     });
     if (!result.ok) return res.status(result.status).json(result);
     res.json({ ok: true, ...buildFullPayload(store.getState(), env) });
+  });
+
+  // Bulk-replace demo emails with user's own real email list (one per line or array)
+  router.post('/email/inboxes/replace-all', (req, res) => {
+    const body = req.body || {};
+    const rawList = Array.isArray(body.emails)
+      ? body.emails
+      : String(body.emailsText || '').split(/[\n,;]+/);
+    const cleanEmails = [...new Set(rawList.map((e) => String(e || '').trim().toLowerCase()).filter(Boolean))];
+    if (cleanEmails.length === 0) {
+      return res.status(400).json({ ok: false, error: 'Please enter at least 1 valid email address.' });
+    }
+    const invalid = cleanEmails.filter((e) => !isValidEmail(e));
+    if (invalid.length > 0) {
+      return res.status(400).json({ ok: false, error: `Invalid email address: ${invalid[0]}` });
+    }
+    const dailyCap = safeNumber(body.dailyCap, 15, { min: 1, max: 100 });
+    const provider = String(body.provider || 'Gmail Apps Script (HTTPS 443)').trim();
+
+    store.update((s) => {
+      s.inboxes = cleanEmails.map((email, idx) => ({
+        id: `inbox-user-${Date.now()}-${idx + 1}`,
+        label: `Inbox #${idx + 1}`,
+        email,
+        provider,
+        transport: provider.includes('Brevo') ? 'brevo_api' : provider.includes('Resend') ? 'resend_api' : provider.includes('SMTP') ? 'smtp_ipv4' : 'https_gas_relay',
+        dailyCap,
+        sentToday: 0,
+        health: 100,
+        consecutiveFailures: 0,
+        status: idx === 0 ? 'SENDING NOW' : 'STANDBY QUEUE',
+        cooldownUntil: null,
+        lastError: ''
+      }));
+      normalizeInboxStatuses(s.inboxes);
+      s.emailFailoverLog.unshift({
+        at: new Date().toISOString(),
+        event: 'USER_INBOXES_SAVED',
+        fromInbox: 'Demo Inboxes',
+        toInbox: `Inbox #1 (${cleanEmails[0]})`,
+        detail: `Replaced demo emails with ${cleanEmails.length} real sending inbox(es).`
+      });
+    });
+
+    res.json({
+      ok: true,
+      warning: dailyCap > RECOMMENDED_MAX_DAILY_CAP
+        ? `Warning: Cap ${dailyCap}/day exceeds safe cold-email ceiling (${RECOMMENDED_MAX_DAILY_CAP}/day).`
+        : '',
+      ...buildFullPayload(store.getState(), env)
+    });
   });
 
   router.post('/email/send-batch', async (req, res) => {

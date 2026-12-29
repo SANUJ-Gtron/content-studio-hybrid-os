@@ -304,6 +304,176 @@ button {
   font-size: 12px;
 }
 
+/* --- Guided Quick-Start Bar (Makes setup 100% obvious in 2 seconds!) --- */
+.quickstart-bar {
+  background: linear-gradient(180deg, rgba(212, 175, 55, 0.09) 0%, var(--bg-surface) 100%);
+  border: 1px solid var(--gold-border);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  margin-bottom: 18px;
+}
+
+.quickstart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.quickstart-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+.quickstart-steps {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.qs-step-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  text-align: left;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.qs-step-btn:hover {
+  border-color: var(--gold-primary);
+  background: var(--bg-elevated);
+}
+
+.qs-step-btn.is-done {
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.qs-step-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-border);
+  color: var(--gold-bright);
+  font-weight: 700;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.qs-step-btn.is-done .qs-step-num {
+  background: var(--emerald-bg);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: var(--emerald);
+}
+
+.qs-step-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.qs-step-text strong {
+  font-size: 13px;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.qs-step-text span {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* --- Clean Collapsible Accordions (Reduces clutter across tabs!) --- */
+.accordion-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  margin-bottom: 14px;
+  overflow: hidden;
+}
+
+.accordion-card > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 14px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.02);
+  user-select: none;
+}
+
+.accordion-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+.accordion-card > summary:hover {
+  background: rgba(212, 175, 55, 0.06);
+}
+
+.accordion-body {
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.step-badge-circle {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--gold-primary);
+  color: #0b0d10;
+  font-weight: 800;
+  font-size: 13px;
+  margin-right: 8px;
+  flex-shrink: 0;
+}
+
+.helper-hint {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.03);
+  border-left: 3px solid var(--gold-primary);
+  padding: 8px 11px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  margin: 8px 0 12px;
+}
+
+@media (min-width: 640px) {
+  .quickstart-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1120px) {
+  .quickstart-steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 /* --- Main Content --- */
 .main-content {
   flex: 1;
@@ -397,14 +567,22 @@ button {
 /* --- Cards & Grids --- */
 .grid-2 {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
 .grid-3 {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
+}
+
+.grid-2 > *,
+.grid-3 > *,
+.grid-4 > *,
+.inbox-card {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .grid-4 {
@@ -493,10 +671,13 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  text-align: center;
   gap: 6px;
   text-decoration: none;
   transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
-  white-space: nowrap;
+  white-space: normal;
+  max-width: 100%;
+  line-height: 1.25;
 }
 
 .btn:hover:not(:disabled) {
