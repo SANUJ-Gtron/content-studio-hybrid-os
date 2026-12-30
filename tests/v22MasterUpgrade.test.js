@@ -540,3 +540,84 @@ test('V2.2-4, V2.2-5 & V2.2-6: Full ₹1,499 Pro & $99 Global Packs + Custom Add
     server.close();
   }
 });
+
+test('V2.2-7: Live Render hardening — self-inbox test email, dashboard /api/email/autopilot/run with CRON_SECRET, clean IG/brand parsing & US USD plan assignment', async () => {
+  // 1. Snippet parser must NEVER misread email domains (@yahoo.com.) or trailing dots (@gallantjewelry.) as IG handles
+  const snipEmailOnly = parseContactsFromSnippet('Email us at leclaireskincare@yahoo.com. Clean beauty.', 'https://leclaireskincare.com/contact');
+  assert.ok(snipEmailOnly.emails.includes('leclaireskincare@yahoo.com'));
+  assert.equal(snipEmailOnly.instagram, '', `Email domain must not be parsed as IG handle, got: ${snipEmailOnly.instagram}`);
+
+  const snipDotIg = parseContactsFromSnippet('Follow @gallantjewelry. Handmade Jaipur silver.', 'https://gallantjewelry.in');
+  assert.equal(snipDotIg.instagram, '@gallantjewelry');
+
+  // 2. US hunt assigns USD ($99) plan (never India ₹999) and replaces generic "Contact information" title with domain brand name
+  const brevoSent = [];
+  const mockFetch = async (url, opts) => {
+    if (url.includes('google.serper.dev/search')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          organic: [{
+            title: 'Contact information',
+            link: 'https://www.naturaltoneskincare.com/contact',
+            snippet: 'Clean US skincare. Email wecare@naturaltoneskincare.com | IG @naturaltoneskincare.'
+          }]
+        })
+      };
+    }
+    if (url.includes('api.brevo.com/v3/smtp/email')) {
+      brevoSent.push(JSON.parse(opts.body));
+      return { ok: true, status: 201, text: async () => JSON.stringify({ messageId: 'self-test-ok' }) };
+    }
+    return { ok: false, status: 404, headers: new Headers(), text: async () => '' };
+  };
+
+  const { server, store, baseUrl } = await startTestServer({
+    CRON_SECRET: 'super-secret-cron-xyz',
+    BREVO_API_KEY: 'brevo-live-key',
+    DEFAULT_SENDER_EMAILS: 'founder@myagency.com',
+    SERPER_API_KEY: 'serper-live-key',
+    DEFAULT_APP_MODE: 'live',
+    START_CLEAN: 'true'
+  }, mockFetch);
+
+  try {
+    // 2a. US hunt -> USD plan ($99) + clean brand name derived from hostname
+    const usHunt = await runLiveLeadHunt({
+      state: store.getState(),
+      country: 'US',
+      niche: 'clean skincare shopify',
+      maxLeads: 2,
+      env: { SERPER_API_KEY: 'serper-live-key' },
+      fetchFn: mockFetch,
+      lookupFn: async () => [{ address: '93.184.216.34', family: 4 }]
+    });
+    assert.equal(usHunt.totalDiscovered, 1);
+    const usLead = store.getState().leads[0];
+    assert.equal(usLead.currency, 'USD');
+    assert.equal(usLead.planId, 'gl-growth');
+    assert.notEqual(usLead.name.toLowerCase(), 'contact information');
+    assert.equal(usLead.handle, '@naturaltoneskincare');
+
+    // 2b. External /api/cron/tick still enforces CRON_SECRET (401), while dashboard /api/email/autopilot/run succeeds (200)
+    const unauthCron = await reqJson(baseUrl, '/api/cron/tick', { method: 'POST', body: {} });
+    assert.equal(unauthCron.status, 401);
+
+    const dashRun = await reqJson(baseUrl, '/api/email/autopilot/run', { method: 'POST', body: { forceRun: true, forceHunt: false } });
+    assert.equal(dashRun.status, 200);
+    assert.equal(dashRun.json.ok, true);
+
+    // 2c. 1-Click Live Test Email allows sending to user's own Inbox #1 (founder@myagency.com)
+    const selfTest = await reqJson(baseUrl, '/api/email/send-test', {
+      method: 'POST',
+      body: { toEmail: 'founder@myagency.com' }
+    });
+    assert.equal(selfTest.status, 200, `Self-inbox live test email must succeed, got: ${JSON.stringify(selfTest.json)}`);
+    assert.equal(selfTest.json.ok, true);
+    assert.ok(brevoSent.some((m) => m.to[0].email === 'founder@myagency.com'));
+  } finally {
+    server.close();
+  }
+});
+

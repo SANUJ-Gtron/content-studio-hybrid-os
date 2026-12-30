@@ -186,10 +186,19 @@ export function parseContactsFromSnippet(text = '', link = '') {
   const emails = cleanPublicBusinessEmails(extractPublicEmailsFromHtml(raw, ''));
   let instagram = extractIgHandleFromUrl(link);
   if (!instagram) {
-    const igm = raw.match(/(?:instagram\.com\/|@)([a-zA-Z0-9._]{3,30})/i);
-    if (igm?.[1] && !IG_IGNORE_SEGMENTS.has(igm[1].toLowerCase()) && !raw.includes(`${igm[1]}@`)) {
-      instagram = `@${igm[1]}`;
+    // Strip emails first so @yahoo.com / @gmail.com / @brand.com are NEVER misread as Instagram handles!
+    const withoutEmails = raw.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, ' ');
+    const igm = withoutEmails.match(/(?:instagram\.com\/|(?:^|[\s(|])@)([a-zA-Z0-9._]{3,30})/i);
+    if (igm?.[1]) {
+      const cleanHandle = igm[1].replace(/\.+$/, '');
+      const looksLikeDomain = /\.(com|in|co|org|net|io|shop|store|uk|ae|us)$/i.test(cleanHandle);
+      if (cleanHandle.length >= 3 && !looksLikeDomain && !IG_IGNORE_SEGMENTS.has(cleanHandle.toLowerCase())) {
+        instagram = `@${cleanHandle}`;
+      }
     }
+  }
+  if (instagram) {
+    instagram = `@${instagram.replace(/^@+/, '').replace(/\.+$/, '')}`;
   }
   let whatsapp = '';
   const phoneMatch = raw.match(/(?:\+91[\s-]?\d{5}[\s-]?\d{5}|\+91[\s-]?\d{10}|\+44[\s-]?\d[\d\s-]{8,12}|\+971[\s-]?\d[\d\s-]{7,10}|\+1[\s-]?\(?\d{3}\)?[\s-]?\d{3}[\s-]?\d{4})/);
@@ -690,17 +699,23 @@ export async function runLiveLeadHunt({
   lookupFn
 }) {
   const cap = safeNumber(maxLeads, 6, { min: 1, max: 15 });
+  const requestedCountry = ['IN', 'US', 'UK', 'UAE'].includes(String(country || '').toUpperCase())
+    ? String(country).toUpperCase()
+    : '';
   const chosenHunt = huntId && huntId !== 'ALL'
     ? (state.parallelHunts || []).find((h) => h.id === huntId)
-    : (state.parallelHunts || []).find((h) => h.status === 'RUNNING') || state.parallelHunts?.[0];
+    : (requestedCountry && (state.parallelHunts || []).find((h) => h.country === requestedCountry))
+      || (state.parallelHunts || []).find((h) => h.status === 'RUNNING')
+      || state.parallelHunts?.[0];
 
-  const market = ['IN', 'US', 'UK', 'UAE'].includes(String(country || chosenHunt?.country || 'IN').toUpperCase())
-    ? String(country || chosenHunt?.country || 'IN').toUpperCase()
+  const market = ['IN', 'US', 'UK', 'UAE'].includes(String(requestedCountry || chosenHunt?.country || 'IN').toUpperCase())
+    ? String(requestedCountry || chosenHunt?.country || 'IN').toUpperCase()
     : 'IN';
   const preset = MARKET_SEARCH_PRESETS[market] || MARKET_SEARCH_PRESETS.IN;
   const targetNiche = String(niche || chosenHunt?.niche || 'D2C Brand').trim();
-  const plan = findPlanOrFocus(state.plans, chosenHunt?.targetPlanId, preset.currency);
-  const britishEnglish = market === 'UK' || Boolean(chosenHunt?.britishEnglish);
+  const matchedPlanId = chosenHunt?.currency === preset.currency ? chosenHunt.targetPlanId : null;
+  const plan = findPlanOrFocus(state.plans, matchedPlanId, preset.currency);
+  const britishEnglish = market === 'UK' || Boolean(chosenHunt?.country === 'UK' && chosenHunt?.britishEnglish);
 
   if (state.autoPilot) {
     state.autoPilot.huntCursor = safeNumber(state.autoPilot.huntCursor, 0, { min: 0 }) + 1;
@@ -842,7 +857,17 @@ export async function runLiveLeadHunt({
       continue;
     }
 
-    const brandName = (cand.name || siteContacts.title || siteContacts.hostname || 'Business Brand').trim().slice(0, 80);
+    const GENERIC_TITLE_RE = /^(?:contact(?:\s+(?:us|info|information|details|page|form))?|about(?:\s+us)?|home(?:\s+page)?|shop(?:\s+all)?|store|privacy(?:\s+policy)?|terms|faq|support|help|brand|business\s+brand)$/i;
+    const rawNameCand = String(cand.name || siteContacts.title || '').trim();
+    const hostDerived = (() => {
+      const h = String(siteContacts.hostname || '').replace(/^www\./i, '').split('.')[0] || '';
+      if (!h) return '';
+      return h.replace(/[-_]+/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+    })();
+    const cleanBrand = (!rawNameCand || GENERIC_TITLE_RE.test(rawNameCand))
+      ? (hostDerived || (instagram ? instagram.replace(/^@/, '') : 'Business Brand'))
+      : rawNameCand;
+    const brandName = cleanBrand.trim().slice(0, 80);
     const bizNicheRaw = cand.niche || targetNiche;
     const bizNiche = (britishEnglish ? enforceBritishEnglish(bizNicheRaw) : bizNicheRaw).slice(0, 80);
     const bizNotes = (siteContacts.description || cand.snippet || '').slice(0, 220);

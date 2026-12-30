@@ -30,8 +30,8 @@ const bundledJs = [
 new Function(bundledJs);
 
 const standaloneHtml = html
-  .replace('<link rel="stylesheet" href="/css/styles.css" />', () => `<style>\n${css}\n</style>`)
-  .replace('<script type="module" src="/js/app.js"></script>', () => `<script>\n${bundledJs}\n</script>`);
+  .replace(/<link rel="stylesheet" href="\/css\/styles\.css(?:\?[^"]*)?"\s*\/>/, () => `<style>\n${css}\n</style>`)
+  .replace(/<script type="module" src="\/js\/app\.js(?:\?[^"]*)?"><\/script>/, () => `<script>\n${bundledJs}\n</script>`);
 
 const outPath = path.join(publicDir, 'content-studio-standalone.html');
 fs.writeFileSync(outPath, standaloneHtml, 'utf8');

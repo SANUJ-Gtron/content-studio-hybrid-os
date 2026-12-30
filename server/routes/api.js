@@ -927,6 +927,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       preferredTransport: chosenInbox.transport || '',
       env,
       simulate: false,
+      allowSelfTest: true,
       fetchFn
     });
 
@@ -1722,6 +1723,37 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       }
     });
   }
+
+  // In-app dashboard trigger for Run Full Cycle (never blocked by external CRON_SECRET)
+  router.post('/email/autopilot/run', async (req, res) => {
+    const resetCaps = Boolean(req.body?.resetDailyCaps);
+    const forceRun = req.body?.forceRun !== false;
+    const forceHunt = req.body?.forceHunt !== false;
+    const state = store.getState();
+    const cycle = await runAutoPilotCycle({
+      state,
+      env,
+      fetchFn,
+      forceResetCaps: resetCaps,
+      bypassInterval: forceRun,
+      forceHunt
+    });
+    store.update(() => {});
+    res.json({
+      ok: true,
+      heal: cycle.heal,
+      resetCaps: cycle.capsReset,
+      autoPilot: {
+        skipped: cycle.skipped,
+        reason: cycle.reason || 'DISPATCHED',
+        sentCount: cycle.sentCount || 0,
+        followUpsSent: cycle.followUpsSent || 0,
+        huntedCount: cycle.huntedCount || 0,
+        summary: state.autoPilot?.lastRunSummary || ''
+      },
+      ...buildFullPayload(store.getState(), env)
+    });
+  });
 
   router.post('/cron/tick', handleCronTick);
   router.get('/cron/tick', handleCronTick);

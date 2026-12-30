@@ -6532,12 +6532,11 @@ async function handleClick(e) {
     }
 
     case 'run-autopilot-now': {
-      const res = await apiFetch('/api/cron/tick', { method: 'POST', timeoutMs: 25000, body: { forceRun: true, forceHunt: true } });
+      const res = await apiFetch('/api/email/autopilot/run', { method: 'POST', timeoutMs: 25000, body: { forceRun: true, forceHunt: true } });
       if (!res.offline && res.ok) {
-        const st = await apiFetch('/api/state', { method: 'GET' });
-        if (!st.offline && st.ok && st.state) {
-          appState = st.state;
-          hydrateServerEnvelope(st);
+        if (res.state) {
+          appState = res.state;
+          hydrateServerEnvelope(res);
           persistLocalMirror();
           renderApp();
         }

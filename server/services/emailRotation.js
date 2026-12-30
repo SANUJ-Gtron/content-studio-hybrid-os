@@ -89,12 +89,14 @@ export async function deliverEmailWithRelayFailover({
   env = {},
   simulate = false,
   simulateFailure = false,
+  allowSelfTest = false,
   fetchFn = globalThis.fetch
 }) {
   if (!isValidEmail(toEmail)) {
     return { ok: false, transport: 'validation', error: `Invalid recipient email: ${toEmail}` };
   }
-  if (isAutomatedSender(toEmail, { ownEmails: [fromEmail] })) {
+  const ownCheckList = allowSelfTest ? [] : [fromEmail];
+  if (isAutomatedSender(toEmail, { ownEmails: ownCheckList })) {
     return { ok: false, transport: 'validation', error: `Blocked automated/self recipient: ${toEmail}` };
   }
 

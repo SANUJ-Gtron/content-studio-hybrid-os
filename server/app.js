@@ -44,11 +44,16 @@ export function createApp({ env: customEnv = null, store: customStore = null, in
   app.use('/portal', createPortalRouter({ store, env, fetchFn }));
   app.use('/api', createApiRouter({ store, env, fetchFn }));
 
-  // Serve static PWA frontend
+  // Serve static PWA frontend (always revalidate HTML/JS/CSS/SW so Render deploys take effect immediately!)
   app.use(
     express.static(PUBLIC_DIR, {
       extensions: ['html'],
-      maxAge: env.NODE_ENV === 'production' ? '1h' : 0
+      maxAge: env.NODE_ENV === 'production' ? '1h' : 0,
+      setHeaders: (res, filePath) => {
+        if (/\.(html|js|css)$/i.test(filePath) || filePath.endsWith('sw.js')) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        }
+      }
     })
   );
 
