@@ -261,14 +261,22 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       'META_WA_ACCESS_TOKEN',
       'META_WA_PHONE_NUMBER_ID'
     ];
+    const clearSet = new Set(Array.isArray(body.clearKeys) ? body.clearKeys : []);
     let updatedCount = 0;
     for (const key of allowedKeys) {
+      if (clearSet.has(key)) {
+        env[key] = '';
+        updatedCount += 1;
+        continue;
+      }
       if (typeof body[key] === 'string') {
         const cleanVal = body[key].trim();
-        env[key] = key === 'UPSTASH_REDIS_REST_URL' || key === 'APP_BASE_URL'
-          ? cleanVal.replace(/\/+$/, '')
-          : cleanVal;
-        updatedCount += 1;
+        if (cleanVal.length > 0) {
+          env[key] = key === 'UPSTASH_REDIS_REST_URL' || key === 'APP_BASE_URL'
+            ? cleanVal.replace(/\/+$/, '')
+            : cleanVal;
+          updatedCount += 1;
+        }
       }
     }
     if (body.SMTP_PORT !== undefined) {

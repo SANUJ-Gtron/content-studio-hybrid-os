@@ -145,46 +145,64 @@ export async function deliverEmailWithRelayFailover({
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 14000);
       try {
-        const gasPayload = {
-          secret: env.GAS_EMAIL_RELAY_SECRET || '',
-          from: fromEmail,
-          fromName,
-          to: toEmail,
-          subject,
-          text: body
-        };
-        if (validAttachments.length > 0) {
-          gasPayload.attachments = validAttachments.map((a) => ({
-            filename: a.filename,
-            mimeType: a.contentType || 'application/pdf',
-            contentBase64: a.contentBase64
-          }));
-        }
-        const res = await fetchFn(env.GAS_EMAIL_RELAY_URL, {
-          method: 'POST',
-          redirect: 'follow',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(gasPayload),
-          signal: controller.signal
-        });
-        const { text, json } = await safeReadResponsePayload(res);
-        const isHtmlTrap = /<!doctype|<html|accounts\.google\.com|ServiceLogin/i.test(text);
-        const isAuthRejected = text === '401' || json?.ok === false || json?.error;
-        if (res.ok && !isHtmlTrap && !isAuthRejected && (json?.ok === true || json?.sent === true || text === '')) {
-          return {
-            ok: true,
-            mode: 'live',
-            transport: 'https_gas_relay',
-            attachedFiles: validAttachments.map((a) => a.filename),
-            messageId: json?.messageId || `gas-${Date.now()}`
+        const rawSecret = String(env.GAS_EMAIL_RELAY_SECRET || '').trim();
+        const unwrappedSecret = rawSecret.replace(/^(?:\((.*)\)|"(.*)"|'(.*)')$/, '$1$2$3').trim();
+        const secretCandidates = unwrappedSecret && unwrappedSecret !== rawSecret
+          ? [rawSecret, unwrappedSecret]
+          : [rawSecret];
+
+        let lastStatus = 0;
+        let lastText = '';
+        let lastHtmlTrap = false;
+
+        for (const candidateSecret of secretCandidates) {
+          const gasPayload = {
+            secret: candidateSecret,
+            from: fromEmail,
+            fromName,
+            to: toEmail,
+            subject,
+            text: body
           };
+          if (validAttachments.length > 0) {
+            gasPayload.attachments = validAttachments.map((a) => ({
+              filename: a.filename,
+              mimeType: a.contentType || 'application/pdf',
+              contentBase64: a.contentBase64
+            }));
+          }
+          const res = await fetchFn(env.GAS_EMAIL_RELAY_URL, {
+            method: 'POST',
+            redirect: 'follow',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(gasPayload),
+            signal: controller.signal
+          });
+          const { text, json } = await safeReadResponsePayload(res);
+          lastStatus = res.status;
+          lastText = text;
+          lastHtmlTrap = /<!doctype|<html|accounts\.google\.com|ServiceLogin/i.test(text);
+          const isAuthRejected = text === '401' || json?.ok === false || json?.error;
+          if (res.ok && !lastHtmlTrap && !isAuthRejected && (json?.ok === true || json?.sent === true || text === '')) {
+            return {
+              ok: true,
+              mode: 'live',
+              transport: 'https_gas_relay',
+              attachedFiles: validAttachments.map((a) => a.filename),
+              messageId: json?.messageId || `gas-${Date.now()}`
+            };
+          }
+          if (text !== '401') break;
         }
-        if (isHtmlTrap) {
+
+        if (lastHtmlTrap) {
           errors.push('GAS Relay returned Google Login/HTML page (redeploy Apps Script Web App with "Who has access: Anyone")');
-        } else if (text === '401') {
-          errors.push('GAS Relay returned 401 (GAS_EMAIL_RELAY_SECRET does not match script secret)');
+        } else if (lastText === '401') {
+          errors.push(
+            `GAS Relay returned 401 (server secret length: ${rawSecret.length} chars — verify Apps Script deployed "New version" matches Render GAS_EMAIL_RELAY_SECRET without extra quotes/brackets or # truncation)`
+          );
         } else {
-          errors.push(`GAS Relay HTTP ${res.status}${text ? `: ${text.slice(0, 120)}` : ''}`);
+          errors.push(`GAS Relay HTTP ${lastStatus}${lastText ? `: ${lastText.slice(0, 120)}` : ''}`);
         }
       } catch (err) {
         errors.push(`GAS Relay error: ${err.message}`);

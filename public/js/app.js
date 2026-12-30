@@ -692,7 +692,11 @@ async function triggerCoachGeneration() {
 
 async function saveRuntimeKeys(partial, label) {
   saveLocalApiKeys(partial);
-  const res = await apiFetch('/api/integrations/runtime', { method: 'POST', body: partial });
+  const nonEmptyPayload = {};
+  for (const [k, v] of Object.entries(partial || {})) {
+    if (String(v ?? '').trim().length > 0) nonEmptyPayload[k] = String(v).trim();
+  }
+  const res = await apiFetch('/api/integrations/runtime', { method: 'POST', body: nonEmptyPayload });
   if (!res.offline && res.ok && res.integrations) {
     ui.serverIntegrations = res.integrations;
   }

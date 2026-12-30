@@ -616,8 +616,44 @@ test('V2.2-7: Live Render hardening — self-inbox test email, dashboard /api/em
     assert.equal(selfTest.status, 200, `Self-inbox live test email must succeed, got: ${JSON.stringify(selfTest.json)}`);
     assert.equal(selfTest.json.ok, true);
     assert.ok(brevoSent.some((m) => m.to[0].email === 'founder@myagency.com'));
+
+    // 2d. Saving another runtime key with blank GAS_EMAIL_RELAY_SECRET must NEVER wipe an existing secret
+    await reqJson(baseUrl, '/api/integrations/runtime', {
+      method: 'POST',
+      body: { GAS_EMAIL_RELAY_SECRET: '(my-wrapped#secret)', GAS_EMAIL_RELAY_URL: 'https://script.google.com/macros/s/demo/exec' }
+    });
+    const afterBlank = await reqJson(baseUrl, '/api/integrations/runtime', {
+      method: 'POST',
+      body: { GAS_EMAIL_RELAY_SECRET: '', RESEND_API_KEY: '' }
+    });
+    assert.equal(afterBlank.status, 200);
+    assert.equal(afterBlank.json.integrations.emailRelays.gasSecretSet, true, 'Blank form field must NEVER wipe existing GAS_EMAIL_RELAY_SECRET');
   } finally {
     server.close();
   }
+
+  // 3. Verify GAS relay auto-retries unwrapped secret if accidental outer (...) or "..." was pasted in Render
+  const seenSecrets = [];
+  const { deliverEmailWithRelayFailover } = await import('../server/services/emailRotation.js');
+  const gasRes = await deliverEmailWithRelayFailover({
+    fromEmail: 'me@gmail.com',
+    toEmail: 'lead@brand.com',
+    subject: 'Test',
+    body: 'Hello',
+    env: {
+      GAS_EMAIL_RELAY_URL: 'https://script.google.com/macros/s/test/exec',
+      GAS_EMAIL_RELAY_SECRET: '(S@nuj#12345)'
+    },
+    fetchFn: async (_url, opts) => {
+      const payload = JSON.parse(opts.body);
+      seenSecrets.push(payload.secret);
+      if (payload.secret === 'S@nuj#12345') {
+        return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true }) };
+      }
+      return { ok: true, status: 200, text: async () => '401' };
+    }
+  });
+  assert.equal(gasRes.ok, true);
+  assert.deepEqual(seenSecrets, ['(S@nuj#12345)', 'S@nuj#12345']);
 });
 

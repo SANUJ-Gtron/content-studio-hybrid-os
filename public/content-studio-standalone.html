@@ -5150,14 +5150,14 @@ function renderAppTab(state, ui) {
         <span class="badge badge-green">100% Free Gmail Automation</span>
       </summary>
       <div class="accordion-body">
-        <p class="muted"><strong>script.google.com</strong> → New Project → ye code paste karein → Deploy → Web App (Execute as: Me, Who has access: <strong>Anyone</strong>). Optional: Triggers → Add Trigger → <code>watchClientReplies</code> every 5 minutes (taaki client reply aate hi AI Closer khud reply + Hot-Lead pin + 50% Advance link bhej de!):</p>
+        <p class="muted"><strong>script.google.com</strong> → New Project → ye code paste karein → Deploy → Web App (Execute as: Me, Who has access: <strong>Anyone</strong>). <strong>Note:</strong> Code mein secret change karne ke baad <em>Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy</em> zaroor karein!</p>
         <div class="code-snippet">var RELAY_SECRET = 'YOUR_RELAY_SECRET';
 var WEBHOOK_URL = '${escapeHtml(origin)}/webhook/email-reply';
 var WEBHOOK_SECRET = 'YOUR_WEBHOOK_SECRET';
 
 function doPost(e) {
   var d = JSON.parse(e.postData.contents);
-  if (d.secret !== RELAY_SECRET) return ContentService.createTextOutput('401');
+  if (String(d.secret || '').trim() !== String(RELAY_SECRET || '').trim()) return ContentService.createTextOutput('401');
   var opts = { name: d.fromName || 'Content Studio' };
   if (d.attachments &amp;&amp; d.attachments.length) {
     opts.attachments = d.attachments.map(function (a) {
@@ -5838,7 +5838,11 @@ async function triggerCoachGeneration() {
 
 async function saveRuntimeKeys(partial, label) {
   saveLocalApiKeys(partial);
-  const res = await apiFetch('/api/integrations/runtime', { method: 'POST', body: partial });
+  const nonEmptyPayload = {};
+  for (const [k, v] of Object.entries(partial || {})) {
+    if (String(v ?? '').trim().length > 0) nonEmptyPayload[k] = String(v).trim();
+  }
+  const res = await apiFetch('/api/integrations/runtime', { method: 'POST', body: nonEmptyPayload });
   if (!res.offline && res.ok && res.integrations) {
     ui.serverIntegrations = res.integrations;
   }
