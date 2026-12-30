@@ -1103,18 +1103,56 @@ export function runLocalMasterAgentCommand(rawCommand, state) {
         }
       }
       saveLocalLayout(state.layoutConfig);
+    } else if (act.type === 'auto_heal_inboxes') {
+      for (const ib of (state.inboxes || [])) {
+        ib.consecutiveFailures = 0;
+        ib.lastError = '';
+        ib.health = Math.max(safeNumber(ib.health, 92), 92);
+      }
+      clientDirectives.navigateTab = 'api';
+      executed.push('Auto-healed all inboxes & cleared stale error flags.');
+    } else if (act.type === 'toggle_autopilot') {
+      if (!state.autoPilot) state.autoPilot = { enabled: false, intervalMinutes: 15, batchSizePerRun: 3 };
+      state.autoPilot.enabled = Boolean(act.enabled);
+      clientDirectives.navigateTab = 'api';
+      executed.push(state.autoPilot.enabled ? 'Enabled 24/7 Auto-Pilot.' : 'Paused 24/7 Auto-Pilot.');
+    }
+  }
+
+  let reply = executed.length > 0 ? executed.join(' ') : '';
+  if (!reply) {
+    const mode = state.settings?.appMode === 'live' ? 'LIVE' : 'DRY / TRY';
+    const errs = (state.inboxes || []).filter((ib) => ib.lastError).map((ib) => `${ib.label}: ${ib.lastError}`);
+    if (/\b(heal|auto-?heal|fix inbox)\b/i.test(lower)) {
+      for (const ib of (state.inboxes || [])) { ib.consecutiveFailures = 0; ib.lastError = ''; }
+      clientDirectives.navigateTab = 'api';
+      executed.push('Auto-healed all inboxes.');
+      reply = 'Sabhi inboxes heal kar diye aur purane errors clear ho gaye ✓';
+    } else if (/\b(api|key|serper|gemini|razorpay|stripe|wise|upstash)\b/i.test(lower) && /\b(kahan|where|milega|daalu|change|setup)\b/i.test(lower)) {
+      clientDirectives.navigateTab = 'app';
+      clientDirectives.scrollToSection = 'setup-apis-card';
+      reply = '📍 Saari API Keys (Gemini, Serper, Email Relay, Razorpay, Stripe/Wise, Upstash) 08 Settings → 02 Live Server Credential Audit & API Vault mein hain. Maine open kar diya hai!';
+    } else if (/\b(email|relay|code\.gs|apps script|inbox)\b/i.test(lower) && /\b(kahan|where|milega|daalu|change|replace)\b/i.test(lower)) {
+      clientDirectives.navigateTab = 'api';
+      clientDirectives.scrollToSection = 'api-inline-relay-drawer';
+      reply = '📍 Email Relay, Copy Exact Code.gs, Test Email, Auto-Pilot aur Sending Inboxes sab 04 API Auto mein hi hain — Settings jaane ki zaroorat nahi! Maine open kar diya hai.';
+    } else {
+      const pending = (state.emailOutboxQueue || []).filter((r) => r.status === 'Pending').length;
+      const errBlock = errs.length > 0
+        ? `\n⚠️ Active Errors:\n• ${errs.slice(0, 3).join('\n• ')}`
+        : (mode !== 'LIVE' ? '\n⚠️ Note: System DRY / TRY sandbox mode mein hai — real sends ke liye "Switch to Live Mode" bolein.' : '\n✅ Koi local inbox error nahi hai.');
+      reply = `🩺 System Snapshot — Mode: ${mode} | Inboxes: ${(state.inboxes || []).length} | Pending Emails: ${pending} | Leads: ${(state.leads || []).length} | CRM: ${(state.crmClients || []).length}.${errBlock}\n\nAap mujhse koi bhi error, setting location, ya command pooch sakte hain (e.g. "Email kyun nahi ja raha?", "API keys kahan hain?", "Heal inboxes", "Switch to Live Mode").`;
     }
   }
 
   return {
     ok: true,
-    source: 'local_intent_engine',
+    source: 'local_diagnostic_engine',
     command: cmd,
     actionsExecuted: executed,
     clientDirectives,
-    reply: executed.length > 0
-      ? executed.join(' ')
-      : 'Try: "Switch to Live Mode", "Change 999 plan to 1099", "CRM kholo", "Add lead Aura Silk @aurasilk", "Hide funnel widget", or "Clear Demo Data".'
+    reply
   };
 }
+
 

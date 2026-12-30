@@ -1,4 +1,4 @@
-const CACHE_NAME = 'content-studio-hybrid-os-v2.3.1';
+const CACHE_NAME = 'content-studio-hybrid-os-v2.4.0';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -25,7 +25,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // Let APIs, webhooks, portals, images, and non-GET requests use direct native browser fetch/cache (zero SW overhead!)
+  // Let APIs, webhooks, portals, images, and non-GET requests flow directly via browser cache (zero SW overhead)
   if (
     event.request.method !== 'GET' ||
     url.origin !== self.location.origin ||
@@ -38,7 +38,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first only for HTML navigation / app shell with offline fallback
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)

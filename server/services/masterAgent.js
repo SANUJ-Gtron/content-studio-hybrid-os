@@ -1,7 +1,8 @@
 import { isValidEmail, normalizeHandle, safeNumber } from '../lib/security.js';
+import { getIntegrationStatus } from '../config/env.js';
 import { findPlanOrFocus, formatMoney } from './aiCoach.js';
 import { broadcastCollectiveDirective, runParallelHunt } from './agentsEngine.js';
-import { normalizeInboxStatuses } from './emailRotation.js';
+import { autoHealEmailSystem, normalizeInboxStatuses } from './emailRotation.js';
 import { syncPlanChangesToCrm } from './crmService.js';
 import { DEFAULT_LAYOUT_WIDGETS, loadDemoData } from '../data/defaults.js';
 
@@ -9,11 +10,11 @@ const TAB_ALIASES = [
   { tab: 'analytics', re: /\b(analytics|dashboard|chart|charts|graph|graphs|stats|metrics|overview|report)\b/i },
   { tab: 'manual', re: /\b(manual|outreach|dm|coach|reply|leads|prospects|queue)\b/i },
   { tab: 'global', re: /\b(global|agent|agents|hunt|hunts|multi-?hunt|strategy|sprint|reviews|scale)\b/i },
-  { tab: 'api', re: /\b(api|automation|inbox|inboxes|email rotation|failover|webhook|webhooks)\b/i },
-  { tab: 'crm', re: /\b(crm|payment|payments|ledger|clients|deals|revenue|csv)\b/i },
+  { tab: 'api', re: /\b(api|automation|inbox|inboxes|email rotation|failover|webhook|webhooks|autopilot|auto-pilot|relay|code\.gs|apps script)\b/i },
+  { tab: 'crm', re: /\b(crm|payment|payments|ledger|clients|deals|revenue|csv|portal|pdf)\b/i },
   { tab: 'reels', re: /\b(reel|reels|shorts|ads|paid ads|youtube|instagram reels)\b/i },
   { tab: 'plans', re: /\b(plan|plans|pricing|price|prices|pack|packs|retainer)\b/i },
-  { tab: 'app', re: /\b(setting|settings|setup|config|keys|api keys|layout|app|install|upi)\b/i }
+  { tab: 'app', re: /\b(setting|settings|setup|config|keys|api keys|layout|app|install|upi|vault)\b/i }
 ];
 
 const WIDGET_ALIASES = [
@@ -23,6 +24,315 @@ const WIDGET_ALIASES = [
   { id: 'widget-inbox-health', re: /\b(inbox|health|cap|email)\b/i },
   { id: 'widget-velocity-gauge', re: /\b(velocity|gauge|sprint|20\/day|scale)\b/i }
 ];
+
+const APP_NAVIGATION_MAP = [
+  {
+    keys: /\b(code\.gs|apps script|gas|relay|email error|smtp|brevo|resend|test email|autopilot|auto-pilot|cron)\b/i,
+    tab: 'api',
+    sectionId: 'api-inline-relay-drawer',
+    location: '04 API Auto → Section 01 (Connect/Fix Email Relay & Copy Code.gs), Section 02 (Send 1 Real Test Email), Section 03 (24/7 Auto-Pilot)',
+    summary: 'Email relay keys, exact Code.gs copy button, 1-click Test Email, Prospect Queue, and Auto-Pilot sab kuch 04 API Auto ke andar hi hai.'
+  },
+  {
+    keys: /\b(sender email|demo email|change email|replace email|my email|inbox|inboxes|daily cap)\b/i,
+    tab: 'api',
+    sectionId: 'live-recipient-queue-card',
+    location: '04 API Auto → Section 04 (Sending Inboxes & Bulk Replace) OR 08 Settings → 01 Sending Emails Manager',
+    summary: 'Har inbox box mein seedha apna email edit karke Save dabayein, ya "+ Add / Bulk Replace All Sender Emails" khol kar saare demo emails 1 click mein replace karein.'
+  },
+  {
+    keys: /\b(api key|api keys|credentials|serper|tavily|gemini key|upstash|redis|razorpay|stripe|wise|meta token|vault|env)\b/i,
+    tab: 'app',
+    sectionId: 'setup-apis-card',
+    location: '08 Settings → 02 Live Server Credential Audit & API Vault',
+    summary: 'Saari API keys (Gemini, Serper/Tavily, Email Relays, Razorpay/Stripe/Wise, Meta IG/WA, Upstash Redis) ek hi jagah 08 Settings → API Vault mein milti hain + "Copy All Keys for Render" button bhi wahin hai.'
+  },
+  {
+    keys: /\b(upi|agency name|fx rate|usd rate|backup|standalone|offline html|install)\b/i,
+    tab: 'app',
+    sectionId: 'setup-agency-card',
+    location: '08 Settings → 03 Agency Brand, UPI, Global Links & Backup',
+    summary: 'Agency Name, India UPI ID, Global Stripe/Wise Links, USD→INR rate, aur Offline HTML / JSON backup sab 08 Settings → Section 03 mein hai.'
+  },
+  {
+    keys: /\b(layout|drag|drop|reorder|widget|compact|spacious|theme|glow)\b/i,
+    tab: 'app',
+    sectionId: 'settings-layout-card',
+    location: '08 Settings → Drag-and-Drop Dashboard Layout Customizer (or drag ⋮⋮ directly on 01 Overview)',
+    summary: '01 Overview par charts ko ⋮⋮ handle se drag karein ya 08 Settings → Layout Customizer se order, show/hide, aur compact/spacious density set karein.'
+  },
+  {
+    keys: /\b(hunt|lead hunt|find lead|serper|discover|real business|agents|strategy|directive|calculator|review)\b/i,
+    tab: 'global',
+    sectionId: 'live-lead-hunter-card',
+    location: '03 Agents → Live Business Lead Hunter, Parallel Country Hunts & 7 Execution Agents',
+    summary: 'Real businesses dhoondhne ke liye 03 Agents → Live Business Lead Hunter mein country & niche select karke "Hunt Real Businesses Live" dabayein.'
+  },
+  {
+    keys: /\b(pdf|luxury pdf|copy view|deliverable|fulfillment|agent 7|portal|handover|advance link|csv|client work)\b/i,
+    tab: 'crm',
+    sectionId: 'crm-client-list',
+    location: '05 CRM → Client Rows (Luxury PDF, 1-Click Copy View, Client Portal, AI #7 Builder & Export CSV)',
+    summary: '05 CRM mein har client card par Luxury PDF, 1-Click Copy View, 50% Advance Link, Demo Preview Portal, aur AI #7 Service Builder buttons milte hain.'
+  },
+  {
+    keys: /\b(dm|outreach|instagram|whatsapp|coach|objection|hot lead|preview pdf|pitch)\b/i,
+    tab: 'manual',
+    sectionId: 'main-content',
+    location: '02 Outreach → Manual DM Queue, Pain-Point Briefs, 2-Page Preview PDF & AI Coach',
+    summary: '02 Outreach mein cold IG/WA/LinkedIn leads, Pain-Point Revenue Leaks, 2-Page Preview PDF, aur Reply/AI Coach milta hai.'
+  },
+  {
+    keys: /\b(plan|pricing|price|999|1499|499|99|retainer|whatsapp menu)\b/i,
+    tab: 'plans',
+    sectionId: 'main-content',
+    location: '07 Plans → Dynamic Pricing Matrix (INR & USD)',
+    summary: '07 Plans mein kisi bhi plan ka price, deliverables, ya Main Focus (★) change karein — sabhi pitches, AI Coach, CRM aur PDFs mein turant sync hota hai.'
+  },
+  {
+    keys: /\b(reel|reels|shorts|paid ads|youtube|boost|standby)\b/i,
+    tab: 'reels',
+    sectionId: 'main-content',
+    location: '06 Reels → AI Reels & Paid Ads (Standby Lock, YT Unique Guard & IG Cooldown)',
+    summary: '06 Reels default LOCKED rehta hai jab tak aap Monthly Budget daal kar "Approve & Unlock" na karein.'
+  }
+];
+
+/**
+ * Live sanitized full-system diagnostic scanner (NEVER exposes raw API secrets/keys).
+ */
+export function buildSystemDiagnosticReport(state, env = null) {
+  const integrations = env ? getIntegrationStatus(env) : null;
+  const settings = state.settings || {};
+  const isLive = settings.appMode === 'live';
+  const ap = state.autoPilot || {};
+  const inboxes = state.inboxes || [];
+  const outbox = state.emailOutboxQueue || [];
+  const leads = state.leads || [];
+  const crm = state.crmClients || [];
+
+  const pendingOutbox = outbox.filter((r) => r.status === 'Pending');
+  const sentOutbox = outbox.filter((r) => r.status === 'Sent');
+  const pendingRealLeadEmails = leads.filter((l) => l.status === 'Pending' && !l.isDemo && l.email && l.email.includes('@'));
+  const circuitOpenInboxes = inboxes.filter((ib) => ib.status === 'CIRCUIT OPEN');
+  const cappedInboxes = inboxes.filter((ib) => ib.status === 'CAP HIT · COOLDOWN');
+  const demoSenderInboxes = inboxes.filter((ib) => /@contentstudio(\.in|-global\.com)$/i.test(String(ib.email || '')));
+  const hotLeads = leads.filter((l) => l.isHotLead && l.status !== 'Closed Won');
+
+  const rawErrors = [];
+  for (const ib of inboxes) {
+    if (ib.lastError) rawErrors.push(`${ib.label} (${ib.email}): ${ib.lastError}`);
+  }
+  for (const item of outbox) {
+    if (item.lastError && rawErrors.length < 6) rawErrors.push(`Outbox (${item.email}): ${item.lastError}`);
+  }
+  if (ap.lastRunSummary && /401|403|error|fail|blocked|timeout/i.test(ap.lastRunSummary)) {
+    rawErrors.unshift(`Auto-Pilot: ${ap.lastRunSummary}`);
+  }
+
+  const issues = [];
+  const working = [];
+
+  if (integrations) {
+    if (integrations.gemini.configured) working.push('Gemini AI (Live)');
+    else working.push('Gemini AI (Built-in Fallback active)');
+
+    if (integrations.leadSearch.serperConfigured) working.push('Serper Google Lead Search');
+    else if (integrations.leadSearch.tavilyConfigured) working.push('Tavily Lead Search');
+    else issues.push({
+      severity: 'medium',
+      component: 'Lead Search',
+      symptom: 'Serper/Tavily API key not set (running on free OpenStreetMap fallback only).',
+      fix: '08 Settings → API Vault mein free SERPER_API_KEY (serper.dev, 2,500 free) add karein.'
+    });
+
+    if (integrations.persistence.upstashRedisConfigured) working.push('Upstash Cloud Redis DB');
+    else issues.push({
+      severity: 'medium',
+      component: 'Cloud DB',
+      symptom: 'Upstash Redis configured nahi hai — Render Free restart par local disk reset ho sakta hai.',
+      fix: '08 Settings → API Vault → 6. Upstash Redis URL & Token daalein (and Render Environment mein save karein).'
+    });
+
+    const hasAnyEmailRelay = Boolean(
+      integrations.emailRelays.gasHttpsRelay ||
+      integrations.emailRelays.brevoApi ||
+      integrations.emailRelays.resendApi ||
+      integrations.emailRelays.smtpFallback
+    );
+    if (hasAnyEmailRelay) working.push('Email Relay Armed');
+    else issues.push({
+      severity: 'critical',
+      component: 'Email Relay',
+      symptom: 'Koi bhi Email Relay (Gmail Apps Script / Brevo / Resend / SMTP) configured nahi hai.',
+      fix: '04 API Auto → Section 01 mein Gmail Apps Script URL + Secret ya Resend/Brevo key save karein.'
+    });
+
+    if (integrations.razorpay.apiConfigured) working.push('Razorpay INR Payments');
+    if (integrations.globalPayments.stripeConfigured || integrations.globalPayments.wiseConfigured || settings.stripeLinkBase || settings.wiseLinkBase) {
+      working.push('Global USD Payment Links');
+    } else {
+      issues.push({
+        severity: 'low',
+        component: 'Global USD Payments',
+        symptom: 'Global USD ($99/$999) ke liye Stripe ya Wise payment link set nahi hai.',
+        fix: '08 Settings → Payments mein STRIPE_PAYMENT_LINK_URL ya WISE_PAYMENT_LINK_URL daalein.'
+      });
+    }
+  }
+
+  // Detect exact live runtime errors from inboxes / autopilot summary
+  const combinedErrText = rawErrors.join(' | ');
+  if (/GAS Relay returned 401/i.test(combinedErrText)) {
+    issues.unshift({
+      severity: 'critical',
+      component: 'Gmail Apps Script Relay (401 Secret Mismatch)',
+      symptom: 'GAS Relay 401 return kar raha hai — Apps Script ke Code.gs mein Line 1 (RELAY_SECRET) aapke Render GAS_EMAIL_RELAY_SECRET se match nahi kar raha (ya New version deploy nahi hua).',
+      fix: 'script.google.com mein Line 1 `var RELAY_SECRET` par exact Render GAS_EMAIL_RELAY_SECRET daalein → Save → Deploy → Manage deployments → Edit → Version: New version → Deploy karein. Phir 04 API Auto mein 1 Test Email bhejein.'
+    });
+  }
+  if (/Brevo HTTP 403|SMTP account is not yet activated/i.test(combinedErrText)) {
+    issues.push({
+      severity: 'high',
+      component: 'Brevo Backup Relay (403 Hold)',
+      symptom: 'Brevo account SMTP activation hold par hai (HTTP 403).',
+      fix: 'Gmail Apps Script (free, 100/day per Gmail) primary use karein ya contact@brevo.com par activation approve karwayein, ya Resend API key add karein.'
+    });
+  }
+  if (/ServiceLogin|HTML instead of JSON|403|404/i.test(combinedErrText) && /GAS|script\.google/i.test(combinedErrText)) {
+    issues.push({
+      severity: 'critical',
+      component: 'Gmail Apps Script Access Permission',
+      symptom: 'Apps Script Web App "Anyone" access par deployed nahi hai.',
+      fix: 'Deploy → Manage deployments → Edit → Who has access: "Anyone" set karke New version deploy karein.'
+    });
+  }
+
+  if (!isLive) {
+    issues.push({
+      severity: 'high',
+      component: 'App Mode (DRY / TRY Sandbox)',
+      symptom: 'System abhi DRY / TRY sandbox mode mein hai — real outbound emails aur Auto-Pilot sends paused hain.',
+      fix: 'Top header mein "DRY / TRY" pill click karein ya mujhe bolein "Switch to Live Mode".'
+    });
+  }
+  if (demoSenderInboxes.length > 0) {
+    issues.push({
+      severity: 'high',
+      component: 'Demo Sender Emails',
+      symptom: `${demoSenderInboxes.length} demo @contentstudio sender email(s) active hain — real relays inhe reject kar denge.`,
+      fix: '04 API Auto → Section 04 (Sending Inboxes) mein apne real Gmail/domain emails save karein.'
+    });
+  }
+  if (circuitOpenInboxes.length > 0) {
+    issues.push({
+      severity: 'high',
+      component: 'Inbox Circuit Breaker',
+      symptom: `${circuitOpenInboxes.length} inbox(es) consecutive failures ke baad CIRCUIT OPEN hain.`,
+      fix: 'Relay fix karne ke baad mujhe bolein "Heal inboxes" ya 04 API Auto mein "Auto-Heal" button dabayein.'
+    });
+  }
+  if (isLive && !ap.enabled) {
+    issues.push({
+      severity: 'medium',
+      component: '24/7 Auto-Pilot Paused',
+      symptom: 'Auto-Pilot scheduler abhi PAUSED hai.',
+      fix: 'Mujhe bolein "Auto-Pilot ON karo" ya 04 API Auto → Section 03 mein Auto-Pilot ON save karein.'
+    });
+  }
+  if (pendingOutbox.length + pendingRealLeadEmails.length === 0) {
+    issues.push({
+      severity: 'low',
+      component: 'Real Email Queue Empty',
+      symptom: 'Abhi 0 pending real prospect emails queued hain.',
+      fix: '03 Agents → Live Lead Hunter run karein ya 04 API Auto → Real Prospect Email Queue mein client emails paste karein.'
+    });
+  }
+
+  return {
+    appMode: isLive ? 'live' : 'demo',
+    marketMode: settings.marketMode || 'AUTO_TIMEZONE',
+    activeCurrency: settings.activeCurrency || 'INR',
+    autoPilotEnabled: Boolean(ap.enabled),
+    autoPilotSummary: ap.lastRunSummary || 'Idle',
+    totals: {
+      inboxes: inboxes.length,
+      circuitOpen: circuitOpenInboxes.length,
+      capped: cappedInboxes.length,
+      pendingEmails: pendingOutbox.length + pendingRealLeadEmails.length,
+      sentEmails: sentOutbox.length + safeNumber(ap.totalAutoSent, 0),
+      leads: leads.length,
+      genuineLeads: leads.filter((l) => !l.isDemo).length,
+      hotLeads: hotLeads.length,
+      crmClients: crm.length
+    },
+    working,
+    issues,
+    recentErrors: rawErrors.slice(0, 5),
+    integrations
+  };
+}
+
+function isDiagnosticOrHelpQuestion(lower) {
+  return (
+    /\?$/.test(lower) ||
+    /\b(error|errors|bug|bugs|issue|issues|problem|broken|fail|failed|failing|401|403|500|kyun|kyu|kya|kaise|kahan|kaha|kidhar|where|why|what|how|status|health|check|diagnose|diagnostic|working|nahi ja|nahi chal|nahi ho|not sending|not working|help|guide|batao|bata|samjhao|explain|find|locate|milega|milta|daalu|dalu|dalna)\b/i.test(lower)
+  );
+}
+
+/**
+ * Rich built-in Hinglish + English diagnostic & Q&A answer builder (zero API key required).
+ */
+export function buildLocalDiagnosticAnswer(rawCommand, state, env = null) {
+  const lower = String(rawCommand || '').toLowerCase();
+  const diag = buildSystemDiagnosticReport(state, env);
+
+  // 1. Check if user is asking WHERE to find something or HOW to configure a specific area
+  const isWhereOrHow = /\b(kahan|kaha|kidhar|where|kaise|how|milega|milta|daalu|dalu|dalna|change|edit|find|locate)\b/i.test(lower) &&
+    !/\b(error|401|403|kyun nahi|not sending|not working|broken|fail|health|status|diagnose)\b/i.test(lower);
+
+  if (isWhereOrHow) {
+    const guide = APP_NAVIGATION_MAP.find((item) => item.keys.test(lower));
+    if (guide) {
+      return {
+        reply: `📍 Location: ${guide.location}\n\n${guide.summary}\n(Maine aapke liye woh section open kar diya hai!)`,
+        suggestedActions: [{ type: 'jump_section', tab: guide.tab, sectionId: guide.sectionId }],
+        diagnostics: diag
+      };
+    }
+  }
+
+  // 2. Full Error / Health / "Email kyun nahi ja raha" / System Diagnostic report
+  const lines = [];
+  lines.push(`🩺 Live System Check — Mode: ${diag.appMode.toUpperCase()} | Market: ${diag.marketMode} | Auto-Pilot: ${diag.autoPilotEnabled ? 'ON' : 'PAUSED'}`);
+  lines.push(`📊 Queue: ${diag.totals.pendingEmails} pending email(s) · ${diag.totals.sentEmails} sent · ${diag.totals.genuineLeads} genuine lead(s) · ${diag.totals.crmClients} CRM client(s) · ${diag.totals.inboxes} inbox(es).`);
+
+  if (diag.working.length > 0) {
+    lines.push(`✅ Working: ${diag.working.join(' · ')}`);
+  }
+
+  if (diag.issues.length === 0) {
+    lines.push('🎉 Koi active error nahi mila! Sabhi configured systems healthy hain. Aap "Run Auto-Pilot" ya "Hunt leads" bol kar turant start kar sakte hain.');
+  } else {
+    lines.push(`\n⚠️ Active Issues / Blockers (${diag.issues.length}):`);
+    diag.issues.slice(0, 4).forEach((iss, i) => {
+      lines.push(`${i + 1}. [${iss.component}] ${iss.symptom}\n   → Fix: ${iss.fix}`);
+    });
+  }
+
+  const suggestedActions = [];
+  if (/\b(email|relay|gas|401|403|brevo|inbox|autopilot)\b/i.test(lower)) {
+    suggestedActions.push({ type: 'jump_section', tab: 'api', sectionId: 'api-inline-relay-drawer' });
+  } else if (/\b(lead|hunt|serper)\b/i.test(lower)) {
+    suggestedActions.push({ type: 'jump_section', tab: 'global', sectionId: 'live-lead-hunter-card' });
+  }
+
+  return {
+    reply: lines.join('\n'),
+    suggestedActions,
+    diagnostics: diag
+  };
+}
 
 /**
  * Deterministic zero-cost Hinglish + English intent parser for the Floating Master AI Control Agent.
@@ -35,10 +345,20 @@ export function parseLocalCommand(rawCommand, state) {
 
   const actions = [];
 
+  // 0. Auto-Heal Inboxes & Auto-Pilot ON/OFF direct commands
+  if (/\b(heal|auto-?heal|fix inbox|reset circuit|unblock inbox|inboxes? heal|inbox theek)\b/i.test(lower)) {
+    actions.push({ type: 'auto_heal_inboxes' });
+  }
+  if (/\b(auto-?pilot|autopilot)\b.*\b(on|start|enable|chalu|shuru|activate)\b/i.test(lower) || /\b(start|enable|turn on)\b.*\b(auto-?pilot|autopilot)\b/i.test(lower)) {
+    actions.push({ type: 'toggle_autopilot', enabled: true });
+  } else if (/\b(auto-?pilot|autopilot)\b.*\b(off|stop|pause|band|disable)\b/i.test(lower) || /\b(stop|pause|disable|turn off)\b.*\b(auto-?pilot|autopilot)\b/i.test(lower)) {
+    actions.push({ type: 'toggle_autopilot', enabled: false });
+  }
+
   // 1. Global Mode switch (Live vs Dry/Try/Demo)
-  if (/\b(live mode|go live|production mode|switch to live|live on|live karo|live chalu)\b/i.test(lower)) {
+  if (/\b(live mode|go live|production mode|switch to live|live on|live karo|live chalu)\b/i.test(lower) && !/\b(kya|why|kyun|check|status)\b/i.test(lower)) {
     actions.push({ type: 'set_app_mode', mode: 'live' });
-  } else if (/\b(demo mode|try mode|dry mode|dry run|sandbox|switch to demo|switch to try|switch to dry|demo on|try karo|dry karo)\b/i.test(lower)) {
+  } else if (/\b(demo mode|try mode|dry mode|dry run|sandbox|switch to demo|switch to try|switch to dry|demo on|try karo|dry karo)\b/i.test(lower) && !/\b(kya|why|kyun|check|status)\b/i.test(lower)) {
     actions.push({ type: 'set_app_mode', mode: 'demo' });
   }
 
@@ -56,9 +376,9 @@ export function parseLocalCommand(rawCommand, state) {
     actions.push({ type: 'set_market_mode', marketMode: 'GLOBAL_USD' });
   } else if (/\b(india\s*upi|india\s*market\s*mode|target\s*india|switch\s*to\s*india)\b/i.test(lower)) {
     actions.push({ type: 'set_market_mode', marketMode: 'INDIA_UPI' });
-  } else if (/\b(usd|dollar|global currency|switch to usd)\b/i.test(lower) && !/\bplan\b/i.test(lower)) {
+  } else if (/\b(usd|dollar|global currency|switch to usd)\b/i.test(lower) && !/\bplan\b/i.test(lower) && !/\b(error|kahan|where|why|kyun)\b/i.test(lower)) {
     actions.push({ type: 'set_currency', currency: 'USD' });
-  } else if (/\b(inr|rupee|india currency|switch to inr)\b/i.test(lower) && !/\bplan\b/i.test(lower)) {
+  } else if (/\b(inr|rupee|india currency|switch to inr)\b/i.test(lower) && !/\bplan\b/i.test(lower) && !/\b(error|kahan|where|why|kyun)\b/i.test(lower)) {
     actions.push({ type: 'set_currency', currency: 'INR' });
   }
 
@@ -94,7 +414,7 @@ export function parseLocalCommand(rawCommand, state) {
     actions.push({ type: 'rename_plan', matchName: renameMatch[1].trim(), newName: renameMatch[2].trim() });
   }
 
-  // 7. Add Lead: e.g. "Add lead Sharma Jewels @sharmajewels" or "Add new lead Priya Boutique +91 9876543210"
+  // 7. Add Lead: e.g. "Add lead Sharma Jewels @sharmajewels"
   const addLeadMatch = cmd.match(/\badd\s+(?:new\s+)?(?:lead|client|prospect)\s+(.+)/i);
   if (addLeadMatch) {
     const rest = addLeadMatch[1].trim();
@@ -117,7 +437,7 @@ export function parseLocalCommand(rawCommand, state) {
   }
 
   // 9. Run Lead Hunt
-  if (/\b(run|launch|start|find)\b.*\b(hunt|leads)\b/i.test(lower) && !addLeadMatch) {
+  if (/\b(run|launch|start|find)\b.*\b(hunt|leads)\b/i.test(lower) && !addLeadMatch && !/\b(kahan|where|kyun|why|error)\b/i.test(lower)) {
     let huntId = 'ALL';
     if (/\b(uk|britain|british)\b/i.test(lower)) huntId = 'hunt-uk-boutiques';
     else if (/\b(us|usa|shopify|america)\b/i.test(lower)) huntId = 'hunt-us-shopify';
@@ -132,7 +452,7 @@ export function parseLocalCommand(rawCommand, state) {
     actions.push({ type: 'broadcast_directive', focusMarket });
   }
 
-  // 11. Layout Customization (density, accent, widget show/hide, move to top, reset)
+  // 11. Layout Customization
   if (/\b(compact)\b.*\b(layout|mode|density|view)\b/i.test(lower) || /\bswitch to compact\b/i.test(lower)) {
     actions.push({ type: 'update_layout', density: 'compact' });
   } else if (/\b(spacious|comfortable|normal)\b.*\b(layout|mode|density|view)\b/i.test(lower)) {
@@ -159,13 +479,12 @@ export function parseLocalCommand(rawCommand, state) {
     }
   }
 
-  // 12. Tab Navigation (if explicitly requested or if no other mutation matched)
+  // 12. Tab Navigation (only when NOT a pure diagnostic/error question)
   const explicitNav = /\b(open|go to|switch to|show|kholo|jao|dikhao|tab|view)\b/i.test(lower);
-  if (explicitNav || actions.length === 0) {
+  if (!isDiagnosticOrHelpQuestion(lower) && (explicitNav || actions.length === 0)) {
     for (const entry of TAB_ALIASES) {
       if (entry.re.test(lower)) {
-        // Avoid navigating away if the user only asked to hide a widget on current page unless explicit tab name mentioned
-        if (!actions.some((a) => a.type === 'set_app_mode' || a.type === 'update_plan_price' || a.type === 'set_focus_plan' || a.type === 'clear_demo_data' || a.type === 'load_demo_data' || a.type === 'add_lead' || a.type === 'add_inbox' || a.type === 'update_layout')) {
+        if (!actions.some((a) => a.type === 'set_app_mode' || a.type === 'update_plan_price' || a.type === 'set_focus_plan' || a.type === 'clear_demo_data' || a.type === 'load_demo_data' || a.type === 'add_lead' || a.type === 'add_inbox' || a.type === 'update_layout' || a.type === 'auto_heal_inboxes' || a.type === 'toggle_autopilot')) {
           actions.push({ type: 'navigate_tab', tab: entry.tab });
         } else if (/\b(kholo|open|go to)\b/i.test(lower) && entry.tab !== 'plans' && entry.tab !== 'api') {
           actions.push({ type: 'navigate_tab', tab: entry.tab });
@@ -185,17 +504,45 @@ export function executeAgentActions(state, actions = []) {
   const executed = [];
   const clientDirectives = {
     navigateTab: null,
+    scrollToSection: null,
     openConfirmClearDemo: false
   };
+  const validTabs = ['analytics', 'manual', 'global', 'api', 'crm', 'reels', 'plans', 'app'];
 
   for (const act of actions) {
     switch (act.type) {
       case 'navigate_tab': {
-        const validTabs = ['analytics', 'manual', 'global', 'api', 'crm', 'reels', 'plans', 'app'];
         if (validTabs.includes(act.tab)) {
           clientDirectives.navigateTab = act.tab;
           executed.push(`Switched view to "${act.tab}" tab.`);
         }
+        break;
+      }
+
+      case 'jump_section': {
+        if (validTabs.includes(act.tab)) {
+          clientDirectives.navigateTab = act.tab;
+          if (typeof act.sectionId === 'string' && act.sectionId.trim()) {
+            clientDirectives.scrollToSection = act.sectionId.trim().slice(0, 80);
+          }
+          executed.push(`Navigated to "${act.tab}"${clientDirectives.scrollToSection ? ` → #${clientDirectives.scrollToSection}` : ''}.`);
+        }
+        break;
+      }
+
+      case 'auto_heal_inboxes': {
+        const healRes = autoHealEmailSystem(state);
+        for (const ib of (state.inboxes || [])) ib.lastError = '';
+        clientDirectives.navigateTab = 'api';
+        executed.push(`Auto-healed email inboxes (${healRes.healedCount || 0} recovered, errors cleared).`);
+        break;
+      }
+
+      case 'toggle_autopilot': {
+        if (!state.autoPilot) state.autoPilot = { enabled: false, intervalMinutes: 15, batchSizePerRun: 3 };
+        state.autoPilot.enabled = Boolean(act.enabled);
+        clientDirectives.navigateTab = 'api';
+        executed.push(state.autoPilot.enabled ? 'Enabled 24/7 Auto-Pilot scheduler.' : 'Paused 24/7 Auto-Pilot scheduler.');
         break;
       }
 
@@ -351,7 +698,6 @@ export function executeAgentActions(state, actions = []) {
       }
 
       case 'clear_demo_data': {
-        // Always require user confirmation in UI before erasing data
         clientDirectives.openConfirmClearDemo = true;
         executed.push('Opened Clear All Demo Data confirmation (genuine records stay 100% safe).');
         break;
@@ -416,15 +762,19 @@ export function executeAgentActions(state, actions = []) {
 }
 
 /**
- * Runs the Master AI Control Agent via Live Gemini API (structured JSON action array, 10s timeout)
- * with instant fallback to our deterministic Hinglish + English local action parser.
+ * Super-Powered Master AI Co-Pilot & Control Agent:
+ * - Diagnoses live server/email/relay/hunt/payment errors and explains exact fixes
+ * - Answers ANY question in Hinglish or English (just like an embedded senior engineer)
+ * - Guides users to the exact tab/section AND executes full-app control actions
  */
 export async function runMasterAgentCommand({
   command,
   state,
+  env = null,
+  history = [],
   apiKey = '',
   model = 'gemini-2.5-flash',
-  timeoutMs = 10000,
+  timeoutMs = 12000,
   fetchFn = globalThis.fetch
 }) {
   const cleanCmd = String(command || '').trim();
@@ -432,10 +782,11 @@ export async function runMasterAgentCommand({
     return {
       ok: false,
       status: 400,
-      error: 'Please type or speak a command for the Master AI Agent.'
+      error: 'Please type or speak a question or command for the Master AI Co-Pilot.'
     };
   }
 
+  const diagnostics = buildSystemDiagnosticReport(state, env);
   let actions = [];
   let source = 'local_intent_engine';
   let aiReply = '';
@@ -443,18 +794,51 @@ export async function runMasterAgentCommand({
   const cleanKey = String(apiKey || '').trim();
   if (cleanKey && typeof fetchFn === 'function') {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), safeNumber(timeoutMs, 10000, { min: 1000, max: 25000 }));
+    const timer = setTimeout(() => controller.abort(), safeNumber(timeoutMs, 12000, { min: 1000, max: 25000 }));
     try {
+      const recentHistory = Array.isArray(history)
+        ? history.slice(-6).map((h) => `${h.role === 'user' ? 'User' : 'AI'}: ${String(h.text || '').slice(0, 260)}`).join('\n')
+        : '';
+
       const prompt = [
-        'You are the Master AI Control Agent for Content Studio — Hybrid OS. Convert the user command (English or Hinglish) into structured JSON actions.',
-        `Available tabs: analytics, manual, global, api, crm, reels, plans, app.`,
-        `Current plans: ${state.plans.map((p) => `${p.name} (${p.currency} ${p.price})`).join(', ')}.`,
-        `Current widgets: widget-revenue-trend, widget-funnel, widget-plan-mix, widget-inbox-health, widget-velocity-gauge.`,
-        `User command: "${cleanCmd.slice(0, 400)}"`,
-        'Return ONLY JSON: {"reply":"short friendly confirmation","actions":[...]} where each action is one of:',
+        'You are the Embedded Senior Full-Stack AI Co-Pilot & System Control Agent inside "Content Studio — Hybrid OS".',
+        'You can BOTH: (1) answer ANY user question in clear Hinglish or English (matching the user language) — diagnosing live system errors, explaining exactly why emails/hunts/payments failed and how to fix them step by step, telling where any setting/feature is located, or giving content/sales strategy advice — AND (2) execute real UI/backend actions when requested.',
+        '',
+        'LIVE SYSTEM TELEMETRY (use these EXACT facts when answering — never invent fake status!):',
+        JSON.stringify({
+          appMode: diagnostics.appMode,
+          marketMode: diagnostics.marketMode,
+          activeCurrency: diagnostics.activeCurrency,
+          autoPilotEnabled: diagnostics.autoPilotEnabled,
+          autoPilotSummary: diagnostics.autoPilotSummary,
+          totals: diagnostics.totals,
+          workingSystems: diagnostics.working,
+          activeIssues: diagnostics.issues,
+          recentErrors: diagnostics.recentErrors,
+          plans: (state.plans || []).map((p) => ({ name: p.name, currency: p.currency, price: p.price, isFocus: p.isFocus })),
+          appTabs: {
+            analytics: '01 Overview (Hero, KPIs, 5 Drag-and-Drop Charts)',
+            manual: '02 Outreach (Manual IG/WA/LinkedIn DM Queue, Pain-Point Briefs, 2-Page Preview PDF, AI Coach)',
+            global: '03 Agents (Live Business Lead Hunter, Country Hunts, 7 Autonomous Agents, Scale Calculator, Reviews)',
+            api: '04 API Auto (01 Inline Email Relay + Copy Exact Code.gs, 02 Test Email, 03 24/7 Auto-Pilot, Prospect Queue, 04 Sending Inboxes & Bulk Replace, 05 Webhooks)',
+            crm: '05 CRM (Clients, Advance/Demo/Final Payment Flow, Luxury PDF, 1-Click Copy View, Client Portal, CSV)',
+            reels: '06 Reels (Standby AI Reels & Paid Ads, YT Unique Guard, IG Cooldown)',
+            plans: '07 Plans (Dynamic India INR & Global USD Pricing Matrix + WhatsApp Menu)',
+            app: '08 Settings (Live/Dry Mode, Clear/Load Demo, Drag-and-Drop Layout, Dual-Market Scheduler, API Vault, Agency Info & UPI)'
+          }
+        }),
+        recentHistory ? `\nRECENT CHAT:\n${recentHistory}` : '',
+        `\nUSER MESSAGE: "${cleanCmd.slice(0, 800)}"`,
+        '',
+        'Return ONLY valid JSON: {"reply":"clear helpful Hinglish/English response (can include bullet points and exact step-by-step fixes)","actions":[...]}',
+        'Actions array can be empty [] for pure Q&A / diagnostics, OR include 1+ actions from:',
         '- {"type":"navigate_tab","tab":"analytics|manual|global|api|crm|reels|plans|app"}',
+        '- {"type":"jump_section","tab":"api|app|global|crm|manual|plans|reels|analytics","sectionId":"api-inline-relay-drawer|setup-apis-card|setup-emails-card|setup-agency-card|settings-layout-card|live-lead-hunter-card|crm-client-list"}',
+        '- {"type":"auto_heal_inboxes"}',
+        '- {"type":"toggle_autopilot","enabled":true|false}',
         '- {"type":"set_app_mode","mode":"live|demo"}',
         '- {"type":"set_currency","currency":"INR|USD"}',
+        '- {"type":"set_market_mode","marketMode":"AUTO_TIMEZONE|GLOBAL_USD|INDIA_UPI"}',
         '- {"type":"update_plan_price","matchPrice":999,"newPrice":1099} or {"type":"update_plan_price","matchName":"Growth","newPrice":1099}',
         '- {"type":"set_focus_plan","matchPrice":1499} or {"type":"set_focus_plan","matchName":"Scale"}',
         '- {"type":"rename_plan","matchName":"Starter","newName":"Basic"}',
@@ -472,7 +856,7 @@ export async function runMasterAgentCommand({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
+          generationConfig: { temperature: 0.25, responseMimeType: 'application/json' }
         }),
         signal: controller.signal
       });
@@ -480,35 +864,35 @@ export async function runMasterAgentCommand({
         const data = await res.json();
         const rawText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
         const parsed = JSON.parse(rawText.replace(/^```json\s*|\s*```$/g, ''));
-        if (Array.isArray(parsed?.actions) && parsed.actions.length > 0) {
-          actions = parsed.actions;
-          aiReply = String(parsed.reply || '').trim();
+        const replyStr = String(parsed?.reply || '').trim();
+        const parsedActions = Array.isArray(parsed?.actions) ? parsed.actions : [];
+        if (replyStr || parsedActions.length > 0) {
+          actions = parsedActions;
+          aiReply = replyStr;
           source = 'live_gemini_agent';
         }
       }
     } catch {
-      // Fall back cleanly to local parser
+      // Fall back cleanly to local diagnostic + action engine
     } finally {
       clearTimeout(timer);
     }
   }
 
-  if (actions.length === 0) {
+  // Local fallback if Gemini didn't produce an answer/actions
+  if (source !== 'live_gemini_agent') {
     actions = parseLocalCommand(cleanCmd, state);
+    if (actions.length === 0 || isDiagnosticOrHelpQuestion(cleanCmd.toLowerCase())) {
+      const localQa = buildLocalDiagnosticAnswer(cleanCmd, state, env);
+      aiReply = localQa.reply;
+      if (actions.length === 0 && localQa.suggestedActions.length > 0) {
+        actions = localQa.suggestedActions;
+      }
+      source = 'local_diagnostic_engine';
+    }
   }
 
   const { executed, clientDirectives } = executeAgentActions(state, actions);
-
-  if (executed.length === 0) {
-    return {
-      ok: true,
-      source,
-      command: cleanCmd,
-      actionsExecuted: [],
-      clientDirectives,
-      reply: 'Try commands like: "Switch to Live Mode", "Change 999 plan to 1099", "CRM kholo", "Add lead Aura Silk @aurasilk", "Hide funnel widget", or "Clear Demo Data".'
-    };
-  }
 
   return {
     ok: true,
@@ -516,6 +900,7 @@ export async function runMasterAgentCommand({
     command: cleanCmd,
     actionsExecuted: executed,
     clientDirectives,
-    reply: aiReply || executed.join(' ')
+    diagnostics,
+    reply: aiReply || (executed.length > 0 ? executed.join(' ') : buildLocalDiagnosticAnswer(cleanCmd, state, env).reply)
   };
 }

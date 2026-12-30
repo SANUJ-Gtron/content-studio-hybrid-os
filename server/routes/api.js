@@ -212,9 +212,10 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     res.json({ ok: true, layoutConfig: state.layoutConfig, ...buildFullPayload(state, env) });
   });
 
-  // Floating Master AI Control Agent (Text + Voice Commands -> Live State & UI Actions)
+  // Floating Master AI Co-Pilot & Control Agent (Text + Voice -> Diagnostics, Q&A & Live State/UI Actions)
   router.post('/agent/command', async (req, res) => {
     const command = String(req.body?.command || '').trim();
+    const history = Array.isArray(req.body?.history) ? req.body.history.slice(-8) : [];
     const sessionApiKey = String(req.get('x-gemini-key') || '').trim();
     const effectiveApiKey = sessionApiKey || env.GEMINI_API_KEY;
     const state = store.getState();
@@ -222,6 +223,8 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     const result = await runMasterAgentCommand({
       command,
       state,
+      env,
+      history,
       apiKey: effectiveApiKey,
       model: env.GEMINI_MODEL,
       timeoutMs: env.GEMINI_TIMEOUT_MS,

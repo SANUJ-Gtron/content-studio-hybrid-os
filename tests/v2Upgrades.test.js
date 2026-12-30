@@ -482,22 +482,101 @@ test('V2-9: Updating email relay credentials via /api/integrations/runtime auto-
     assert.equal(healed.json.state.inboxes.some((ib) => ib.status === 'CIRCUIT OPEN'), false);
     assert.equal(healed.json.state.inboxes[0].status, 'SENDING NOW');
 
-    // Verify all 3 local Obys editorial studio images exist in public/images/
+    // Verify all 8 full-bleed per-tab editorial studio images exist in public/images/
     const imgDir = path.resolve(process.cwd(), 'public/images');
     for (const fname of [
-      'obys-hero-studio.webp',
       'obys-hero-studio.jpg',
-      'obys-editorial-desk.webp',
       'obys-editorial-desk.jpg',
-      'obys-motion-prism.webp',
-      'obys-motion-prism.jpg'
+      'obys-motion-prism.jpg',
+      'obys-bg-api.jpg',
+      'obys-bg-crm.jpg',
+      'obys-bg-reels.jpg',
+      'obys-bg-plans.jpg',
+      'obys-bg-settings.jpg'
     ]) {
       const stat = fs.statSync(path.join(imgDir, fname));
-      assert.ok(stat.size > 1000, `Missing or empty editorial image: ${fname}`);
+      assert.ok(stat.size > 5000, `Missing or empty editorial backdrop: ${fname}`);
     }
   } finally {
     server.close();
   }
 });
+
+test('V2-10: Master AI Co-Pilot diagnoses live 401/403 errors, answers Where-Is-X with jump_section, heals inboxes & keeps pure Gemini Q&A replies', async () => {
+  const { server, baseUrl } = await startTestServer({
+    GAS_EMAIL_RELAY_URL: 'https://script.google.com/macros/s/demo/exec',
+    GAS_EMAIL_RELAY_SECRET: 'secret_24_chars_long_123'
+  });
+  try {
+    // 1. Trigger a simulated circuit-open failure so live diagnostics has real errors
+    await reqJson(baseUrl, '/api/email/send-batch', {
+      method: 'POST',
+      body: { batchSize: 3, simulate: true, simulateFailureOnFirstInbox: true }
+    });
+
+    // 2. Ask Master AI in Hinglish about live system errors
+    const diagRes = await reqJson(baseUrl, '/api/agent/command', {
+      method: 'POST',
+      body: { command: 'Email kyun nahi ja raha? Kya error hai?' }
+    });
+    assert.equal(diagRes.status, 200);
+    assert.equal(diagRes.json.ok, true);
+    assert.match(diagRes.json.reply, /Live System Check/i);
+    assert.match(diagRes.json.reply, /Inbox Circuit Breaker|DRY \/ TRY/i);
+    assert.equal(diagRes.json.clientDirectives.navigateTab, 'api');
+
+    // 3. Ask Master AI where API keys live -> returns location + jump_section to 08 Settings
+    const whereRes = await reqJson(baseUrl, '/api/agent/command', {
+      method: 'POST',
+      body: { command: 'API keys kahan milega?' }
+    });
+    assert.equal(whereRes.status, 200);
+    assert.match(whereRes.json.reply, /08 Settings/i);
+    assert.equal(whereRes.json.clientDirectives.navigateTab, 'app');
+    assert.equal(whereRes.json.clientDirectives.scrollToSection, 'setup-apis-card');
+
+    // 4. Ask Master AI to heal all inboxes -> recovers CIRCUIT OPEN immediately
+    const healRes = await reqJson(baseUrl, '/api/agent/command', {
+      method: 'POST',
+      body: { command: 'Heal all inboxes' }
+    });
+    assert.equal(healRes.status, 200);
+    assert.equal(healRes.json.state.inboxes.some((ib) => ib.status === 'CIRCUIT OPEN'), false);
+    assert.equal(healRes.json.clientDirectives.navigateTab, 'api');
+  } finally {
+    server.close();
+  }
+
+  // 5. Verify Live Gemini pure conversational Q&A (actions: []) preserves Gemini's detailed reply
+  const mockQaFetch = async () => ({
+    ok: true,
+    json: async () => ({
+      candidates: [{
+        content: {
+          parts: [{
+            text: JSON.stringify({
+              reply: 'Bhai, aapke Apps Script ke Line 1 par RELAY_SECRET update karke New version deploy karo, turant live emails jaane lagenge!',
+              actions: []
+            })
+          }]
+        }
+      }]
+    })
+  });
+  const srv2 = await startTestServer({}, mockQaFetch);
+  try {
+    const qaRes = await reqJson(srv2.baseUrl, '/api/agent/command', {
+      method: 'POST',
+      headers: { 'X-Gemini-Key': 'ephemeral-qa-key' },
+      body: { command: 'GAS 401 error kaise fix karu?', history: [{ role: 'user', text: 'hi' }] }
+    });
+    assert.equal(qaRes.status, 200);
+    assert.equal(qaRes.json.source, 'live_gemini_agent');
+    assert.match(qaRes.json.reply, /RELAY_SECRET/i);
+  } finally {
+    srv2.server.close();
+  }
+});
+
 
 

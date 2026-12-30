@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Content Studio — Hybrid OS | Autonomous Creative Agency System</title>
-  <meta name="description" content="Content Studio — Hybrid OS: Swiss-editorial dark autonomous content agency operating system with Master AI Command Bar, Real-Time Analytics, Multi-Inbox Auto-Failover, and Genuine-Only Live Mode." />
-  <meta name="theme-color" content="#151515" />
+  <meta name="description" content="Content Studio — Hybrid OS: Full-bleed Obys Swiss-editorial liquid-glass autonomous agency OS with Embedded Master AI Diagnostic Co-Pilot, Real-Time Analytics, Multi-Inbox Auto-Failover, and Genuine-Only Live Mode." />
+  <meta name="theme-color" content="#0e0e10" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Content Studio" />
@@ -16,9 +16,31 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;1,400;1,600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/styles.css?v=2.3.0" />
+  <link rel="preload" as="image" href="/images/obys-hero-studio.jpg" />
+  <link rel="prefetch" as="image" href="/images/obys-editorial-desk.jpg" />
+  <link rel="prefetch" as="image" href="/images/obys-motion-prism.jpg" />
+  <link rel="prefetch" as="image" href="/images/obys-bg-api.jpg" />
+  <link rel="prefetch" as="image" href="/images/obys-bg-crm.jpg" />
+  <link rel="prefetch" as="image" href="/images/obys-bg-reels.jpg" />
+  <link rel="prefetch" as="image" href="/images/obys-bg-plans.jpg" />
+  <link rel="prefetch" as="image" href="/images/obys-bg-settings.jpg" />
+  <link rel="stylesheet" href="/css/styles.css?v=2.4.1" />
 </head>
 <body class="accent-normal density-spacious obys-theme">
+  <!-- Full-Bleed Display-Scaled Per-Page Editorial Photography Stage (Zero Boxed Photos · 60fps GPU Parallax) -->
+  <div class="obys-ambient-stage" id="obys-ambient-stage" aria-hidden="true">
+    <div class="obys-bg-layer is-active" id="obys-bg-layer-a" style="background-image:url('/images/obys-hero-studio.jpg');"></div>
+    <div class="obys-bg-layer" id="obys-bg-layer-b"></div>
+    <div class="obys-bg-veil"></div>
+    <div class="obys-cursor-glow" id="obys-cursor-glow"></div>
+  </div>
+
+  <!-- Obys Signature Mouse/Trackpad Interactive Emerging Reveal Image (Desktop Fine-Pointer Only) -->
+  <div class="obys-cursor-reveal" id="obys-cursor-reveal" aria-hidden="true">
+    <img class="obys-cursor-reveal-img" id="obys-cursor-reveal-img" src="/images/obys-hero-studio.jpg" alt="" />
+    <span class="obys-cursor-reveal-tag" id="obys-cursor-reveal-tag">01 / OVERVIEW</span>
+  </div>
+
   <!-- Obys Kinetic Preloader (00 → 100 Counter + Italic Serif NOW · Runs once per session, click to skip) -->
   <div class="obys-preloader" id="obys-preloader" aria-hidden="true" hidden>
     <div class="obys-preloader-inner">
@@ -37,7 +59,7 @@
   </div>
 
   <div id="app-shell" class="app-shell">
-    <!-- Minimalist Obys Swiss-Editorial Top Header -->
+    <!-- Minimalist Liquid-Glass Obys Top Header -->
     <header class="topbar" role="banner">
       <div class="topbar-inner">
         <div class="brand-cluster" data-tab="analytics" role="button" tabindex="0" aria-label="Go to Overview">
@@ -56,7 +78,7 @@
                   <stop offset="100%" stop-color="#7D580E"/>
                 </linearGradient>
               </defs>
-              <path d="M32 3 L55 13 L59 36 L32 61 L5 36 L9 13 Z" fill="rgba(236,208,111,0.06)" stroke="url(#hdr-gold)" stroke-width="2.2"/>
+              <path d="M32 3 L55 13 L59 36 L32 61 L5 36 L9 13 Z" fill="rgba(236,208,111,0.08)" stroke="url(#hdr-gold)" stroke-width="2.2"/>
               <path d="M32 9 L33.6 14 L38.6 15.6 L33.6 17.2 L32 22.2 L30.4 17.2 L25.4 15.6 L30.4 14 Z" fill="url(#hdr-bevel)"/>
               <path d="M32 20.5 L44.5 34.5 L38.5 50 L25.5 50 L19.5 34.5 Z" fill="url(#hdr-gold)"/>
               <line x1="32" y1="20.5" x2="32" y2="37" stroke="#151515" stroke-width="2" stroke-linecap="round"/>
@@ -66,20 +88,20 @@
           </div>
           <div class="brand-copy">
             <h1 class="brand-title" id="brand-agency-name">CONTENT STUDIO</h1>
-            <span class="brand-os-pill">OS / 2.3</span>
+            <span class="brand-os-pill">OS / 2.4</span>
           </div>
         </div>
 
-        <!-- Desktop Single-Row Obys Numbered Navigation (Font-Shifts to Italic Serif on Hover) -->
+        <!-- Desktop Single-Row Obys Numbered Navigation (Font-Shifts + Floating Backdrop Preview on Hover) -->
         <nav class="desktop-nav" aria-label="Primary Navigation">
-          <button type="button" class="nav-tab is-active" data-tab="analytics" id="nav-desktop-analytics"><span class="nav-idx">01</span><span class="nav-lbl">Overview</span></button>
-          <button type="button" class="nav-tab" data-tab="manual" id="nav-desktop-manual"><span class="nav-idx">02</span><span class="nav-lbl">Outreach</span></button>
-          <button type="button" class="nav-tab" data-tab="global" id="nav-desktop-global"><span class="nav-idx">03</span><span class="nav-lbl">Agents</span></button>
-          <button type="button" class="nav-tab" data-tab="api" id="nav-desktop-api"><span class="nav-idx">04</span><span class="nav-lbl">API Auto</span></button>
-          <button type="button" class="nav-tab" data-tab="crm" id="nav-desktop-crm"><span class="nav-idx">05</span><span class="nav-lbl">CRM</span></button>
-          <button type="button" class="nav-tab" data-tab="reels" id="nav-desktop-reels"><span class="nav-idx">06</span><span class="nav-lbl">Reels</span></button>
-          <button type="button" class="nav-tab" data-tab="plans" id="nav-desktop-plans"><span class="nav-idx">07</span><span class="nav-lbl">Plans</span></button>
-          <button type="button" class="nav-tab" data-tab="app" id="nav-desktop-app"><span class="nav-idx">08</span><span class="nav-lbl">Settings</span></button>
+          <button type="button" class="nav-tab is-active obys-hover-media" data-tab="analytics" data-reveal-img="/images/obys-hero-studio.jpg" data-reveal-label="01 / OVERVIEW" id="nav-desktop-analytics"><span class="nav-idx">01</span><span class="nav-lbl">Overview</span></button>
+          <button type="button" class="nav-tab obys-hover-media" data-tab="manual" data-reveal-img="/images/obys-editorial-desk.jpg" data-reveal-label="02 / OUTREACH" id="nav-desktop-manual"><span class="nav-idx">02</span><span class="nav-lbl">Outreach</span></button>
+          <button type="button" class="nav-tab obys-hover-media" data-tab="global" data-reveal-img="/images/obys-motion-prism.jpg" data-reveal-label="03 / AGENTS" id="nav-desktop-global"><span class="nav-idx">03</span><span class="nav-lbl">Agents</span></button>
+          <button type="button" class="nav-tab obys-hover-media" data-tab="api" data-reveal-img="/images/obys-bg-api.jpg" data-reveal-label="04 / API AUTO" id="nav-desktop-api"><span class="nav-idx">04</span><span class="nav-lbl">API Auto</span></button>
+          <button type="button" class="nav-tab obys-hover-media" data-tab="crm" data-reveal-img="/images/obys-bg-crm.jpg" data-reveal-label="05 / CLIENT CRM" id="nav-desktop-crm"><span class="nav-idx">05</span><span class="nav-lbl">CRM</span></button>
+          <button type="button" class="nav-tab obys-hover-media" data-tab="reels" data-reveal-img="/images/obys-bg-reels.jpg" data-reveal-label="06 / REELS & ADS" id="nav-desktop-reels"><span class="nav-idx">06</span><span class="nav-lbl">Reels</span></button>
+          <button type="button" class="nav-tab obys-hover-media" data-tab="plans" data-reveal-img="/images/obys-bg-plans.jpg" data-reveal-label="07 / PRICING" id="nav-desktop-plans"><span class="nav-idx">07</span><span class="nav-lbl">Plans</span></button>
+          <button type="button" class="nav-tab obys-hover-media" data-tab="app" data-reveal-img="/images/obys-bg-settings.jpg" data-reveal-label="08 / SETTINGS" id="nav-desktop-app"><span class="nav-idx">08</span><span class="nav-lbl">Settings</span></button>
         </nav>
 
         <!-- Minimal Global Mode Pill (DRY/TRY vs LIVE) + Currency + Install -->
@@ -114,20 +136,23 @@
       </div>
     </main>
 
-    <!-- Floating Master AI Control Agent Bar (Text + Voice Commands — Always Accessible) -->
-    <section class="ai-command-dock" id="ai-command-dock" aria-label="Master AI Control Agent">
+    <!-- Floating Super-Powered Master AI Co-Pilot & Control Agent Bar (Text + Voice + Full Live Diagnostics) -->
+    <section class="ai-command-dock" id="ai-command-dock" aria-label="Master AI Co-Pilot and Control Agent">
       <div class="ai-cmd-drawer" id="ai-cmd-drawer" hidden>
         <div class="ai-cmd-drawer-head">
-          <span class="ai-cmd-drawer-title" id="ai-cmd-drawer-title">Master AI Control Agent</span>
-          <button type="button" class="btn-close-mini" id="btn-close-ai-drawer" aria-label="Close AI response">✕</button>
+          <span class="ai-cmd-drawer-title" id="ai-cmd-drawer-title">✦ Master AI Co-Pilot · Diagnostics &amp; Control</span>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button type="button" class="btn-close-mini" id="btn-clear-ai-chat" title="Clear chat history" aria-label="Clear chat history" style="width:auto; padding:0 9px; border-radius:999px; font-size:10.5px;">Clear</button>
+            <button type="button" class="btn-close-mini" id="btn-close-ai-drawer" aria-label="Close AI Co-Pilot">✕</button>
+          </div>
         </div>
         <div class="ai-cmd-drawer-body" id="ai-cmd-drawer-body"></div>
         <div class="ai-cmd-suggestions" id="ai-cmd-suggestions">
-          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Switch to Live Mode">Live Mode</button>
-          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Change 999 plan to 1099">999 → 1099</button>
-          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="CRM kholo">CRM Kholo</button>
-          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Clear Demo Data">Clear Demo</button>
-          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Switch to compact layout">Compact UI</button>
+          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Kya error aa raha hai? System health check karo">🩺 Check Errors &amp; Health</button>
+          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Email kyun nahi ja raha? Exact fix batao">📧 Why No Emails?</button>
+          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="API keys aur Code.gs kahan milega?">🔑 Where Are APIs?</button>
+          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Heal all inboxes">🩹 Heal Inboxes</button>
+          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Switch to Live Mode">● Live Mode</button>
         </div>
       </div>
 
@@ -137,22 +162,22 @@
       </div>
 
       <form class="ai-command-bar" id="form-master-ai-cmd" autocomplete="off">
-        <span class="ai-cmd-spark" aria-hidden="true">✦</span>
+        <button type="button" class="ai-cmd-spark-btn" id="btn-toggle-ai-drawer" title="Open AI Co-Pilot Chat & Live Diagnostics" aria-label="Toggle AI Co-Pilot Drawer">✦</button>
         <input
           type="text"
           id="input-master-ai-cmd"
           class="ai-cmd-input"
-          placeholder="Command AI Agent: 'Switch to Live Mode', 'Change 999 plan to 1099', 'CRM kholo'…"
-          aria-label="Command Master AI Agent"
+          placeholder="Ask Master AI anything: errors, fixes, where settings are, or commands…"
+          aria-label="Ask or command Master AI Co-Pilot"
         />
-        <button type="button" class="ai-cmd-mic" id="btn-ai-voice-mic" title="Voice Command (English / Hinglish)" aria-label="Voice Command">
+        <button type="button" class="ai-cmd-mic" id="btn-ai-voice-mic" title="Voice Command / Question (English / Hinglish)" aria-label="Voice Command">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="9" y="2" width="6" height="12" rx="3"/>
             <path d="M5 10a7 7 0 0 0 14 0"/>
             <line x1="12" y1="19" x2="12" y2="22"/>
           </svg>
         </button>
-        <button type="submit" class="ai-cmd-send" id="btn-ai-cmd-send" title="Run AI Command (Enter)" aria-label="Send AI Command">
+        <button type="submit" class="ai-cmd-send" id="btn-ai-cmd-send" title="Ask / Run AI Command (Enter)" aria-label="Send to Master AI">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="5" y1="12" x2="19" y2="12"/>
             <polyline points="12 5 19 12 12 19"/>
@@ -161,7 +186,7 @@
       </form>
     </section>
 
-    <!-- Mobile & Tablet Fixed Minimal Bottom Navigation (< 1080px) -->
+    <!-- Mobile & Tablet Fixed Liquid-Glass Bottom Navigation (< 1080px) -->
     <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
       <button type="button" class="mob-nav-btn is-active" data-tab="analytics" id="nav-mob-analytics">
         <span class="mob-num" aria-hidden="true">01</span>
@@ -289,6 +314,6 @@
   <!-- Toast Stack -->
   <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="/js/app.js?v=2.3.0"></script>
+  <script type="module" src="/js/app.js?v=2.4.0"></script>
 </body>
 </html>

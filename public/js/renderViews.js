@@ -99,18 +99,17 @@ function watchClientReplies() {
 }`;
 }
 
-function renderPhotoFrame(baseName, altText, indexLabel, captionTitle) {
-  return `
-    <div class="obys-photo-frame">
-      <img src="/images/${escapeHtml(baseName)}.jpg" alt="${escapeHtml(altText)}" loading="eager" decoding="async" onerror="this.style.display='none'" />
-      <div class="obys-photo-scrim" aria-hidden="true"></div>
-      <div class="obys-photo-caption">
-        <span>${escapeHtml(indexLabel)}</span>
-        <span>${escapeHtml(captionTitle)}</span>
-      </div>
-    </div>
-  `;
-}
+/* Per-tab full-bleed editorial studio backdrop map (exported for app.js ambient stage) */
+export const TAB_BACKDROPS = {
+  analytics: { img: '/images/obys-hero-studio.jpg', label: '01 / OVERVIEW' },
+  manual: { img: '/images/obys-editorial-desk.jpg', label: '02 / OUTREACH' },
+  global: { img: '/images/obys-motion-prism.jpg', label: '03 / AGENTS' },
+  api: { img: '/images/obys-bg-api.jpg', label: '04 / API AUTO' },
+  crm: { img: '/images/obys-bg-crm.jpg', label: '05 / CLIENT CRM' },
+  reels: { img: '/images/obys-bg-reels.jpg', label: '06 / REELS & ADS' },
+  plans: { img: '/images/obys-bg-plans.jpg', label: '07 / PRICING' },
+  app: { img: '/images/obys-bg-settings.jpg', label: '08 / SETTINGS' }
+};
 
 /* ============================================================================
    SLIM SWISS HAIRLINE TELEMETRY BAR (Zero clutter, zero misleading jumps)
@@ -313,43 +312,37 @@ export function renderAnalyticsTab(state, ui) {
       ${renderHotLeadsBanner(state)}
       ${renderLivePaymentWarning(state, ui)}
 
-      <!-- OBYS AGENCY EDITORIAL SPLIT HERO -->
-      <section class="obys-hero" aria-label="Content Studio Editorial Hero">
-        <div class="obys-hero-copy">
-          <div>
-            <div class="obys-hero-meta">
-              <span class="section-kicker" style="margin:0;">01 / OVERVIEW</span>
-              <span class="badge ${isLive ? 'badge-green' : 'badge-amber'}">${isLive ? '● LIVE PRODUCTION' : '○ DRY / TRY SANDBOX'}</span>
-              <span class="badge">Genuine ${counts.totalGenuine} · Demo ${counts.totalDemo}</span>
-            </div>
-            <h2 class="obys-hero-headline mt-sm">
-              WE AUTOMATE<br/>
-              <span class="obys-italic">Revenue</span> CONTENT<br/>
-              AT SCALE.
-            </h2>
-            <p class="obys-hero-desc mt-sm">
-              Dual-Market IST Autopilot (<strong>$99 / $999 Global</strong> · <strong>₹999 / ₹1,499 India UPI</strong>), Pain-Point Preview PDFs, 7 Independent Agents, and 1-Click Copy Luxury Deliverables.
-            </p>
+      <!-- FULL-BLEED OPEN OBYS EDITORIAL HERO (No boxed image — background photography breathes across entire screen!) -->
+      <section class="obys-hero-open" aria-label="Content Studio Editorial Hero">
+        <div class="obys-hero-meta">
+          <span class="section-kicker" style="margin:0;">01 / OVERVIEW</span>
+          <span class="badge ${isLive ? 'badge-green' : 'badge-amber'}">${isLive ? '● LIVE PRODUCTION' : '○ DRY / TRY SANDBOX'}</span>
+          <span class="badge">Genuine ${counts.totalGenuine} · Demo ${counts.totalDemo}</span>
+          ${ui.marketWindow?.windowLabel ? `<span class="badge badge-sky">${escapeHtml(ui.marketWindow.activeMarket === 'GLOBAL_USD' ? 'GLOBAL USD WINDOW' : 'INDIA UPI WINDOW')}</span>` : ''}
+        </div>
+        <h2 class="obys-hero-headline obys-hover-media" data-reveal-img="/images/obys-hero-studio.jpg" data-reveal-label="01 / STUDIO MONOLITH">
+          WE AUTOMATE<br/>
+          <span class="obys-italic">Revenue</span> CONTENT<br/>
+          AT SCALE.
+        </h2>
+        <p class="obys-hero-desc">
+          Dual-Market IST Autopilot (<strong>$99 / $999 Global</strong> · <strong>₹999 / ₹1,499 India UPI</strong>), Pain-Point Preview PDFs, 7 Independent Agents, and 1-Click Copy Luxury Deliverables.
+        </p>
+        <div class="obys-hero-controls">
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm ${mMode === 'AUTO_TIMEZONE' ? 'btn-white' : 'btn-ghost'}" data-action="set-market-mode" data-market-mode="AUTO_TIMEZONE">Auto IST Window</button>
+            <button type="button" class="btn btn-sm ${mMode === 'GLOBAL_USD' ? 'btn-white' : 'btn-ghost'}" data-action="set-market-mode" data-market-mode="GLOBAL_USD">Global USD ($99/$999)</button>
+            <button type="button" class="btn btn-sm ${mMode === 'INDIA_UPI' ? 'btn-white' : 'btn-ghost'}" data-action="set-market-mode" data-market-mode="INDIA_UPI">India UPI (₹999/₹1,499)</button>
           </div>
-
-          <div class="obys-hero-controls">
-            <div class="btn-row">
-              <button type="button" class="btn btn-sm ${mMode === 'AUTO_TIMEZONE' ? 'btn-white' : 'btn-ghost'}" data-action="set-market-mode" data-market-mode="AUTO_TIMEZONE">Auto IST Window</button>
-              <button type="button" class="btn btn-sm ${mMode === 'GLOBAL_USD' ? 'btn-white' : 'btn-ghost'}" data-action="set-market-mode" data-market-mode="GLOBAL_USD">Global USD ($99/$999)</button>
-              <button type="button" class="btn btn-sm ${mMode === 'INDIA_UPI' ? 'btn-white' : 'btn-ghost'}" data-action="set-market-mode" data-market-mode="INDIA_UPI">India UPI (₹999/₹1,499)</button>
-            </div>
-            <div class="btn-row">
-              <button type="button" class="btn btn-gold obys-magnetic" data-tab="manual">Open Outreach Queue ↗</button>
-              <button type="button" class="btn btn-outline obys-magnetic" data-tab="api">API Auto-Pilot</button>
-              <button type="button" class="btn btn-ghost" data-action="jump-setup" data-section="settings-layout-card">Customize Layout</button>
-              ${demoExists
-                ? '<button type="button" class="btn btn-sm btn-ghost" data-action="confirm-clear-demo">Clear Demo</button>'
-                : '<button type="button" class="btn btn-sm btn-ghost" data-action="load-demo-data">Load Demo</button>'}
-            </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-gold obys-magnetic" data-tab="manual">Open Outreach Queue ↗</button>
+            <button type="button" class="btn btn-outline obys-magnetic" data-tab="api">API Auto-Pilot</button>
+            <button type="button" class="btn btn-ghost" data-action="jump-setup" data-section="settings-layout-card">Customize Layout</button>
+            ${demoExists
+              ? '<button type="button" class="btn btn-sm btn-ghost" data-action="confirm-clear-demo">Clear Demo</button>'
+              : '<button type="button" class="btn btn-sm btn-ghost" data-action="load-demo-data">Load Demo</button>'}
           </div>
         </div>
-
-        ${renderPhotoFrame('obys-hero-studio', 'Architectural dark monolith studio light beam', '01 — STUDIO MONOLITH', ui.marketWindow?.activeMarket === 'GLOBAL_USD' ? 'GLOBAL USD WINDOW' : 'HYBRID OS V2.3')}
       </section>
 
       <!-- PURE-CSS 60FPS EDITORIAL MARQUEE STRIP -->
@@ -363,23 +356,23 @@ export function renderAnalyticsTab(state, ui) {
       ${renderQuickStartBar(state, ui)}
 
       <!-- LIVE TOP KPIS (Strict INR vs USD Separation) -->
-      <div class="grid-4 obys-reveal is-visible">
-        <div class="kpi-tile">
+      <div class="grid-4">
+        <div class="kpi-tile obys-reveal" style="--stagger:0;">
           <div class="kpi-label">01 / India Booked (INR)</div>
           <div class="kpi-value">${escapeHtml(formatMoney(kpis.inr.booked, 'INR'))}</div>
           <div class="kpi-note">Collected ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}</div>
         </div>
-        <div class="kpi-tile">
+        <div class="kpi-tile obys-reveal" style="--stagger:1;">
           <div class="kpi-label">02 / Global Booked (USD)</div>
           <div class="kpi-value">${escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
           <div class="kpi-note">Collected ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · FX ₹${kpis.fxUsdToInr}</div>
         </div>
-        <div class="kpi-tile">
+        <div class="kpi-tile obys-reveal" style="--stagger:2;">
           <div class="kpi-label">03 / Active Pipeline</div>
           <div class="kpi-value is-amber">${(state.leads || []).length}</div>
           <div class="kpi-note">${counts.genuineLeads} genuine · ${counts.demoLeads} demo</div>
         </div>
-        <div class="kpi-tile">
+        <div class="kpi-tile obys-reveal" style="--stagger:3;">
           <div class="kpi-label">04 / Sending Pool Today</div>
           <div class="kpi-value is-green">${totalInboxSent}/${totalInboxCap}</div>
           <div class="kpi-note">${(state.inboxes || []).length} safe rotating inboxes</div>
@@ -388,7 +381,7 @@ export function renderAnalyticsTab(state, ui) {
 
       <!-- DRAG-AND-DROP CUSTOMIZABLE ANALYTICS WIDGETS -->
       ${visibleWidgets.length === 0 ? `
-        <section class="card mt-lg" style="text-align:center;">
+        <section class="card mt-lg obys-reveal" style="text-align:center;">
           <p class="muted">All analytics widgets are hidden.</p>
           <button type="button" class="btn btn-gold mt-sm" data-action="layout-reset">Restore Default Widgets</button>
         </section>
@@ -397,6 +390,7 @@ export function renderAnalyticsTab(state, ui) {
           ${visibleWidgets.map((w, idx) => `
             <article
               class="card widget-card obys-reveal ${idx === 0 && visibleWidgets.length % 2 === 1 ? 'widget-wide' : ''}"
+              style="--stagger:${idx % 4};"
               data-widget-id="${escapeHtml(w.id)}"
               data-dnd-group="analytics"
             >
@@ -461,8 +455,8 @@ export function renderManualTab(state, ui) {
       <div class="section-head">
         <div>
           <span class="section-kicker">02 / OUTREACH DESK</span>
-          <h2 class="section-title">Manual DM Queue &amp; <span class="obys-italic">AI Closer</span></h2>
-          <p class="section-sub">Safe channel queue for Instagram, Non-Opt-In WhatsApp, LinkedIn &amp; Facebook — review Pain-Point Briefs, send 2-Page Preview PDFs, and close replies with AI Coach.</p>
+          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-editorial-desk.jpg" data-reveal-label="02 / EDITORIAL DESK">Manual DM Queue &amp; <span class="obys-italic">AI Closer</span></h2>
+          <p class="section-sub">Safe channel queue for Instagram, Non-Opt-In WhatsApp, LinkedIn &amp; Facebook — Pain-Point Briefs, 2-Page Custom Preview PDFs, and Hinglish/English AI Coach.</p>
         </div>
         <div class="btn-row">
           <button type="button" class="btn btn-outline" data-action="open-fulfillment" data-client-id="">Build V2.2 Sales Pack</button>
@@ -470,24 +464,15 @@ export function renderManualTab(state, ui) {
         </div>
       </div>
 
-      <!-- Editorial Visual Header -->
-      <section class="obys-editorial-banner">
-        <div class="obys-editorial-banner-copy">
-          <span class="section-kicker" style="margin:0;">HUMAN-GRADE CONVERSION FLOW</span>
-          <h3 class="card-title" style="font-size:20px;">Zero Robotic Spam — <span class="obys-italic">Pain-Point First</span></h3>
-          <p class="muted" style="margin:0;">Every lead gets a brand observation, exact revenue-leak diagnosis, 2-Page Custom Preview PDF, and live Hinglish/English objection replies under 90 words.</p>
-          <div class="grid-4 mt-sm">
-            <div class="kpi-tile" style="padding:12px;"><div class="kpi-label">Leads</div><div class="kpi-value" style="font-size:22px;">${leads.length}</div></div>
-            <div class="kpi-tile" style="padding:12px;"><div class="kpi-label">Sent</div><div class="kpi-value is-amber" style="font-size:22px;">${sentOrBeyond}</div></div>
-            <div class="kpi-tile" style="padding:12px;"><div class="kpi-label">Won</div><div class="kpi-value is-green" style="font-size:22px;">${closedCount}</div></div>
-            <div class="kpi-tile" style="padding:12px;"><div class="kpi-label">Focus (${escapeHtml(cur)})</div><div class="kpi-value" style="font-size:22px;">${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}</div></div>
-          </div>
-        </div>
-        ${renderPhotoFrame('obys-editorial-desk', 'Minimalist creative director desk with fountain pen and linen sheets', '02 — EDITORIAL DESK', hotCount > 0 ? `${hotCount} HOT LEAD(S)` : 'POLICY SAFE QUEUE')}
-      </section>
+      <div class="grid-4">
+        <div class="kpi-tile obys-reveal" style="--stagger:0;"><div class="kpi-label">Total Leads</div><div class="kpi-value">${leads.length}</div><div class="kpi-note">${hotCount > 0 ? `${hotCount} Hot Lead(s) pinned` : 'Policy-safe DM queue'}</div></div>
+        <div class="kpi-tile obys-reveal" style="--stagger:1;"><div class="kpi-label">Messages Sent</div><div class="kpi-value is-amber">${sentOrBeyond}</div><div class="kpi-note">Sent · Talking · Won</div></div>
+        <div class="kpi-tile obys-reveal" style="--stagger:2;"><div class="kpi-label">Closed Won</div><div class="kpi-value is-green">${closedCount}</div><div class="kpi-note">Daily goal: ${safeNumber(state.settings.dailyClientGoal, 20)}</div></div>
+        <div class="kpi-tile obys-reveal" style="--stagger:3;"><div class="kpi-label">Focus (${escapeHtml(cur)})</div><div class="kpi-value">${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}</div><div class="kpi-note">${escapeHtml(focusPlan?.name || 'Starter')}</div></div>
+      </div>
 
       <!-- Collapsible Add Lead Card -->
-      <details class="accordion-card" ${leads.length === 0 || ui.showAddLeadForm ? 'open' : ''}>
+      <details class="accordion-card mt-md obys-reveal" ${leads.length === 0 || ui.showAddLeadForm ? 'open' : ''}>
         <summary>
           <span>+ Add New Prospect (Instagram · WhatsApp · LinkedIn · Facebook)</span>
           <span class="badge badge-gold">Genuine Lead</span>
@@ -556,7 +541,7 @@ export function renderManualTab(state, ui) {
           <div class="card">
             <p class="muted"><strong>Ready for your next genuine lead</strong> — run a Live Hunt inside <strong>03 Agents</strong> or add a prospect above.</p>
           </div>
-        ` : filtered.map((lead) => {
+        ` : filtered.map((lead, idx) => {
           const plan = findPlanOrFocus(state.plans, lead.planId, lead.currency);
           const variantIdx = ui.pitchVariants[lead.id] || 0;
           const pitch = buildOutreachPitch({ lead, plan, variantIndex: variantIdx });
@@ -564,7 +549,7 @@ export function renderManualTab(state, ui) {
           const brief = lead.painPointBrief || null;
           const addons = Array.isArray(lead.customAddons) ? lead.customAddons : [];
           return `
-            <article class="lead-card ${lead.isHotLead ? 'is-hot-lead' : ''}" data-lead-id="${escapeHtml(lead.id)}">
+            <article class="lead-card obys-reveal ${lead.isHotLead ? 'is-hot-lead' : ''}" style="--stagger:${idx % 4};" data-lead-id="${escapeHtml(lead.id)}">
               <div class="lead-top">
                 <div class="lead-identity">
                   <h3>${flag} ${escapeHtml(lead.name)}</h3>
@@ -893,32 +878,20 @@ export function renderGlobalTab(state, ui) {
     <div class="tab-stage">
       <div class="section-head">
         <div>
-          <span class="section-kicker">03 / AUTONOMOUS INTELLIGENCE</span>
-          <h2 class="section-title">Live Lead Hunter &amp; <span class="obys-italic">7 Agents</span></h2>
-          <p class="section-sub">Two-layer collective strategy brain broadcasting live directives to 7 independent execution agents across India, USA, UK &amp; UAE.</p>
+          <span class="section-kicker">03 / AUTONOMOUS INTELLIGENCE · DIRECTIVE ${escapeHtml(dir.id || 'DIR-001')}</span>
+          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-motion-prism.jpg" data-reveal-label="03 / MOTION PRISM">Live Lead Hunter &amp; <span class="obys-italic">7 Agents</span></h2>
+          <p class="section-sub">Two-layer collective strategy brain broadcasting live directives to 7 independent execution agents — public business emails route to <strong>04 API Auto</strong> &amp; DM handles route to <strong>02 Outreach</strong>.</p>
         </div>
         <div class="btn-row">
+          <span class="badge ${ui.serverIntegrations?.leadSearch?.serperConfigured ? 'badge-green' : 'badge-amber'}">
+            ${ui.serverIntegrations?.leadSearch?.serperConfigured ? 'Serper Google LIVE ✓' : 'Free OSM/Web Ready'}
+          </span>
           <button type="button" class="btn btn-gold obys-magnetic" data-action="launch-hunt" data-hunt-id="ALL">Hunt All Markets ↗</button>
         </div>
       </div>
 
-      <!-- Editorial Visual Header -->
-      <section class="obys-editorial-banner">
-        <div class="obys-editorial-banner-copy">
-          <div class="btn-row">
-            <span class="section-kicker" style="margin:0;">DIRECTIVE ${escapeHtml(dir.id || 'DIR-001')}</span>
-            <span class="badge ${ui.serverIntegrations?.leadSearch?.serperConfigured ? 'badge-green' : 'badge-amber'}">
-              ${ui.serverIntegrations?.leadSearch?.serperConfigured ? 'Serper Google LIVE ✓' : 'Free OSM/Web Ready'}
-            </span>
-          </div>
-          <h3 class="card-title" style="font-size:20px;">Real Business Discovery &amp; <span class="obys-italic">Auto-Routing</span></h3>
-          <p class="muted" style="margin:0;">Public business emails automatically flow into <strong>04 API Auto</strong> cold email rotation, while Instagram / WhatsApp / LinkedIn handles route cleanly to <strong>02 Outreach</strong>.</p>
-        </div>
-        ${renderPhotoFrame('obys-motion-prism', 'Dark obsidian torus and optical glass prism refracting champagne ray', '03 — MOTION PRISM', '7 AGENTS SYNCED')}
-      </section>
-
       <!-- LIVE INTERNET BUSINESS LEAD HUNTER -->
-      <section class="card card-gold" id="live-lead-hunter-card">
+      <section class="card card-gold obys-reveal" id="live-lead-hunter-card">
         <div class="card-header">
           <div>
             <h3 class="card-title">Live Business Lead Hunter</h3>
@@ -1166,7 +1139,7 @@ export function renderApiTab(state, ui) {
       <div class="section-head">
         <div>
           <span class="section-kicker">04 / API &amp; EMAIL AUTOMATION</span>
-          <h2 class="section-title">Cold Email Engine &amp; <span class="obys-italic">24/7 Autopilot</span></h2>
+          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-bg-api.jpg" data-reveal-label="04 / API AUTOMATION">Cold Email Engine &amp; <span class="obys-italic">24/7 Autopilot</span></h2>
           <p class="section-sub">Everything for email automation stays right inside this page — Relay Setup, 1-Click Test Email, Prospect Queue, Auto-Pilot, Multi-Inbox Failover &amp; Webhooks.</p>
         </div>
         <div class="btn-row">
@@ -1591,7 +1564,7 @@ export function renderCrmTab(state, ui) {
       <div class="section-head">
         <div>
           <span class="section-kicker">05 / CLIENT CRM &amp; LEDGER</span>
-          <h2 class="section-title">Clients, Payments &amp; <span class="obys-italic">Luxury Delivery</span></h2>
+          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-bg-crm.jpg" data-reveal-label="05 / CLIENT GALLERY">Clients, Payments &amp; <span class="obys-italic">Luxury Delivery</span></h2>
           <p class="section-sub">Track India (₹) and Global ($) revenue separately, issue 50% advance/demo/final links, and export Copy-Friendly Luxury PDFs + 1-Click Copy Views.</p>
         </div>
         <div class="btn-row">
@@ -1709,7 +1682,7 @@ export function renderReelsTab(state, ui) {
       <div class="section-head">
         <div>
           <span class="section-kicker">06 / STANDBY GROWTH ENGINE</span>
-          <h2 class="section-title">AI Reels &amp; <span class="obys-italic">Paid Ads</span></h2>
+          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-bg-reels.jpg" data-reveal-label="06 / CINEMA ENGINE">AI Reels &amp; <span class="obys-italic">Paid Ads</span></h2>
           <p class="section-sub">Strictly locked by default until initial revenue flows — enforces 100% unique YouTube Shorts, 14–30 day IG repeat cooldown, and ≥10% Comment-to-DM ad gating.</p>
         </div>
         <span class="badge ${locked ? 'badge-red' : 'badge-green'}" id="reels-lock-badge">
@@ -1814,7 +1787,7 @@ export function renderPlansTab(state, ui) {
       <div class="section-head">
         <div>
           <span class="section-kicker">07 / OFFER ARCHITECTURE</span>
-          <h2 class="section-title">Pricing Matrix <span class="obys-italic">(${escapeHtml(cur)})</span></h2>
+          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-bg-plans.jpg" data-reveal-label="07 / OFFER MATRIX">Pricing Matrix <span class="obys-italic">(${escapeHtml(cur)})</span></h2>
           <p class="section-sub">Edit any tier name, price, or deliverables — changes sync instantly across Outreach pitches, AI Coach, CRM, PDF Generator &amp; WhatsApp Menus.</p>
         </div>
         <button type="button" class="btn btn-gold obys-magnetic" data-action="copy-pricing-menu">Copy WhatsApp Price Menu</button>
@@ -1893,7 +1866,7 @@ export function renderAppTab(state, ui) {
       <div class="section-head">
         <div>
           <span class="section-kicker">08 / SYSTEM &amp; CREDENTIALS</span>
-          <h2 class="section-title">Master Settings &amp; <span class="obys-italic">API Vault</span></h2>
+          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-bg-settings.jpg" data-reveal-label="08 / SYSTEM VAULT">Master Settings &amp; <span class="obys-italic">API Vault</span></h2>
           <p class="section-sub">Control Live vs Dry mode, Genuine-only data hygiene, Drag-and-Drop dashboard layout, Dual-Market rules, and all live server credentials in one calm hub.</p>
         </div>
         <div class="btn-row">

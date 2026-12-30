@@ -38,7 +38,8 @@ import {
   renderManualTab,
   renderPlansTab,
   renderReelsTab,
-  renderStatusRibbon
+  renderStatusRibbon,
+  TAB_BACKDROPS
 } from './renderViews.js';
 
 const ui = {
@@ -76,7 +77,8 @@ const ui = {
   lastLiveHuntResult: null,
   marketWindow: null,
   paymentWarnings: {},
-  lastHotLeadCount: null
+  lastHotLeadCount: null,
+  aiChatHistory: []
 };
 
 let appState = null;
@@ -265,25 +267,56 @@ function moveWidgetByDelta(widgetId, dir) {
   persistLayoutChange(layout, `Reordered "${moved.title}" ✓`);
 }
 
-function showAiCommandDrawer({ title, reply, actionsExecuted = [], source = 'local_intent_engine' }) {
+function renderAiChatDrawerBody() {
+  const bodyEl = document.getElementById('ai-cmd-drawer-body');
+  if (!bodyEl) return;
+  if (!ui.aiChatHistory.length) {
+    bodyEl.innerHTML = `<div class="ai-chat-msg is-ai"><div class="ai-chat-meta">MASTER AI CO-PILOT · READY</div>Mujhse kuch bhi poochiye ya command dijiye — live server errors &amp; exact fixes, koi setting kahan milegi, ya seedha Auto-Pilot / Inboxes / Plans / Mode control karein!</div>`;
+    return;
+  }
+  bodyEl.innerHTML = ui.aiChatHistory.map((m) => {
+    if (m.role === 'user') {
+      return `<div class="ai-chat-msg is-user">${escapeHtml(m.text)}</div>`;
+    }
+    const chips = Array.isArray(m.actionsExecuted) && m.actionsExecuted.length > 0
+      ? `<div class="btn-row mt-sm">${m.actionsExecuted.map((a) => `<span class="badge badge-green">✓ ${escapeHtml(a)}</span>`).join('')}</div>`
+      : '';
+    const srcLabel = m.source === 'live_gemini_agent'
+      ? 'LIVE GEMINI CO-PILOT'
+      : 'DIAGNOSTIC ENGINE';
+    return `<div class="ai-chat-msg is-ai"><div class="ai-chat-meta">${srcLabel}</div><div>${escapeHtml(m.text || 'Done!')}</div>${chips}</div>`;
+  }).join('');
+  bodyEl.scrollTop = bodyEl.scrollHeight;
+}
+
+function showAiCommandDrawer({ title, userText = '', reply = '', actionsExecuted = [], source = 'local_diagnostic_engine' } = {}) {
   const drawer = document.getElementById('ai-cmd-drawer');
   const titleEl = document.getElementById('ai-cmd-drawer-title');
-  const bodyEl = document.getElementById('ai-cmd-drawer-body');
-  if (!drawer || !bodyEl) return;
-  if (titleEl) {
-    titleEl.textContent = title || (source === 'live_gemini_agent' ? '✨ Master AI Control Agent (Live Gemini)' : '⚡ Master AI Control Agent');
+  if (!drawer) return;
+  if (titleEl && title) {
+    titleEl.textContent = title;
+  } else if (titleEl) {
+    titleEl.textContent = source === 'live_gemini_agent'
+      ? '✦ Master AI Co-Pilot (Live Gemini · Full System Access)'
+      : '✦ Master AI Co-Pilot · Diagnostics & Control';
   }
-  const chips = actionsExecuted.length > 0
-    ? `<div class="btn-row mt-sm">${actionsExecuted.map((a) => `<span class="badge badge-green">✓ ${escapeHtml(a)}</span>`).join('')}</div>`
-    : '';
-  bodyEl.innerHTML = `<div>${escapeHtml(reply || 'Done!')}</div>${chips}`;
+  if (userText) {
+    ui.aiChatHistory.push({ role: 'user', text: userText });
+  }
+  if (reply) {
+    ui.aiChatHistory.push({ role: 'ai', text: reply, actionsExecuted, source });
+  }
+  if (ui.aiChatHistory.length > 16) {
+    ui.aiChatHistory = ui.aiChatHistory.slice(-16);
+  }
+  renderAiChatDrawerBody();
   drawer.hidden = false;
 }
 
 async function executeMasterAiCommand(rawText) {
   const command = String(rawText || '').trim();
   if (!command) {
-    showToast('Type or speak a command for the AI Agent first.', 'info');
+    showAiCommandDrawer();
     return;
   }
 
@@ -291,11 +324,13 @@ async function executeMasterAiCommand(rawText) {
   const sendBtn = document.getElementById('btn-ai-cmd-send');
   if (sendBtn) sendBtn.disabled = true;
 
+  const historySnapshot = ui.aiChatHistory.slice(-8).map((m) => ({ role: m.role, text: m.text }));
   let result = null;
   const res = await apiFetch('/api/agent/command', {
     method: 'POST',
     includeGeminiKey: true,
-    body: { command }
+    timeoutMs: 16000,
+    body: { command, history: historySnapshot }
   });
 
   if (!res.offline && res.ok && res.state) {
@@ -317,14 +352,26 @@ async function executeMasterAiCommand(rawText) {
   const directives = result?.clientDirectives || {};
   if (directives.navigateTab) {
     ui.activeTab = directives.navigateTab;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   renderApp();
 
+  if (directives.scrollToSection) {
+    setTimeout(() => {
+      const target = document.getElementById(directives.scrollToSection);
+      if (target) {
+        if (target.tagName === 'DETAILS') target.open = true;
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 60);
+  } else if (directives.navigateTab) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   showAiCommandDrawer({
+    userText: command,
     reply: result?.reply || 'Command executed.',
     actionsExecuted: result?.actionsExecuted || [],
-    source: result?.source || 'local_intent_engine'
+    source: result?.source || 'local_diagnostic_engine'
   });
 
   if (directives.openConfirmClearDemo) {
@@ -489,6 +536,7 @@ function renderApp() {
     if (body) body.innerHTML = renderFulfillmentModalContent(appState, ui);
   }
 
+  syncAmbientBackdrop(ui.activeTab);
   observeObysReveals();
 }
 
@@ -726,6 +774,25 @@ async function handleClick(e) {
   if (e.target.closest('#btn-close-ai-drawer')) {
     const drawer = document.getElementById('ai-cmd-drawer');
     if (drawer) drawer.hidden = true;
+    return;
+  }
+
+  if (e.target.closest('#btn-toggle-ai-drawer')) {
+    const drawer = document.getElementById('ai-cmd-drawer');
+    if (drawer) {
+      if (drawer.hidden) {
+        showAiCommandDrawer();
+      } else {
+        drawer.hidden = true;
+      }
+    }
+    return;
+  }
+
+  if (e.target.closest('#btn-clear-ai-chat')) {
+    ui.aiChatHistory = [];
+    renderAiChatDrawerBody();
+    showToast('AI Co-Pilot chat cleared.', 'info');
     return;
   }
 
@@ -2441,11 +2508,45 @@ function bindWidgetDragAndDrop() {
   });
 }
 
-/* --- Ultra-Lightweight 60fps Obys Agency Motion Engine (GPU Transform/Opacity Only) --- */
+/* --- Ultra-Lightweight 60fps Obys Agency Motion, Full-Bleed Backdrop & Cursor-Reveal Engine --- */
 let obysRevealObserver = null;
+let activeBgSlot = 'a';
+let currentBgUrl = '/images/obys-hero-studio.jpg';
+
+function syncAmbientBackdrop(tab) {
+  const entry = TAB_BACKDROPS[tab] || TAB_BACKDROPS.analytics;
+  if (!entry || !entry.img || entry.img === currentBgUrl) return;
+  const layerA = document.getElementById('obys-bg-layer-a');
+  const layerB = document.getElementById('obys-bg-layer-b');
+  if (!layerA || !layerB) return;
+
+  const incoming = activeBgSlot === 'a' ? layerB : layerA;
+  const outgoing = activeBgSlot === 'a' ? layerA : layerB;
+  incoming.style.backgroundImage = `url('${entry.img}')`;
+  // Trigger GPU opacity + scale crossfade on next paint
+  requestAnimationFrame(() => {
+    incoming.classList.add('is-active');
+    outgoing.classList.remove('is-active');
+  });
+  activeBgSlot = activeBgSlot === 'a' ? 'b' : 'a';
+  currentBgUrl = entry.img;
+}
 
 function observeObysReveals() {
-  const nodes = document.querySelectorAll('.obys-reveal:not(.is-visible)');
+  const main = document.getElementById('main-content');
+  if (!main) return;
+  // Auto-enhance every major liquid-glass block across ALL 8 pages with staggered scroll animation
+  const candidates = main.querySelectorAll('.card, .kpi-tile, .plan-card, .lead-card, .crm-row-card, .accordion-card, .quickstart-bar');
+  candidates.forEach((el, idx) => {
+    if (!el.classList.contains('obys-reveal')) {
+      el.classList.add('obys-reveal');
+      if (!el.style.getPropertyValue('--stagger')) {
+        el.style.setProperty('--stagger', String(idx % 4));
+      }
+    }
+  });
+
+  const nodes = main.querySelectorAll('.obys-reveal:not(.is-visible)');
   if (!nodes.length) return;
   if (typeof window === 'undefined' || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     nodes.forEach((n) => n.classList.add('is-visible'));
@@ -2461,7 +2562,7 @@ function observeObysReveals() {
           }
         }
       },
-      { rootMargin: '0px 0px -24px 0px', threshold: 0.04 }
+      { rootMargin: '0px 0px -18px 0px', threshold: 0.03 }
     );
   }
   nodes.forEach((n) => obysRevealObserver.observe(n));
@@ -2511,23 +2612,114 @@ function runObysPreloader() {
   requestAnimationFrame(tick);
 }
 
-function bindObysMagneticButtons() {
-  if (typeof window === 'undefined' || !window.matchMedia('(pointer: fine)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+function bindObysAmbientAndCursorReveal() {
+  if (typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     return;
   }
+
+  const stage = document.getElementById('obys-ambient-stage');
+  const glow = document.getElementById('obys-cursor-glow');
+  const reveal = document.getElementById('obys-cursor-reveal');
+  const revealImg = document.getElementById('obys-cursor-reveal-img');
+  const revealTag = document.getElementById('obys-cursor-reveal-tag');
+  const finePointer = window.matchMedia('(pointer: fine)').matches;
+
+  let scrollYNorm = 0;
+  let targetX = window.innerWidth * 0.5;
+  let targetY = window.innerHeight * 0.4;
+  let curX = targetX;
+  let curY = targetY;
+  let revealVisible = false;
+  let rafId = 0;
+
+  const scheduleFrame = () => {
+    if (!rafId) rafId = requestAnimationFrame(step);
+  };
+
+  const step = () => {
+    rafId = 0;
+    const dx = targetX - curX;
+    const dy = targetY - curY;
+    curX += dx * 0.14;
+    curY += dy * 0.14;
+
+    if (stage) {
+      const px = finePointer ? ((curX / Math.max(1, window.innerWidth)) - 0.5) * -18 : 0;
+      const py = (finePointer ? ((curY / Math.max(1, window.innerHeight)) - 0.5) * -14 : 0) - scrollYNorm * 22;
+      stage.style.setProperty('--bg-px', `${px.toFixed(1)}px`);
+      stage.style.setProperty('--bg-py', `${py.toFixed(1)}px`);
+    }
+
+    if (finePointer && glow) {
+      glow.style.transform = `translate3d(${curX.toFixed(1)}px, ${curY.toFixed(1)}px, 0)`;
+    }
+
+    if (finePointer && reveal) {
+      const tilt = Math.max(-7, Math.min(7, dx * 0.14));
+      const scale = revealVisible ? 1 : 0.84;
+      const preferRight = curX < window.innerWidth * 0.68;
+      const rawX = preferRight ? curX + 195 : curX - 195;
+      const offsetX = Math.min(window.innerWidth - 175, Math.max(175, rawX));
+      const offsetY = Math.min(window.innerHeight - 130, Math.max(120, curY + 12));
+      reveal.style.transform = `translate3d(${offsetX.toFixed(1)}px, ${offsetY.toFixed(1)}px, 0) scale(${scale}) rotate(${tilt.toFixed(2)}deg)`;
+    }
+
+    if (Math.abs(dx) > 0.35 || Math.abs(dy) > 0.35) {
+      scheduleFrame();
+    }
+  };
+
+  // GPU-only scroll parallax across Mobile, Tablet & PC
+  window.addEventListener('scroll', () => {
+    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    scrollYNorm = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+    scheduleFrame();
+  }, { passive: true });
+
+  if (!finePointer) return;
+
   let activeBtn = null;
   document.addEventListener('pointermove', (e) => {
+    targetX = e.clientX;
+    targetY = e.clientY;
+    if (glow && !glow.classList.contains('is-on')) glow.classList.add('is-on');
+
+    // Interactive Obys Mouse/Trackpad Hover-Reveal Image
+    const hoverTrigger = e.target.closest('.obys-hover-media');
+    if (hoverTrigger && reveal && revealImg) {
+      const imgSrc = hoverTrigger.dataset.revealImg || currentBgUrl;
+      const label = hoverTrigger.dataset.revealLabel || '';
+      if (revealImg.getAttribute('src') !== imgSrc) {
+        revealImg.setAttribute('src', imgSrc);
+      }
+      if (revealTag) revealTag.textContent = label;
+      revealVisible = true;
+      reveal.classList.add('is-active');
+    } else if (revealVisible && reveal) {
+      revealVisible = false;
+      reveal.classList.remove('is-active');
+    }
+
+    // Subtle magnetic CTA micro-interaction
     const btn = e.target.closest('.obys-magnetic');
     if (activeBtn && activeBtn !== btn) {
       activeBtn.style.transform = '';
       activeBtn = null;
     }
-    if (!btn || btn.disabled) return;
-    activeBtn = btn;
-    const rect = btn.getBoundingClientRect();
-    const dx = Math.max(-5, Math.min(5, ((e.clientX - rect.left) / rect.width - 0.5) * 10));
-    const dy = Math.max(-4, Math.min(4, ((e.clientY - rect.top) / rect.height - 0.5) * 8));
-    btn.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+    if (btn && !btn.disabled) {
+      activeBtn = btn;
+      const rect = btn.getBoundingClientRect();
+      const bx = Math.max(-5, Math.min(5, ((e.clientX - rect.left) / rect.width - 0.5) * 10));
+      const by = Math.max(-4, Math.min(4, ((e.clientY - rect.top) / rect.height - 0.5) * 8));
+      btn.style.transform = `translate3d(${bx.toFixed(1)}px, ${(by - 2).toFixed(1)}px, 0) scale(1.035)`;
+    }
+
+    scheduleFrame();
+  }, { passive: true });
+
+  document.addEventListener('pointerleave', () => {
+    if (reveal) { revealVisible = false; reveal.classList.remove('is-active'); }
+    if (glow) glow.classList.remove('is-on');
   }, { passive: true });
 
   document.addEventListener('pointerout', (e) => {
@@ -2545,7 +2737,7 @@ async function init() {
   document.addEventListener('change', handleChange);
   document.addEventListener('submit', handleSubmit);
   bindWidgetDragAndDrop();
-  bindObysMagneticButtons();
+  bindObysAmbientAndCursorReveal();
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
