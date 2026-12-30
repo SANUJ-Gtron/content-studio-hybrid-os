@@ -18,7 +18,7 @@ services:
       - key: START_CLEAN
         value: "true"
       - key: DEFAULT_APP_MODE
-        value: "live"
+        value: "demo"
       - key: AUTOPILOT_ENABLED
         value: "true"
       - key: APP_BASE_URL

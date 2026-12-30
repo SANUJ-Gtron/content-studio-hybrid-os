@@ -886,7 +886,7 @@ export function runLocalMasterAgentCommand(rawCommand, state) {
   const actions = [];
   if (/\b(live mode|go live|production mode|switch to live|live on|live karo|live chalu)\b/i.test(lower)) {
     actions.push({ type: 'set_app_mode', mode: 'live' });
-  } else if (/\b(demo mode|try mode|sandbox|switch to demo|switch to try|demo on|try karo)\b/i.test(lower)) {
+  } else if (/\b(demo mode|try mode|dry mode|dry run|sandbox|switch to demo|switch to try|switch to dry|demo on|try karo|dry karo)\b/i.test(lower)) {
     actions.push({ type: 'set_app_mode', mode: 'demo' });
   }
 

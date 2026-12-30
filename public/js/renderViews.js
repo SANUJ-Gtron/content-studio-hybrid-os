@@ -62,7 +62,7 @@ export function renderStatusRibbon(state, ui = {}) {
   const activeMarket = ui.marketWindow?.activeMarket || (cur === 'USD' ? 'GLOBAL_USD' : 'INDIA_UPI');
 
   return `
-    <span class="ribbon-pill">${isLive ? '<strong style="color:var(--emerald);">● LIVE MODE</strong>' : '<strong style="color:var(--amber);">TRY / DEMO</strong>'}</span>
+    <span class="ribbon-pill">${isLive ? '<strong style="color:var(--emerald);">● LIVE MODE</strong>' : '<strong style="color:var(--amber);">🧪 DRY / TRY</strong>'}</span>
     <button type="button" class="ribbon-pill" style="cursor:pointer;" data-action="cycle-market-mode" title="Click to switch AUTO_TIMEZONE / GLOBAL_USD / INDIA_UPI">
       🌐 Market: <strong>${escapeHtml(mMode === 'AUTO_TIMEZONE' ? `AUTO → ${activeMarket === 'GLOBAL_USD' ? 'Global $' : 'India ₹'}` : mMode)}</strong>
     </button>
@@ -170,7 +170,7 @@ export function renderAnalyticsTab(state, ui) {
       ${renderEditorialHeroSvg()}
       <div style="position:relative; z-index:1; max-width:660px;">
         <div class="btn-row" style="margin-bottom:8px;">
-          <span class="badge ${isLive ? 'badge-green' : 'badge-amber'}">${isLive ? '● LIVE PRODUCTION MODE' : '🧪 TRY / DEMO SANDBOX'}</span>
+          <span class="badge ${isLive ? 'badge-green' : 'badge-amber'}">${isLive ? '● LIVE PRODUCTION MODE' : '🧪 DRY / TRY MODE (SANDBOX)'}</span>
           <span class="badge badge-gold">Genuine: ${counts.totalGenuine} · Demo: ${counts.totalDemo}</span>
           ${ui.marketWindow?.windowLabel ? `<span class="badge badge-sky">${escapeHtml(ui.marketWindow.windowLabel)}</span>` : ''}
         </div>
@@ -1061,10 +1061,10 @@ export function renderApiTab(state, ui) {
       <div>
         ${isLive
           ? `<strong>● LIVE MODE ACTIVE:</strong> Real configured relays armed · <strong>${totalReadyToEmail}</strong> real prospect email(s) ready · Auto-Pilot: <strong>${ap.enabled ? 'ON ●' : 'PAUSED'}</strong>${ui.marketWindow?.windowLabel ? ` · ${escapeHtml(ui.marketWindow.windowLabel)}` : ''}.`
-          : '<strong>🧪 TRY / DEMO MODE (Safe Sandbox):</strong> All email batches and webhook tests run safely in local simulation — ZERO real outbound emails or live payments are triggered.'}
+          : '<strong>🧪 DRY / TRY MODE (Safe Sandbox):</strong> All email batches and webhook tests run safely in local dry-run simulation — ZERO real outbound emails or live payments are triggered.'}
       </div>
       <button type="button" class="btn btn-sm ${isLive ? 'btn-ghost' : 'btn-emerald'}" data-action="toggle-app-mode">
-        ${isLive ? 'Switch to Try / Demo' : 'Switch to ● LIVE Mode'}
+        ${isLive ? 'Switch to Dry / Try Mode' : 'Switch to ● LIVE Mode'}
       </button>
     </div>
 
@@ -1744,13 +1744,13 @@ export function renderAppTab(state, ui) {
         <div class="card-header">
           <h3 class="card-title">⚡ Global Environment Mode</h3>
           <span class="badge ${isLive ? 'badge-green' : 'badge-amber'}" id="settings-mode-badge">
-            ${isLive ? '● LIVE MODE' : '🧪 TRY / DEMO MODE'}
+            ${isLive ? '● LIVE MODE' : '🧪 DRY / TRY MODE'}
           </span>
         </div>
-        <p class="muted">Switch between safe sandbox testing and real live production execution across every tab and agent.</p>
+        <p class="muted">Switch between safe Dry-Run sandbox testing and real live production execution across every tab and agent.</p>
         <div class="grid-2 mt-sm">
           <button type="button" class="btn ${!isLive ? 'btn-gold' : 'btn-ghost'}" id="btn-set-mode-demo" data-action="set-app-mode" data-mode="demo">
-            🧪 TRY / DEMO MODE
+            🧪 DRY / TRY MODE
           </button>
           <button type="button" class="btn ${isLive ? 'btn-emerald' : 'btn-outline'}" id="btn-set-mode-live" data-action="set-app-mode" data-mode="live">
             ● LIVE MODE
@@ -1758,8 +1758,8 @@ export function renderAppTab(state, ui) {
         </div>
         <div class="helper-hint mt-sm">
           ${isLive
-            ? '<strong>LIVE MODE:</strong> Real configured APIs/webhooks active (Gemini, Brevo/Resend/Gmail/SMTP, Meta, Razorpay). Demo webhook simulations are strictly blocked.'
-            : '<strong>TRY / DEMO MODE:</strong> Safe sandbox for testing outreach, failover batches, lead hunts, and AI replies. Blocks accidental real outbound emails &amp; payment triggers.'}
+            ? '<strong>LIVE MODE:</strong> Real configured APIs/webhooks active (Gemini, Gmail Relay/Brevo/Resend/SMTP, Meta, Razorpay, Stripe/Wise). Demo simulations are strictly blocked.'
+            : '<strong>DRY / TRY MODE (Safe Sandbox):</strong> Safe dry-run mode for testing outreach, failover batches, lead hunts, and AI replies. Blocks accidental real outbound emails &amp; payment triggers until you switch to LIVE.'}
         </div>
       </article>
 

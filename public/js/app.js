@@ -441,7 +441,7 @@ function renderApp() {
     modeBtn.setAttribute('aria-pressed', isLive ? 'true' : 'false');
   }
   if (modeLabel) {
-    modeLabel.textContent = isLive ? 'LIVE' : 'TRY / DEMO';
+    modeLabel.textContent = isLive ? 'LIVE' : 'DRY / TRY';
   }
 
   const cur = appState.settings?.activeCurrency || 'INR';
