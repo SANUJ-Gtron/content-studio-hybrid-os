@@ -7,6 +7,7 @@ import { loadEnv } from './config/env.js';
 import { StateStore } from './services/store.js';
 import { createApiRouter } from './routes/api.js';
 import { createWebhookRouter } from './routes/webhooks.js';
+import { createPortalRouter } from './routes/portal.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -14,14 +15,14 @@ const PUBLIC_DIR = path.resolve(__dirname, '../public');
 
 export function createApp({ env: customEnv = null, store: customStore = null, inMemory = false, fetchFn } = {}) {
   const env = customEnv || loadEnv();
-  const store = customStore || new StateStore({ filePath: env.STATE_FILE_PATH, env, inMemory });
+  const store = customStore || new StateStore({ filePath: env.STATE_FILE_PATH, env, inMemory, fetchFn });
 
   const app = express();
   app.set('trust proxy', 1);
 
   app.use(
     helmet({
-      contentSecurityPolicy: false, // Allows Google Fonts & local standalone PWA manifest cleanly
+      contentSecurityPolicy: false, // Allows local standalone PWA manifest & client portal inline styling cleanly
       crossOriginEmbedderPolicy: false
     })
   );
@@ -38,8 +39,9 @@ export function createApp({ env: customEnv = null, store: customStore = null, in
   );
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
-  // Mount policy-compliant webhooks and REST API
-  app.use('/webhook', createWebhookRouter({ store, env }));
+  // Mount policy-compliant webhooks, client demo/handover portal, and REST API
+  app.use('/webhook', createWebhookRouter({ store, env, fetchFn }));
+  app.use('/portal', createPortalRouter({ store, env, fetchFn }));
   app.use('/api', createApiRouter({ store, env, fetchFn }));
 
   // Serve static PWA frontend
@@ -50,9 +52,9 @@ export function createApp({ env: customEnv = null, store: customStore = null, in
     })
   );
 
-  // SPA fallback ONLY for non-API/non-webhook GET routes (avoids masking missing API routes)
+  // SPA fallback ONLY for non-API/non-webhook/non-portal GET routes
   app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api/') || req.path.startsWith('/webhook/')) {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/webhook/') || req.path.startsWith('/portal/')) {
       return res.status(404).json({ ok: false, error: 'Endpoint not found.' });
     }
     res.sendFile(path.join(PUBLIC_DIR, 'index.html'), (err) => {

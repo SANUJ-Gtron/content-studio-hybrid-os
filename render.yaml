@@ -16,12 +16,30 @@ services:
       - key: GEMINI_MODEL
         value: gemini-2.5-flash
       - key: START_CLEAN
-        value: "false"
+        value: "true"
+      - key: DEFAULT_APP_MODE
+        value: "live"
+      - key: AUTOPILOT_ENABLED
+        value: "true"
+      - key: APP_BASE_URL
+        sync: false
+      - key: DEFAULT_UPI_ID
+        sync: false
+      - key: DEFAULT_SENDER_EMAILS
+        sync: false
       - key: WEBHOOK_SECRET
         generateValue: true
       - key: CRON_SECRET
         generateValue: true
       - key: GEMINI_API_KEY
+        sync: false
+      - key: SERPER_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
         sync: false
       - key: GAS_EMAIL_RELAY_URL
         sync: false
@@ -40,4 +58,10 @@ services:
       - key: META_VERIFY_TOKEN
         sync: false
       - key: META_APP_SECRET
+        sync: false
+      - key: META_IG_ACCESS_TOKEN
+        sync: false
+      - key: META_WA_ACCESS_TOKEN
+        sync: false
+      - key: META_WA_PHONE_NUMBER_ID
         sync: false

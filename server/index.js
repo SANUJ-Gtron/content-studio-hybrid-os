@@ -5,6 +5,15 @@ import { runAutoPilotCycle } from './services/emailRotation.js';
 const env = loadEnv();
 const app = createApp({ env });
 
+// Hydrate optional Upstash Redis cloud persistence before accepting traffic (Render Free survival!)
+if (app.locals.store?._hasRemoteCloud?.()) {
+  app.locals.store.hydrateFromRemote()
+    .then((r) => {
+      if (r?.hydrated) console.log('[Persistence] Hydrated saved workspace state from Upstash Redis Cloud.');
+    })
+    .catch(() => {});
+}
+
 let autoPilotRunning = false;
 const schedulerTimer = setInterval(async () => {
   if (autoPilotRunning) return;
@@ -13,10 +22,10 @@ const schedulerTimer = setInterval(async () => {
     const store = app.locals.store;
     const state = store.getState();
     const res = await runAutoPilotCycle({ state, env });
-    if (!res.skipped || res.capsReset || (res.heal?.healedInboxes || 0) > 0) {
+    if (!res.skipped || res.capsReset || (res.heal?.healedInboxes || 0) > 0 || (res.huntedCount || 0) > 0) {
       store.update(() => {});
-      if (res.sentCount > 0) {
-        console.log(`[Auto-Pilot] Dispatched ${res.sentCount} live cold email(s).`);
+      if (res.sentCount > 0 || res.followUpsSent > 0 || res.huntedCount > 0) {
+        console.log(`[Auto-Pilot] Hunted ${res.huntedCount || 0}, sent ${res.sentCount || 0} email(s), ${res.followUpsSent || 0} follow-up(s).`);
       }
     }
   } catch (err) {

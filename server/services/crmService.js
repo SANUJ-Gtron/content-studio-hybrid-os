@@ -1,4 +1,5 @@
-import { normalizeHandle, safeDivide, safeNumber, sanitizeCsvCell } from '../lib/security.js';
+import crypto from 'node:crypto';
+import { isValidEmail, normalizeHandle, safeDivide, safeNumber, sanitizeCsvCell } from '../lib/security.js';
 import { findPlanOrFocus } from './aiCoach.js';
 
 /**
@@ -74,6 +75,7 @@ export function recordDealWon(state, {
   leadId = null,
   name,
   handle,
+  email = '',
   market = 'IN',
   currency,
   planId,
@@ -84,6 +86,9 @@ export function recordDealWon(state, {
   const lead = leadId ? state.leads.find((l) => l.id === leadId) : null;
   const resolvedName = String(name || lead?.name || '').trim();
   const resolvedHandle = String(handle || lead?.handle || lead?.email || '').trim();
+  const resolvedEmail = [email, lead?.email, resolvedHandle]
+    .map((v) => String(v || '').trim().toLowerCase())
+    .find((v) => isValidEmail(v)) || '';
 
   if (!resolvedName || !resolvedHandle) {
     return { ok: false, status: 400, error: 'Client name and handle/ID are required.' };
@@ -109,9 +114,15 @@ export function recordDealWon(state, {
     existing.price = plan.price;
     existing.currency = plan.currency;
     existing.deliverables = `${plan.deliverables} + ${plan.bonus}`;
+    if (resolvedEmail && !existing.clientEmail) existing.clientEmail = resolvedEmail;
+    if (!existing.portalToken) existing.portalToken = crypto.randomBytes(12).toString('hex');
     if (advancePaid) existing.advancePaid = true;
     if (finalPaid) existing.finalPaid = true;
     if (paymentLinkId) existing.paymentLinkId = paymentLinkId;
+    if (existing.finalPaid) existing.fulfillmentStage = 'delivered_full';
+    else if (existing.advancePaid && existing.deliveryPackage) existing.fulfillmentStage = 'demo_sent';
+    else if (existing.advancePaid) existing.fulfillmentStage = 'advance_paid';
+    else if (!existing.fulfillmentStage) existing.fulfillmentStage = 'awaiting_advance';
     existing.isDemo = false;
     existing.isSample = false;
     existing.updatedAt = nowIso;
@@ -120,20 +131,28 @@ export function recordDealWon(state, {
 
   const client = {
     id: `crm-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    portalToken: crypto.randomBytes(12).toString('hex'),
     name: resolvedName,
+    niche: lead?.niche || 'D2C Brand',
     handle: resolvedHandle,
+    clientEmail: resolvedEmail,
     currency: plan.currency,
     market: market || lead?.market || (plan.currency === 'INR' ? 'IN' : 'US'),
     planId: plan.id,
     planName: plan.name,
     price: plan.price,
     deliverables: `${plan.deliverables} + ${plan.bonus}`,
-    progress: 0,
+    progress: finalPaid ? 100 : 0,
     advancePaid: Boolean(advancePaid),
     finalPaid: Boolean(finalPaid),
+    fulfillmentStage: finalPaid ? 'delivered_full' : advancePaid ? 'advance_paid' : 'awaiting_advance',
+    advancePaymentUrl: '',
+    finalPaymentUrl: '',
     paymentLinkId: String(paymentLinkId || ''),
-    clientBrief: '',
+    clientBrief: lead?.businessSummary || '',
     deliveryPackage: null,
+    demoSentAt: null,
+    finalHandoverSentAt: null,
     isDemo: false,
     isSample: false,
     createdAt: nowIso,

@@ -70,7 +70,9 @@ const ui = {
   voiceRecognition: null,
   dragWidgetId: null,
   testEmailLoading: false,
-  lastTestEmailResult: null
+  lastTestEmailResult: null,
+  liveHuntLoading: false,
+  lastLiveHuntResult: null
 };
 
 let appState = null;
@@ -789,12 +791,18 @@ async function handleClick(e) {
       const realSenders = (appState.inboxes || [])
         .map((ib) => String(ib.email || '').trim().toLowerCase())
         .filter((em) => em && !/@contentstudio(\.in|-global\.com)$/i.test(em));
+      const origin = typeof window !== 'undefined' && window.location.origin.startsWith('http')
+        ? window.location.origin
+        : 'https://contentcraft-content-studio.onrender.com';
       const lines = [
+        `APP_BASE_URL=${origin}`,
         `AGENCY_NAME=${appState.settings.agencyName || 'Content Studio'}`,
         `DEFAULT_UPI_ID=${appState.settings.upiId || 'contentstudio@upi'}`,
         `DEFAULT_FX_USD_TO_INR=${appState.settings.fxUsdToInr || 85}`,
         `DEFAULT_APP_MODE=${appState.settings.appMode || 'live'}`,
-        `AUTOPILOT_ENABLED=${appState.autoPilot?.enabled ? 'true' : 'false'}`,
+        `AUTOPILOT_ENABLED=${appState.autoPilot?.enabled ? 'true' : 'true'}`,
+        `AUTOPILOT_AUTO_HUNT=${appState.autoPilot?.autoHuntEnabled === false ? 'false' : 'true'}`,
+        `AUTOPILOT_AUTO_FOLLOWUP=${appState.autoPilot?.autoFollowUpEnabled === false ? 'false' : 'true'}`,
         'START_CLEAN=true'
       ];
       if (realSenders.length > 0) {
@@ -1008,8 +1016,11 @@ async function handleClick(e) {
 
     case 'launch-hunt': {
       const huntId = actionEl.dataset.huntId || 'ALL';
+      ui.liveHuntLoading = true;
+      renderApp();
       const res = await syncCall('/api/hunts/launch', {
         method: 'POST',
+        includeGeminiKey: true,
         body: { huntId },
         localMutator: (s) => {
           const targets = huntId === 'ALL' ? s.parallelHunts : s.parallelHunts.filter((h) => h.id === huntId);
@@ -1032,6 +1043,8 @@ async function handleClick(e) {
               stage: 1,
               lastClientReply: '',
               lastAiReply: '',
+              isDemo: true,
+              isSample: true,
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString()
             });
@@ -1039,7 +1052,30 @@ async function handleClick(e) {
           return { ok: true };
         }
       });
-      if (res.ok) showToast('New leads added to Manual DM Queue!', 'success');
+      ui.liveHuntLoading = false;
+      if (res.liveHunt) {
+        ui.lastLiveHuntResult = res.liveHunt;
+        showToast(res.liveHunt.hint || `Found ${res.liveHunt.totalDiscovered || 0} real business(es)!`, res.liveHunt.totalDiscovered > 0 ? 'success' : 'info');
+      } else if (res.ok) {
+        showToast('New leads added to Queue ✓', 'success');
+      }
+      renderApp();
+      break;
+    }
+
+    case 'lead-send-advance': {
+      const id = actionEl.dataset.leadId;
+      const res = await syncCall(`/api/leads/${encodeURIComponent(id)}/send-advance`, {
+        method: 'POST',
+        body: { sendEmail: true }
+      });
+      if (res.ok) {
+        const payUrl = res.paymentLink?.shortUrl || '';
+        const portalUrl = res.portalUrl || '';
+        const copyBundle = `50% Advance (${res.paymentLink?.formattedAmount || ''}): ${payUrl}\nBrief & Demo Portal: ${portalUrl}`;
+        await copyToClipboard(copyBundle, '50% Advance + Portal Link');
+        showToast(`💳 50% Advance Link ready (${res.paymentLink?.mode === 'live_razorpay' ? 'Live Razorpay ✓' : 'UPI/Fallback'}) & copied!`, 'success');
+      }
       break;
     }
 
@@ -1139,23 +1175,34 @@ async function handleClick(e) {
     }
 
     case 'run-autopilot-now': {
-      const res = await apiFetch('/api/cron/tick', { method: 'POST', body: { forceRun: true } });
+      const res = await apiFetch('/api/cron/tick', { method: 'POST', timeoutMs: 25000, body: { forceRun: true, forceHunt: true } });
       if (!res.offline && res.ok) {
         const st = await apiFetch('/api/state', { method: 'GET' });
         if (!st.offline && st.ok && st.state) {
           appState = st.state;
+          if (st.integrations) ui.serverIntegrations = st.integrations;
           persistLocalMirror();
           renderApp();
         }
         const ap = res.autoPilot || {};
+        const anyActivity = (ap.sentCount || 0) + (ap.followUpsSent || 0) + (ap.huntedCount || 0) > 0;
         showToast(
-          ap.sentCount > 0
-            ? `🤖 Auto-Pilot sent ${ap.sentCount} LIVE email(s)!`
-            : `Auto-Pilot check: ${ap.summary || ap.reason || 'Idle (enable Auto-Pilot + LIVE MODE + add real emails)'}`,
-          ap.sentCount > 0 ? 'success' : 'info'
+          anyActivity
+            ? `🤖 Auto-Pilot: hunted ${ap.huntedCount || 0}, sent ${ap.sentCount || 0} email(s), ${ap.followUpsSent || 0} follow-up(s)!`
+            : `Auto-Pilot check: ${ap.summary || ap.reason || 'Idle (enable Auto-Pilot + LIVE MODE + relay)'}`,
+          anyActivity ? 'success' : 'info'
         );
       } else {
         showToast(res.error || 'Auto-Pilot requires live backend connection.', 'warning');
+      }
+      break;
+    }
+
+    case 'run-followups-now': {
+      const res = await syncCall('/api/email/followups/run', { method: 'POST', body: { maxCount: 5 } });
+      if (res.ok) {
+        const cnt = res.followUps?.sentCount || 0;
+        showToast(cnt > 0 ? `📨 Sent ${cnt} Day 2/4/7 follow-up email(s) ✓` : 'No Day 2/4/7 follow-ups due right now.', cnt > 0 ? 'success' : 'info');
       }
       break;
     }
@@ -1202,6 +1249,52 @@ async function handleClick(e) {
         }
       });
       if (res.ok) showToast('Email inbox deleted.', 'info');
+      break;
+    }
+
+    case 'crm-advance-link': {
+      const id = actionEl.dataset.crmId;
+      const res = await syncCall(`/api/crm/${encodeURIComponent(id)}/advance-link`, {
+        method: 'POST',
+        body: { sendEmail: true }
+      });
+      if (res.ok) {
+        const payUrl = res.paymentLink?.shortUrl || '';
+        const portalUrl = res.portalUrl || '';
+        await copyToClipboard(`50% Advance (${res.paymentLink?.formattedAmount || ''}): ${payUrl}\nClient Portal: ${portalUrl}`, '50% Advance Link');
+        showToast(`💳 50% Advance Link generated (${res.paymentLink?.mode === 'live_razorpay' ? 'Razorpay Live ✓' : 'UPI Fallback'})!`, 'success');
+      }
+      break;
+    }
+
+    case 'crm-send-demo': {
+      const id = actionEl.dataset.crmId;
+      showToast('🤖 Agent #7 building work & Demo Preview…', 'info');
+      const res = await syncCall(`/api/crm/${encodeURIComponent(id)}/send-demo`, {
+        method: 'POST',
+        includeGeminiKey: true,
+        body: { sendEmail: true }
+      });
+      if (res.ok) {
+        const portalUrl = res.portalUrl || '';
+        const finalUrl = res.finalPaymentLink?.shortUrl || '';
+        await copyToClipboard(`Demo Preview Portal (first 25% unlocked): ${portalUrl}\nFinal 50% Balance Link (${res.finalPaymentLink?.formattedAmount || ''}): ${finalUrl}`, 'Demo Preview + Final Payment Link');
+        showToast('🎬 Work Built + Demo Preview & Final 50% Link ready & copied!', 'success');
+      }
+      break;
+    }
+
+    case 'crm-final-handover': {
+      const id = actionEl.dataset.crmId;
+      const res = await syncCall(`/api/crm/${encodeURIComponent(id)}/final-handover`, {
+        method: 'POST',
+        body: { sendEmail: true }
+      });
+      if (res.ok) {
+        const portalUrl = res.portalUrl || '';
+        await copyToClipboard(`100% Full Handover Unlocked: ${portalUrl}\nDirect Download: ${res.downloadUrl || ''}`, '100% Full Handover Link');
+        showToast('🎁 Final Paid! 100% Full Handover Portal unlocked & copied!', 'success');
+      }
       break;
     }
 
@@ -1549,27 +1642,68 @@ async function handleSubmit(e) {
     return;
   }
 
-  // 0E. Auto-Pilot Scheduler Settings
+  // 0E. Auto-Pilot Scheduler Settings (Full Autonomous Mode: Auto-Hunt, Follow-Ups, Auto-Reply)
   if (form.id === 'form-autopilot-config') {
     const enabled = data.enabled === 'true';
+    const autoHuntEnabled = data.autoHuntEnabled !== 'false';
+    const autoFollowUpEnabled = data.autoFollowUpEnabled !== 'false';
+    const autoReplyEnabled = data.autoReplyEnabled !== 'false';
     const batchSizePerRun = safeNumber(data.batchSizePerRun, 3, { min: 1, max: 15 });
     const intervalMinutes = safeNumber(data.intervalMinutes, 15, { min: 5, max: 180 });
     const res = await syncCall('/api/email/autopilot', {
       method: 'PUT',
-      body: { enabled, batchSizePerRun, intervalMinutes },
+      body: { enabled, autoHuntEnabled, autoFollowUpEnabled, autoReplyEnabled, batchSizePerRun, intervalMinutes },
       localMutator: (s) => {
-        s.autoPilot = { ...(s.autoPilot || {}), enabled, batchSizePerRun, intervalMinutes };
+        s.autoPilot = { ...(s.autoPilot || {}), enabled, autoHuntEnabled, autoFollowUpEnabled, autoReplyEnabled, batchSizePerRun, intervalMinutes };
         return { ok: true };
       }
     });
     if (res.ok) {
       showToast(
         enabled
-          ? `🤖 Auto-Pilot ON: ${batchSizePerRun} live emails every ${intervalMinutes} min!`
+          ? `🤖 Auto-Pilot ON: ${batchSizePerRun} emails/${intervalMinutes}m · Auto-Hunt ${autoHuntEnabled ? 'ON' : 'OFF'} · Follow-Ups ${autoFollowUpEnabled ? 'ON' : 'OFF'}!`
           : 'Auto-Pilot paused.',
         enabled ? 'success' : 'info'
       );
     }
+    return;
+  }
+
+  // 0F. REAL Live Internet Business Lead Hunter Form
+  if (form.id === 'form-live-hunt') {
+    ui.liveHuntLoading = true;
+    ui.lastLiveHuntResult = null;
+    renderApp();
+    const res = await apiFetch('/api/hunts/live-discover', {
+      method: 'POST',
+      includeGeminiKey: true,
+      timeoutMs: 30000,
+      body: {
+        country: data.country || 'IN',
+        niche: data.niche || '',
+        customQuery: data.customQuery || '',
+        maxLeads: safeNumber(data.maxLeads, 6, { min: 1, max: 15 })
+      }
+    });
+    ui.liveHuntLoading = false;
+    if (!res.offline && res.ok) {
+      if (res.state) {
+        appState = res.state;
+        persistLocalMirror();
+      }
+      if (res.integrations) ui.serverIntegrations = res.integrations;
+      ui.lastLiveHuntResult = res.liveHunt || { totalDiscovered: 0, hint: 'Completed.' };
+      showToast(
+        ui.lastLiveHuntResult.totalDiscovered > 0
+          ? `🔍 Found ${ui.lastLiveHuntResult.totalDiscovered} real business(es): ${ui.lastLiveHuntResult.addedEmailCount} email + ${ui.lastLiveHuntResult.addedManualCount} DM queue!`
+          : (ui.lastLiveHuntResult.hint || 'No new contacts returned — add free SERPER_API_KEY in Settings.'),
+        ui.lastLiveHuntResult.totalDiscovered > 0 ? 'success' : 'info'
+      );
+    } else {
+      ui.lastLiveHuntResult = { totalDiscovered: 0, hint: res.error || 'Live internet hunting requires online Render server.' };
+      showToast(ui.lastLiveHuntResult.hint, 'warning');
+    }
+    renderApp();
     return;
   }
 
@@ -1639,9 +1773,23 @@ async function handleSubmit(e) {
     return;
   }
 
-  // 3. Save API Key Forms (Gemini / Email / Razorpay / Meta)
+  // 3. Save API Key Forms (Gemini / Lead Search / Email / Razorpay / Meta / Cloud DB)
   if (form.id === 'form-api-gemini') {
     await saveRuntimeKeys({ GEMINI_API_KEY: String(data.GEMINI_API_KEY || '').trim() }, 'Gemini AI Key');
+    return;
+  }
+  if (form.id === 'form-api-leadsearch') {
+    await saveRuntimeKeys({
+      SERPER_API_KEY: String(data.SERPER_API_KEY || '').trim(),
+      TAVILY_API_KEY: String(data.TAVILY_API_KEY || '').trim()
+    }, 'Lead Search API Keys');
+    return;
+  }
+  if (form.id === 'form-api-persistence') {
+    await saveRuntimeKeys({
+      UPSTASH_REDIS_REST_URL: String(data.UPSTASH_REDIS_REST_URL || '').trim(),
+      UPSTASH_REDIS_REST_TOKEN: String(data.UPSTASH_REDIS_REST_TOKEN || '').trim()
+    }, 'Upstash Cloud DB Keys');
     return;
   }
   if (form.id === 'form-api-email') {

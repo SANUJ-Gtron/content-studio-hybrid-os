@@ -653,12 +653,18 @@ export function createInitialState(env = {}) {
     emailOutboxQueue: [],
     autoPilot: {
       enabled: Boolean(env.AUTOPILOT_ENABLED),
+      autoHuntEnabled: env.AUTOPILOT_AUTO_HUNT !== false,
+      autoFollowUpEnabled: env.AUTOPILOT_AUTO_FOLLOWUP !== false,
+      autoReplyEnabled: env.AUTOPILOT_AUTO_REPLY !== false,
       intervalMinutes: env.AUTOPILOT_INTERVAL_MINUTES || 15,
       batchSizePerRun: env.AUTOPILOT_BATCH_SIZE || 3,
       lastRunAt: null,
+      lastHuntAt: null,
       lastCapResetDate: nowIso.slice(0, 10),
-      lastRunSummary: 'Auto-Pilot paused. Queue real prospect emails, test 1 email, then turn Auto-Pilot ON.',
-      totalAutoSent: 0
+      lastRunSummary: 'Auto-Pilot ready. Connect email relay + turn Auto-Pilot ON to automatically hunt real leads, send emails, follow up, and deliver client demos.',
+      totalAutoSent: 0,
+      totalFollowUpsSent: 0,
+      totalAutoHunted: 0
     },
     emailFailoverLog: [
       {

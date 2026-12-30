@@ -57,6 +57,12 @@ export function loadEnv(source = process.env) {
     GEMINI_MODEL: parseNonEmptyString(source.GEMINI_MODEL, 'gemini-2.5-flash'),
     GEMINI_TIMEOUT_MS: parsePositiveInt(source.GEMINI_TIMEOUT_MS, 10000, { min: 1000, max: 60000 }),
 
+    SERPER_API_KEY: parseNonEmptyString(source.SERPER_API_KEY, ''),
+    TAVILY_API_KEY: parseNonEmptyString(source.TAVILY_API_KEY, ''),
+
+    UPSTASH_REDIS_REST_URL: parseNonEmptyString(source.UPSTASH_REDIS_REST_URL, '').replace(/\/+$/, ''),
+    UPSTASH_REDIS_REST_TOKEN: parseNonEmptyString(source.UPSTASH_REDIS_REST_TOKEN, ''),
+
     GAS_EMAIL_RELAY_URL: parseNonEmptyString(source.GAS_EMAIL_RELAY_URL, ''),
     GAS_EMAIL_RELAY_SECRET: parseNonEmptyString(source.GAS_EMAIL_RELAY_SECRET, ''),
     BREVO_API_KEY: parseNonEmptyString(source.BREVO_API_KEY, ''),
@@ -84,6 +90,9 @@ export function loadEnv(source = process.env) {
     DEFAULT_APP_MODE: parseNonEmptyString(source.DEFAULT_APP_MODE, 'demo').toLowerCase() === 'live' ? 'live' : 'demo',
     DEFAULT_SENDER_EMAILS: parseNonEmptyString(source.DEFAULT_SENDER_EMAILS, ''),
     AUTOPILOT_ENABLED: parseNonEmptyString(source.AUTOPILOT_ENABLED, 'false').toLowerCase() === 'true',
+    AUTOPILOT_AUTO_HUNT: parseNonEmptyString(source.AUTOPILOT_AUTO_HUNT, 'true').toLowerCase() !== 'false',
+    AUTOPILOT_AUTO_FOLLOWUP: parseNonEmptyString(source.AUTOPILOT_AUTO_FOLLOWUP, 'true').toLowerCase() !== 'false',
+    AUTOPILOT_AUTO_REPLY: parseNonEmptyString(source.AUTOPILOT_AUTO_REPLY, 'true').toLowerCase() !== 'false',
     AUTOPILOT_INTERVAL_MINUTES: parsePositiveInt(source.AUTOPILOT_INTERVAL_MINUTES, 15, { min: 5, max: 180 }),
     AUTOPILOT_BATCH_SIZE: parsePositiveInt(source.AUTOPILOT_BATCH_SIZE, 3, { min: 1, max: 15 }),
     STATE_FILE_PATH: parseNonEmptyString(
@@ -101,14 +110,25 @@ export function loadEnv(source = process.env) {
  * Never exposes any actual keys, tokens, or passwords.
  */
 export function getIntegrationStatus(env = loadEnv()) {
+  const hasUpstash = Boolean(env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN);
   return {
     gemini: {
       configured: Boolean(env.GEMINI_API_KEY),
       model: env.GEMINI_MODEL,
       fallbackReady: true
     },
+    leadSearch: {
+      serperConfigured: Boolean(env.SERPER_API_KEY),
+      tavilyConfigured: Boolean(env.TAVILY_API_KEY),
+      freeOpenDirectoryReady: true
+    },
+    persistence: {
+      upstashRedisConfigured: hasUpstash,
+      mode: hasUpstash ? 'upstash_redis_cloud' : 'local_json_ephemeral'
+    },
     emailRelays: {
       gasHttpsRelay: Boolean(env.GAS_EMAIL_RELAY_URL),
+      gasSecretSet: Boolean(env.GAS_EMAIL_RELAY_SECRET),
       brevoApi: Boolean(env.BREVO_API_KEY),
       resendApi: Boolean(env.RESEND_API_KEY),
       smtpFallback: Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS),
@@ -128,6 +148,13 @@ export function getIntegrationStatus(env = loadEnv()) {
     },
     cron: {
       secretProtected: Boolean(env.CRON_SECRET)
+    },
+    startup: {
+      defaultAppMode: env.DEFAULT_APP_MODE,
+      startClean: env.START_CLEAN,
+      defaultSenderEmailsSet: Boolean(env.DEFAULT_SENDER_EMAILS),
+      autoPilotBootEnabled: env.AUTOPILOT_ENABLED,
+      appBaseUrl: env.APP_BASE_URL
     }
   };
 }

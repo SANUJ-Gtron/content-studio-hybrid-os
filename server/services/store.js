@@ -2,15 +2,89 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createInitialState } from '../data/defaults.js';
 
+const REMOTE_STATE_KEY = 'content_studio_hybrid_os_state_v3';
+
 /**
  * Atomic JSON state store with automatic directory creation, corrupted-file recovery,
+ * optional Upstash Redis REST cloud persistence (zero-cost Render Free survival across redeploys!),
  * and clean in-memory mode for unit tests or read-only serverless environments.
  */
 export class StateStore {
-  constructor({ filePath = null, env = {}, inMemory = false } = {}) {
+  constructor({ filePath = null, env = {}, inMemory = false, fetchFn = globalThis.fetch } = {}) {
     this.filePath = inMemory ? null : filePath;
     this.env = env;
+    this.inMemory = inMemory;
+    this.fetchFn = fetchFn;
+    this._remoteSyncTimer = null;
+    this.remoteHydrated = false;
     this.state = this._load();
+  }
+
+  _hasRemoteCloud() {
+    return Boolean(this.env?.UPSTASH_REDIS_REST_URL && this.env?.UPSTASH_REDIS_REST_TOKEN && typeof this.fetchFn === 'function');
+  }
+
+  async hydrateFromRemote() {
+    if (!this._hasRemoteCloud()) return { ok: false, skipped: true };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    try {
+      const res = await this.fetchFn(`${this.env.UPSTASH_REDIS_REST_URL}/get/${encodeURIComponent(REMOTE_STATE_KEY)}`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${this.env.UPSTASH_REDIS_REST_TOKEN}` },
+        signal: controller.signal
+      });
+      if (!res.ok) return { ok: false, status: res.status };
+      const data = await res.json().catch(() => null);
+      if (data && typeof data.result === 'string' && data.result.trim()) {
+        const parsed = JSON.parse(data.result);
+        if (parsed && typeof parsed === 'object' && Array.isArray(parsed.plans)) {
+          this.state = this._hydrateMissingKeys(parsed);
+          this._persistLocal(this.state);
+          this.remoteHydrated = true;
+          return { ok: true, hydrated: true };
+        }
+      }
+      this.remoteHydrated = true;
+      return { ok: true, hydrated: false };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Remote hydrate failed' };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async syncToRemoteNow() {
+    if (!this._hasRemoteCloud()) return { ok: false, skipped: true };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    try {
+      const payload = JSON.stringify(this.state);
+      const res = await this.fetchFn(`${this.env.UPSTASH_REDIS_REST_URL}/set/${encodeURIComponent(REMOTE_STATE_KEY)}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.env.UPSTASH_REDIS_REST_TOKEN}`,
+          'Content-Type': 'text/plain; charset=utf-8'
+        },
+        body: payload,
+        signal: controller.signal
+      });
+      return { ok: res.ok, status: res.status };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Remote sync failed' };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  _scheduleRemoteSync() {
+    if (!this._hasRemoteCloud()) return;
+    if (this._remoteSyncTimer) clearTimeout(this._remoteSyncTimer);
+    this._remoteSyncTimer = setTimeout(() => {
+      this._remoteSyncTimer = null;
+      this.syncToRemoteNow().catch(() => {});
+    }, 250);
+    this._remoteSyncTimer.unref?.();
   }
 
   _load() {
@@ -38,7 +112,7 @@ export class StateStore {
       }
     }
     const fresh = createInitialState(this.env);
-    this._persist(fresh);
+    this._persistLocal(fresh);
     return fresh;
   }
 
@@ -70,7 +144,7 @@ export class StateStore {
     };
   }
 
-  _persist(nextState) {
+  _persistLocal(nextState) {
     if (!this.filePath) return;
     try {
       const dir = path.dirname(this.filePath);
@@ -81,6 +155,11 @@ export class StateStore {
     } catch {
       // Never crash request on read-only filesystem; keep in-memory state intact
     }
+  }
+
+  _persist(nextState) {
+    this._persistLocal(nextState);
+    this._scheduleRemoteSync();
   }
 
   getState() {

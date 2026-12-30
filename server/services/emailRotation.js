@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { isAutomatedSender, isValidEmail, safeNumber } from '../lib/security.js';
 import { enforceBritishEnglish } from './aiCoach.js';
+import { runLiveLeadHunt } from './leadHunter.js';
 
 export const RECOMMENDED_MAX_DAILY_CAP = 50;
 export const CIRCUIT_BREAKER_THRESHOLD = 3;
@@ -574,27 +575,154 @@ export async function dispatchEmailBatch({
   };
 }
 
+const FOLLOWUP_DAYS = [2, 4, 7];
+
 /**
- * Runs one full Auto-Pilot automation cycle (used by BOTH the background timer in server/index.js
+ * Automated Day 2 / Day 4 / Day 7 Follow-Up Engine:
+ * Finds `Sent` real outbox prospects who have NOT replied, opted out, or closed won,
+ * and dispatches up to 3 polite, high-value follow-up nudges via safe multi-inbox rotation.
+ */
+export async function dispatchFollowUpEmails({
+  state,
+  maxCount = 3,
+  env = {},
+  simulate = false,
+  nowMs = Date.now(),
+  fetchFn = globalThis.fetch
+}) {
+  const limit = safeNumber(maxCount, 3, { min: 1, max: 15 });
+  const due = [];
+
+  for (const item of state.emailOutboxQueue || []) {
+    if (item.status !== 'Sent' || item.isDemo === true) continue;
+    if (item.replied || item.optedOut || item.closedWon) continue;
+    const stage = safeNumber(item.followUpStage, 0, { min: 0, max: 3 });
+    if (stage >= 3) continue;
+    const anchorIso = item.lastFollowUpAt || item.sentAt;
+    if (!anchorIso) continue;
+    const daysRequired = FOLLOWUP_DAYS[stage] - (stage > 0 ? FOLLOWUP_DAYS[stage - 1] : 0);
+    const elapsedDays = (nowMs - new Date(anchorIso).getTime()) / (86400 * 1000);
+    if (elapsedDays >= daysRequired) {
+      due.push({ item, nextStage: stage + 1, dayMark: FOLLOWUP_DAYS[stage] });
+      if (due.length >= limit) break;
+    }
+  }
+
+  if (due.length === 0) {
+    return { ok: true, sentCount: 0, items: [] };
+  }
+
+  const agencyName = state.settings?.agencyName || 'Content Studio';
+  const sentFollowUps = [];
+
+  for (const entry of due) {
+    normalizeInboxStatuses(state.inboxes || []);
+    const inbox = (state.inboxes || []).find((i) => i.status === 'SENDING NOW');
+    if (!inbox) break;
+
+    const { item, nextStage, dayMark } = entry;
+    const isUk = item.market === 'UK';
+    const isIn = item.market === 'IN';
+    const plan = state.plans.find((p) => p.isFocus && p.currency === (isIn ? 'INR' : 'USD')) || state.plans[0];
+    const priceLabel = plan.currency === 'USD' ? `$${plan.price}` : `₹${plan.price}`;
+
+    let subject = '';
+    let body = '';
+    if (nextStage === 1) {
+      subject = `Quick free sample for ${item.name}? (Day 2 follow-up)`;
+      body = isIn
+        ? `Hi ${item.name} team — bas quick check-in! Agar aap chahein toh aaj aapke 1 product ka FREE description + viral hook sample bana kar bhej dun? Pasand aaye toh hi ${plan.name} (${priceLabel}, 48h delivery) start karein — warna zero obligation.`
+        : `Hi ${item.name} team — quick follow-up! Happy to write 1 tailored FREE product description + viral hook sample for your ${item.niche} catalog today. Zero obligation — reply "SAMPLE" and I will send it right over.`;
+    } else if (nextStage === 2) {
+      subject = `+10% extra copy & 48h turnaround for ${item.name}`;
+      body = isIn
+        ? `Hello ${item.name} — hamare ${plan.name} (${priceLabel}) mein ${plan.deliverables} (+10% extra copy) + ${plan.bonus} sirf 48h mein ready hota hai, aur pehle live Demo Preview dekhne ke baad hi final 50% pay karna hota hai. Kya details share karun?`
+        : `Hello ${item.name} — our ${plan.name} (${priceLabel}) includes ${plan.deliverables} (+10% extra volume) + ${plan.bonus} in 48 hours, with a live Demo Preview before final payment. Would you like to see a quick sample for your store?`;
+    } else {
+      subject = `Closing the loop — ${item.name}`;
+      body = isIn
+        ? `Hi ${item.name} team — agar abhi copy/content priority nahi hai toh bilkul no problem! Aage kabhi 48h mein descriptions, hooks ya WhatsApp sales scripts chahiye hon toh bas reply kar dijiyega. Wishing your brand great sales!`
+        : `Hi ${item.name} team — looks like copy updates aren't a priority right now, so I'll close the loop here. Anytime you want fast 48h product copy, hooks, or DM scripts, feel free to reply. Wishing you strong sales ahead!`;
+    }
+
+    if (isUk) {
+      subject = enforceBritishEnglish(subject);
+      body = enforceBritishEnglish(body);
+    }
+
+    const delivery = await deliverEmailWithRelayFailover({
+      fromEmail: inbox.email,
+      fromName: agencyName,
+      toEmail: item.email,
+      subject,
+      body,
+      preferredTransport: inbox.transport || '',
+      env,
+      simulate,
+      fetchFn
+    });
+
+    if (delivery.ok) {
+      const nowIso = new Date(nowMs).toISOString();
+      inbox.sentToday += 1;
+      item.followUpStage = nextStage;
+      item.lastFollowUpAt = nowIso;
+      sentFollowUps.push({ email: item.email, dayMark, stage: nextStage, transport: delivery.transport });
+      normalizeInboxStatuses(state.inboxes || []);
+    }
+  }
+
+  if (sentFollowUps.length > 0) {
+    const fuAgent = (state.executionAgents || []).find((a) => a.id === 'exec-followup');
+    if (fuAgent) {
+      fuAgent.runsToday = safeNumber(fuAgent.runsToday, 0) + sentFollowUps.length;
+      fuAgent.lastRunAt = new Date(nowMs).toISOString();
+      fuAgent.outputSummary = `[${state.strategyDirective?.id}] Dispatched ${sentFollowUps.length} automated Day 2/4/7 follow-up(s) to non-replied prospects.`;
+    }
+  }
+
+  return { ok: true, sentCount: sentFollowUps.length, items: sentFollowUps };
+}
+
+/**
+ * Runs one full Autonomous Auto-Pilot cycle (used by BOTH the background timer in server/index.js
  * and external free cron pings to GET/POST /api/cron/tick):
  * 1. Auto-resets daily inbox caps when a new calendar date begins (or forceResetCaps === true).
  * 2. Auto-heals transient transport circuits.
- * 3. If LIVE MODE + Auto-Pilot ON + pending real prospect emails exist, sends a safe staggered batch!
+ * 3. If LIVE MODE + Auto-Pilot ON:
+ *    a) Auto-Hunts fresh real businesses online if pending email queue is empty & autoHuntEnabled is ON.
+ *    b) Sends staggered cold email batch across rotated inboxes with failover.
+ *    c) Dispatches due Day 2 / Day 4 / Day 7 follow-up emails when autoFollowUpEnabled is ON.
  */
-export async function runAutoPilotCycle({ state, env = {}, fetchFn = globalThis.fetch, forceResetCaps = false, bypassInterval = false }) {
-  const now = new Date();
+export async function runAutoPilotCycle({
+  state,
+  env = {},
+  fetchFn = globalThis.fetch,
+  lookupFn,
+  forceResetCaps = false,
+  bypassInterval = false,
+  forceHunt = false,
+  nowMs = Date.now()
+}) {
+  const now = new Date(nowMs);
   const nowIso = now.toISOString();
   const todayDate = nowIso.slice(0, 10);
 
   if (!state.autoPilot) {
     state.autoPilot = {
       enabled: false,
+      autoHuntEnabled: true,
+      autoFollowUpEnabled: true,
+      autoReplyEnabled: true,
       intervalMinutes: 15,
       batchSizePerRun: 3,
       lastRunAt: null,
+      lastHuntAt: null,
       lastCapResetDate: todayDate,
       lastRunSummary: 'Auto-Pilot initialized.',
-      totalAutoSent: 0
+      totalAutoSent: 0,
+      totalFollowUpsSent: 0,
+      totalAutoHunted: 0
     };
   }
 
@@ -608,43 +736,120 @@ export async function runAutoPilotCycle({ state, env = {}, fetchFn = globalThis.
   const heal = autoHealEmailSystem(state);
 
   if (state.settings?.appMode !== 'live') {
-    return { skipped: true, reason: 'TRY_DEMO_MODE', capsReset, heal, sentCount: 0 };
+    return { skipped: true, reason: 'TRY_DEMO_MODE', capsReset, heal, sentCount: 0, followUpsSent: 0, huntedCount: 0 };
   }
   if (!state.autoPilot.enabled) {
-    return { skipped: true, reason: 'AUTOPILOT_PAUSED', capsReset, heal, sentCount: 0 };
+    return { skipped: true, reason: 'AUTOPILOT_PAUSED', capsReset, heal, sentCount: 0, followUpsSent: 0, huntedCount: 0 };
   }
 
   const intervalMs = safeNumber(state.autoPilot.intervalMinutes, 15, { min: 5, max: 180 }) * 60 * 1000;
   if (!bypassInterval && state.autoPilot.lastRunAt) {
-    const elapsed = Date.now() - new Date(state.autoPilot.lastRunAt).getTime();
+    const elapsed = nowMs - new Date(state.autoPilot.lastRunAt).getTime();
     if (elapsed < intervalMs) {
-      return { skipped: true, reason: 'INTERVAL_COOLDOWN', nextRunInSec: Math.ceil((intervalMs - elapsed) / 1000), capsReset, heal, sentCount: 0 };
+      return {
+        skipped: true,
+        reason: 'INTERVAL_COOLDOWN',
+        nextRunInSec: Math.ceil((intervalMs - elapsed) / 1000),
+        capsReset,
+        heal,
+        sentCount: 0,
+        followUpsSent: 0,
+        huntedCount: 0
+      };
     }
   }
 
-  const pending = collectPendingRealRecipients(state, safeNumber(state.autoPilot.batchSizePerRun, 3, { min: 1, max: 15 }));
-  if (pending.length === 0) {
-    state.autoPilot.lastRunAt = nowIso;
-    state.autoPilot.lastRunSummary = 'Auto-Pilot active — waiting for new real prospect emails in Cold Email Queue.';
-    return { skipped: true, reason: 'NO_PENDING_RECIPIENTS', capsReset, heal, sentCount: 0 };
+  const batchCap = safeNumber(state.autoPilot.batchSizePerRun, 3, { min: 1, max: 15 });
+  let pending = collectPendingRealRecipients(state, batchCap);
+  let huntedCount = 0;
+
+  // Step A: Auto-Hunt fresh real businesses when queue is empty and cooldown (30m) elapsed
+  const huntCooldownElapsed = !state.autoPilot.lastHuntAt
+    || (nowMs - new Date(state.autoPilot.lastHuntAt).getTime()) >= 30 * 60 * 1000;
+  if (pending.length === 0 && state.autoPilot.autoHuntEnabled !== false && (forceHunt || huntCooldownElapsed)) {
+    const activeHunts = (state.parallelHunts || []).filter((h) => h.status === 'RUNNING');
+    const chosenHunt = activeHunts.length > 0
+      ? activeHunts[safeNumber(state.autoPilot.totalAutoHunted, 0) % activeHunts.length]
+      : null;
+    try {
+      const huntRes = await runLiveLeadHunt({
+        state,
+        huntId: chosenHunt?.id || 'ALL',
+        maxLeads: 6,
+        env,
+        fetchFn,
+        lookupFn
+      });
+      huntedCount = huntRes?.totalDiscovered || 0;
+      pending = collectPendingRealRecipients(state, batchCap);
+    } catch {
+      // Keep cycle resilient if external search times out
+    }
   }
 
-  const report = await dispatchEmailBatch({
-    state,
-    batchSize: pending.length,
-    recipients: pending,
-    env,
-    simulate: false,
-    fetchFn
-  });
+  // Step B: Dispatch Due Day 2 / 4 / 7 Follow-Ups
+  let followUpRes = { sentCount: 0, items: [] };
+  if (state.autoPilot.autoFollowUpEnabled !== false) {
+    followUpRes = await dispatchFollowUpEmails({
+      state,
+      maxCount: Math.min(batchCap, 3),
+      env,
+      simulate: false,
+      nowMs,
+      fetchFn
+    });
+    if (followUpRes.sentCount > 0) {
+      state.autoPilot.totalFollowUpsSent = safeNumber(state.autoPilot.totalFollowUpsSent, 0) + followUpRes.sentCount;
+    }
+  }
+
+  if (pending.length === 0 && followUpRes.sentCount === 0) {
+    state.autoPilot.lastRunAt = nowIso;
+    state.autoPilot.lastRunSummary = huntedCount > 0
+      ? `Auto-Hunted ${huntedCount} real business(es) into Manual DM Queue; waiting for new email targets.`
+      : 'Auto-Pilot active — waiting for new real prospect emails (or add SERPER_API_KEY for high-volume auto lead hunting).';
+    return {
+      skipped: true,
+      reason: 'NO_PENDING_RECIPIENTS',
+      capsReset,
+      heal,
+      sentCount: 0,
+      followUpsSent: 0,
+      huntedCount
+    };
+  }
+
+  let report = { sentCount: 0, failoverCount: 0, error: '' };
+  if (pending.length > 0) {
+    report = await dispatchEmailBatch({
+      state,
+      batchSize: pending.length,
+      recipients: pending,
+      env,
+      simulate: false,
+      fetchFn
+    });
+  }
 
   state.autoPilot.lastRunAt = nowIso;
   state.autoPilot.totalAutoSent = safeNumber(state.autoPilot.totalAutoSent, 0) + report.sentCount;
-  state.autoPilot.lastRunSummary = report.sentCount > 0
-    ? `Auto-sent ${report.sentCount} live email(s) at ${nowIso.slice(11, 16)} UTC (${report.failoverCount} failover).`
+  const parts = [];
+  if (huntedCount > 0) parts.push(`hunted ${huntedCount} real lead(s)`);
+  if (report.sentCount > 0) parts.push(`sent ${report.sentCount} live email(s)`);
+  if (followUpRes.sentCount > 0) parts.push(`sent ${followUpRes.sentCount} Day 2/4/7 follow-up(s)`);
+  state.autoPilot.lastRunSummary = parts.length > 0
+    ? `Auto-Pilot (${nowIso.slice(11, 16)} UTC): ${parts.join(' · ')}.`
     : `Auto-Pilot attempted ${pending.length} email(s) — ${report.error || 'all inboxes capped or relay error'}.`;
 
-  return { skipped: false, capsReset, heal, report, sentCount: report.sentCount };
+  return {
+    skipped: false,
+    capsReset,
+    heal,
+    report,
+    sentCount: report.sentCount,
+    followUpsSent: followUpRes.sentCount,
+    huntedCount
+  };
 }
 
 /**

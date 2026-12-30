@@ -8,8 +8,16 @@ import {
   verifyMetaSignature,
   verifyRazorpaySignature
 } from '../lib/security.js';
-import { buildOutreachPitch, findPlanOrFocus, formatMoney } from '../services/aiCoach.js';
+import { buildOutreachPitch, findPlanOrFocus, formatMoney, generateCoachReply } from '../services/aiCoach.js';
 import { recordDealWon } from '../services/crmService.js';
+import {
+  initiateAdvancePayment,
+  processInboundEmailReply,
+  sendOfficialInstagramReply,
+  sendOfficialWhatsAppReply,
+  triggerAdvancePaidDemoFlow,
+  triggerFinalPaidHandoverFlow
+} from '../services/dealPipeline.js';
 
 export const ALLOWED_IG_KEYWORDS = ['SAMPLE', 'PRICE', 'HOOKS', 'SCRIPTS'];
 
@@ -66,6 +74,32 @@ export function processNewLeadWebhook(state, payload = {}, meta = {}) {
     if (payload.message) existing.lastClientReply = String(payload.message).trim();
   }
 
+  // If lead gave an email in LIVE mode, also queue for automated email outreach if not already queued
+  if (email && !meta.isDemo) {
+    if (!Array.isArray(state.emailOutboxQueue)) state.emailOutboxQueue = [];
+    const cleanEmail = email.toLowerCase();
+    if (!state.emailOutboxQueue.some((x) => String(x.email || '').toLowerCase() === cleanEmail)) {
+      state.emailOutboxQueue.unshift({
+        id: `outbox-web-${Date.now()}`,
+        name,
+        email: cleanEmail,
+        niche,
+        market,
+        status: 'Pending',
+        followUpStage: 0,
+        replied: false,
+        optedOut: false,
+        closedWon: false,
+        sentAt: null,
+        sentFrom: '',
+        transport: '',
+        lastError: '',
+        isDemo: false,
+        createdAt: nowIso
+      });
+    }
+  }
+
   const brochureReply = buildOutreachPitch({ lead, plan, directive: state.strategyDirective, variantIndex: 0 });
 
   state.webhookEvents.unshift({
@@ -77,7 +111,7 @@ export function processNewLeadWebhook(state, payload = {}, meta = {}) {
     isDemo: Boolean(meta.isDemo),
     summary: `${name} (${rawHandle}) -> ${plan.name} (${formatMoney(plan.price, plan.currency)})`
   });
-  state.webhookEvents = state.webhookEvents.slice(0, 50);
+  state.webhookEvents = state.webhookEvents.slice(0, 60);
 
   return { ok: true, deduplicated, lead, brochureReply };
 }
@@ -87,6 +121,7 @@ export function processRazorpayWebhook(state, payload = {}, meta = {}) {
   const plEntity = payload?.payload?.payment_link?.entity || payload?.payment_link || payload || {};
   const notes = plEntity.notes || payload.notes || {};
   const handle = String(notes.handle || plEntity.customer?.contact || plEntity.customer?.email || payload.handle || '').trim();
+  const email = String(notes.email || plEntity.customer?.email || payload.email || '').trim();
   const name = String(notes.clientName || plEntity.customer?.name || payload.name || 'Paid Client').trim();
   const stage = String(notes.paymentStage || payload.paymentStage || 'advance').toLowerCase(); // 'advance' | 'final' | 'full'
   const planId = notes.planId || payload.planId;
@@ -107,6 +142,7 @@ export function processRazorpayWebhook(state, payload = {}, meta = {}) {
   const result = recordDealWon(state, {
     name,
     handle,
+    email,
     market,
     planId,
     advancePaid,
@@ -123,17 +159,40 @@ export function processRazorpayWebhook(state, payload = {}, meta = {}) {
     channel: 'Razorpay Payment Sync',
     status: 'PAID_SYNCED',
     ip: meta.ip || 'internal',
+    isDemo: Boolean(meta.isDemo),
     summary: `${event}: ${result.client.name} (${result.client.handle}) marked ${finalPaid ? 'Final' : '50% Advance'} Paid.`
   });
-  state.webhookEvents = state.webhookEvents.slice(0, 50);
+  state.webhookEvents = state.webhookEvents.slice(0, 60);
 
-  return { ok: true, event, client: result.client, deduplicated: result.deduplicated };
+  return { ok: true, event, stage, client: result.client, deduplicated: result.deduplicated };
+}
+
+/**
+ * Normalizes both official Meta Instagram Graph webhook envelopes and simplified test payloads.
+ */
+function normalizeInstagramPayload(payload = {}) {
+  const changeVal = payload?.entry?.[0]?.changes?.[0]?.value;
+  if (changeVal) {
+    return {
+      commentText: String(changeVal.text || '').trim(),
+      username: changeVal.from?.username ? `@${changeVal.from.username}` : '@ig_prospect',
+      commentId: String(changeVal.id || ''),
+      recipientId: String(changeVal.from?.id || ''),
+      hoursSinceInteraction: 0
+    };
+  }
+  return {
+    commentText: String(payload.commentText || payload.text || '').trim(),
+    username: String(payload.username || payload.handle || '@ig_prospect').trim(),
+    commentId: String(payload.commentId || ''),
+    recipientId: String(payload.recipientId || ''),
+    hoursSinceInteraction: safeNumber(payload.hoursSinceInteraction, 0, { min: 0, max: 168 })
+  };
 }
 
 export function processInstagramCommentWebhook(state, payload = {}, meta = {}) {
-  const commentText = String(payload.commentText || payload.text || '').trim();
-  const username = String(payload.username || payload.handle || '@ig_prospect').trim();
-  const hoursSinceInteraction = safeNumber(payload.hoursSinceInteraction, 0, { min: 0, max: 168 });
+  const norm = normalizeInstagramPayload(payload);
+  const { commentText, username, commentId, recipientId, hoursSinceInteraction } = norm;
 
   if (hoursSinceInteraction > 24) {
     return {
@@ -169,18 +228,46 @@ export function processInstagramCommentWebhook(state, payload = {}, meta = {}) {
     channel: 'Instagram Comment-to-DM (Official API)',
     status: `TRIGGERED:${matchedKeyword}`,
     ip: meta.ip || 'internal',
+    isDemo: Boolean(meta.isDemo),
     summary: `${username} commented "${matchedKeyword}" (within 24h window) -> instant DM queued.`
   });
-  state.webhookEvents = state.webhookEvents.slice(0, 50);
+  state.webhookEvents = state.webhookEvents.slice(0, 60);
 
-  return { ok: true, triggered: true, keyword: matchedKeyword, username, replyText };
+  return { ok: true, triggered: true, keyword: matchedKeyword, username, commentId, recipientId, replyText };
+}
+
+/**
+ * Normalizes both official Meta WhatsApp Business Cloud API webhook envelopes and simplified test payloads.
+ */
+function normalizeWhatsAppPayload(payload = {}) {
+  const value = payload?.entry?.[0]?.changes?.[0]?.value;
+  const msg = value?.messages?.[0];
+  if (msg) {
+    const contact = value?.contacts?.[0];
+    return {
+      phone: String(msg.from || '').trim(),
+      contactName: String(contact?.profile?.name || 'WhatsApp Client').trim(),
+      messageText: String(msg.text?.body || '').trim(),
+      optIn: true, // Customer initiated inbound message -> explicit opt-in & open 24h window!
+      within24hWindow: true,
+      messageType: 'service_reply',
+      isCloudApiEnvelope: true
+    };
+  }
+  return {
+    phone: String(payload.phone || payload.from || '').trim(),
+    contactName: String(payload.name || '').trim(),
+    messageText: String(payload.text || payload.message || '').trim(),
+    optIn: Boolean(payload.optIn),
+    within24hWindow: payload.within24hWindow !== false,
+    messageType: String(payload.messageType || 'service_reply').toLowerCase(),
+    isCloudApiEnvelope: false
+  };
 }
 
 export function processWhatsAppWebhook(state, payload = {}, meta = {}) {
-  const phone = String(payload.phone || payload.from || '').trim();
-  const optIn = Boolean(payload.optIn);
-  const within24hWindow = payload.within24hWindow !== false;
-  const messageType = String(payload.messageType || 'service_reply').toLowerCase();
+  const norm = normalizeWhatsAppPayload(payload);
+  const { phone, optIn, within24hWindow, messageType, messageText, contactName } = norm;
 
   if (!phone) {
     return { ok: false, status: 400, error: 'Phone number is required.' };
@@ -211,19 +298,22 @@ export function processWhatsAppWebhook(state, payload = {}, meta = {}) {
     channel: 'WhatsApp Business Cloud API',
     status: 'OPT_IN_VERIFIED',
     ip: meta.ip || 'internal',
+    isDemo: Boolean(meta.isDemo),
     summary: `Compliant ${messageType} processed for opt-in contact ${phone}.`
   });
-  state.webhookEvents = state.webhookEvents.slice(0, 50);
+  state.webhookEvents = state.webhookEvents.slice(0, 60);
 
   return {
     ok: true,
     phone,
+    contactName,
+    messageText,
     messageType,
     replyText: `Thank you for messaging ${state.settings.agencyName}! Your opt-in request is active inside the 24h service window.`
   };
 }
 
-export function createWebhookRouter({ store, env }) {
+export function createWebhookRouter({ store, env, fetchFn = globalThis.fetch }) {
   const router = express.Router();
 
   // 1. Website / Form Lead Capture Webhook
@@ -239,7 +329,9 @@ export function createWebhookRouter({ store, env }) {
   });
 
   // 2. Razorpay Payment Links & Settlement Webhook
-  router.post('/razorpay', (req, res) => {
+  // AUTOMATICALLY triggers Agent #7 Work Generation + Demo Preview + Final 50% Link on Advance Paid,
+  // and AUTOMATICALLY unlocks 100% Full Handover Portal + Review Request on Final Paid!
+  router.post('/razorpay', async (req, res) => {
     if (env.RAZORPAY_WEBHOOK_SECRET) {
       const sig = req.get('x-razorpay-signature') || '';
       const raw = req.rawBody || JSON.stringify(req.body || {});
@@ -247,11 +339,66 @@ export function createWebhookRouter({ store, env }) {
         return res.status(401).json({ ok: false, error: 'Invalid Razorpay webhook signature.' });
       }
     }
-    const result = store.update((state) => processRazorpayWebhook(state, req.body, { ip: getClientIp(req) }));
+    const state = store.getState();
+    const result = processRazorpayWebhook(state, req.body, { ip: getClientIp(req) });
+    if (!result.ok || result.ignored) {
+      store.update(() => {});
+      return res.status(result.ok ? 200 : result.status || 400).json(result);
+    }
+
+    let automation = null;
+    try {
+      if (result.stage === 'final' || result.stage === 'full') {
+        automation = await triggerFinalPaidHandoverFlow({
+          state,
+          client: result.client,
+          sendNotification: true,
+          env,
+          fetchFn
+        });
+      } else {
+        automation = await triggerAdvancePaidDemoFlow({
+          state,
+          client: result.client,
+          sendNotification: true,
+          env,
+          fetchFn
+        });
+      }
+    } catch {
+      // Never lose the paid sync even if outbound notification fails
+    }
+
+    store.update(() => {});
+    return res.status(200).json({
+      ...result,
+      portalUrl: automation?.portalUrl || '',
+      finalPaymentUrl: automation?.finalPaymentLink?.shortUrl || result.client?.finalPaymentUrl || '',
+      automationStage: result.client?.fulfillmentStage || ''
+    });
+  });
+
+  // 3. Inbound Email Reply Webhook (Gmail Reply Watcher / Brevo Inbound -> AI Closer + Auto 50% Advance Link)
+  router.post('/email-reply', async (req, res) => {
+    if (env.WEBHOOK_SECRET) {
+      const provided = req.get('x-webhook-secret') || req.query.secret || '';
+      if (!timingSafeEqualStr(provided, env.WEBHOOK_SECRET)) {
+        return res.status(401).json({ ok: false, error: 'Invalid or missing X-Webhook-Secret header.' });
+      }
+    }
+    const state = store.getState();
+    const result = await processInboundEmailReply({
+      state,
+      payload: req.body || {},
+      meta: { ip: getClientIp(req) },
+      env,
+      fetchFn
+    });
+    store.update(() => {});
     return res.status(result.ok ? 200 : result.status || 400).json(result);
   });
 
-  // 3. Meta Instagram Graph API Webhook (Verification + Comment-to-DM)
+  // 4. Meta Instagram Graph API Webhook (Verification + Official Comment-to-DM Auto-Reply)
   router.get('/meta/instagram', (req, res) => {
     const mode = req.query['hub.mode'];
     const token = req.query['hub.verify_token'];
@@ -262,7 +409,7 @@ export function createWebhookRouter({ store, env }) {
     return res.status(403).json({ ok: false, error: 'Meta webhook verification failed.' });
   });
 
-  router.post('/meta/instagram', (req, res) => {
+  router.post('/meta/instagram', async (req, res) => {
     if (env.META_APP_SECRET) {
       const sig = req.get('x-hub-signature-256') || '';
       const raw = req.rawBody || JSON.stringify(req.body || {});
@@ -270,11 +417,22 @@ export function createWebhookRouter({ store, env }) {
         return res.status(401).json({ ok: false, error: 'Invalid Meta X-Hub-Signature-256.' });
       }
     }
-    const result = store.update((state) => processInstagramCommentWebhook(state, req.body, { ip: getClientIp(req) }));
+    const state = store.getState();
+    const result = processInstagramCommentWebhook(state, req.body, { ip: getClientIp(req) });
+    if (result.ok && result.triggered && env.META_IG_ACCESS_TOKEN && (result.commentId || result.recipientId)) {
+      result.outboundDelivery = await sendOfficialInstagramReply({
+        commentId: result.commentId,
+        recipientId: result.recipientId,
+        text: result.replyText,
+        env,
+        fetchFn
+      });
+    }
+    store.update(() => {});
     return res.status(result.ok ? 200 : result.status || 400).json(result);
   });
 
-  // 4. Meta WhatsApp Business Cloud API Webhook (Verification + Opt-In 24h Window)
+  // 5. Meta WhatsApp Business Cloud API Webhook (Verification + Opt-In 24h Window AI Closer + Auto Advance Link)
   router.get('/meta/whatsapp', (req, res) => {
     const mode = req.query['hub.mode'];
     const token = req.query['hub.verify_token'];
@@ -285,7 +443,7 @@ export function createWebhookRouter({ store, env }) {
     return res.status(403).json({ ok: false, error: 'WhatsApp webhook verification failed.' });
   });
 
-  router.post('/meta/whatsapp', (req, res) => {
+  router.post('/meta/whatsapp', async (req, res) => {
     if (env.META_APP_SECRET) {
       const sig = req.get('x-hub-signature-256') || '';
       const raw = req.rawBody || JSON.stringify(req.body || {});
@@ -293,9 +451,64 @@ export function createWebhookRouter({ store, env }) {
         return res.status(401).json({ ok: false, error: 'Invalid Meta X-Hub-Signature-256.' });
       }
     }
-    const result = store.update((state) => processWhatsAppWebhook(state, req.body, { ip: getClientIp(req) }));
-    return res.status(result.ok ? 200 : result.status || 400).json(result);
+    const state = store.getState();
+    const result = processWhatsAppWebhook(state, req.body, { ip: getClientIp(req) });
+    if (!result.ok) {
+      store.update(() => {});
+      return res.status(result.status || 400).json(result);
+    }
+
+    // If customer sent a real message inside 24h window -> run AI Closer + auto 50% Advance link on close intent
+    if (result.messageText) {
+      const coach = await generateCoachReply({
+        lead: {
+          name: result.contactName || result.phone,
+          handle: result.phone,
+          currency: state.settings.activeCurrency || 'INR',
+          language: state.settings.defaultLanguage || 'hinglish'
+        },
+        clientReply: result.messageText,
+        plans: state.plans,
+        settings: state.settings,
+        directive: state.strategyDirective,
+        apiKey: env.GEMINI_API_KEY || '',
+        model: env.GEMINI_MODEL,
+        timeoutMs: env.GEMINI_TIMEOUT_MS,
+        fetchFn
+      });
+      result.replyText = coach.reply;
+      result.coachIntent = coach.intent;
+      if (coach.intent === 'ready_to_close') {
+        const adv = await initiateAdvancePayment({
+          state,
+          name: result.contactName || result.phone,
+          handle: result.phone,
+          market: state.settings.activeCurrency === 'USD' ? 'US' : 'IN',
+          sendEmail: false,
+          env,
+          fetchFn
+        });
+        if (adv.ok) {
+          result.replyText = `${coach.reply}\n\n50% Advance Link (${adv.paymentLink.formattedAmount}): ${adv.paymentLink.shortUrl}\nProject Brief & Demo Portal: ${adv.portalUrl}`;
+          result.advanceLink = adv.paymentLink.shortUrl;
+          result.portalUrl = adv.portalUrl;
+        }
+      }
+    }
+
+    if (env.META_WA_ACCESS_TOKEN && env.META_WA_PHONE_NUMBER_ID) {
+      result.outboundDelivery = await sendOfficialWhatsAppReply({
+        toPhone: result.phone,
+        text: result.replyText,
+        env,
+        fetchFn
+      });
+    }
+
+    store.update(() => {});
+    return res.status(200).json(result);
   });
 
   return router;
 }
+

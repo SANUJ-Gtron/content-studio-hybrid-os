@@ -1,0 +1,441 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import http from 'node:http';
+import { createApp } from '../server/app.js';
+import { loadEnv, resetEnvCache } from '../server/config/env.js';
+import { runLiveLeadHunt, parseBusinessContactsFromHtml } from '../server/services/leadHunter.js';
+import { dispatchFollowUpEmails } from '../server/services/emailRotation.js';
+import { StateStore } from '../server/services/store.js';
+
+function startTestServer(extraEnv = {}, fetchFn) {
+  resetEnvCache();
+  const env = loadEnv({
+    NODE_ENV: 'test',
+    PORT: '0',
+    APP_BASE_URL: 'https://contentcraft-content-studio.onrender.com',
+    WEBHOOK_SECRET: 'test-v3-wh-secret',
+    RAZORPAY_WEBHOOK_SECRET: 'test-v3-rzp-wh-secret',
+    META_VERIFY_TOKEN: 'test-v3-meta-verify',
+    META_APP_SECRET: 'test-v3-meta-app-secret',
+    ...extraEnv
+  });
+  const app = createApp({ env, inMemory: true, fetchFn });
+  const server = http.createServer(app);
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      resolve({ server, app, env, baseUrl: `http://127.0.0.1:${port}` });
+    });
+  });
+}
+
+async function reqRaw(baseUrl, reqPath, { method = 'GET', body, headers = {} } = {}) {
+  const res = await fetch(`${baseUrl}${reqPath}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: body !== undefined ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* HTML or plain text */ }
+  return { status: res.status, text, json, headers: res.headers };
+}
+
+test('V3-1: Real Live Business Lead Hunter discovers public websites, extracts contacts (SSRF-guarded), and dual-routes Emails + Manual DM handles with zero duplicates', async () => {
+  const htmlFixtures = {
+    'https://noorbotanicals.in/': `
+      <html><head><title>Noor Botanicals | Ayurvedic Skincare</title>
+      <meta name="description" content="Pure cold-pressed saffron and kumkumadi oils handcrafted in Jaipur." /></head>
+      <body>
+        <footer>
+          <a href="mailto:founder@noorbotanicals.in">Contact</a>
+          <a href="https://instagram.com/noorbotanicals.in">Instagram</a>
+          <a href="https://wa.me/919820011223">WhatsApp</a>
+        </footer>
+      </body></html>`,
+    'https://jaipurloom.in/': `
+      <html><head><title>Jaipur Loom Studio</title>
+      <meta name="description" content="Handblock cotton sarees and festive kurtis shipped pan-India." /></head>
+      <body><p>Write to hello@jaipurloom.in or call <a href="tel:+919829055441">Call</a></p></body></html>`
+  };
+
+  const parsed = parseBusinessContactsFromHtml(htmlFixtures['https://noorbotanicals.in/'], 'https://noorbotanicals.in/');
+  assert.deepEqual(parsed.emails, ['founder@noorbotanicals.in']);
+  assert.equal(parsed.instagram, '@noorbotanicals.in');
+  assert.equal(parsed.whatsapp, '+919820011223');
+
+  const mockFetch = async (url) => {
+    if (url.includes('google.serper.dev')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          organic: [
+            { title: 'Noor Botanicals - Ayurvedic Oils', link: 'https://noorbotanicals.in/', snippet: 'Ayurvedic skincare India' },
+            { title: 'Jaipur Loom Studio', link: 'https://jaipurloom.in/', snippet: 'Handblock ethnic wear' },
+            { title: 'Amazon Junk', link: 'https://www.amazon.in/skincare', snippet: 'Marketplace should be skipped' }
+          ]
+        })
+      };
+    }
+    if (htmlFixtures[url]) {
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'text/html' },
+        text: async () => htmlFixtures[url]
+      };
+    }
+    return { ok: false, status: 404, text: async () => '' };
+  };
+
+  const mockLookup = async () => [{ address: '93.184.216.34', family: 4 }];
+  const env = loadEnv({ NODE_ENV: 'test', SERPER_API_KEY: 'test-serper-key', START_CLEAN: 'true', DEFAULT_APP_MODE: 'live' });
+  const store = new StateStore({ env, inMemory: true });
+  const state = store.getState();
+
+  const res1 = await runLiveLeadHunt({
+    state,
+    country: 'IN',
+    niche: 'Ayurvedic Skincare & Ethnic Wear',
+    maxLeads: 6,
+    env,
+    fetchFn: mockFetch,
+    lookupFn: mockLookup
+  });
+
+  assert.equal(res1.ok, true);
+  assert.equal(res1.totalDiscovered, 2);
+  assert.equal(res1.addedEmailCount, 2);
+  assert.equal(res1.addedManualCount, 2);
+  assert.equal(state.emailOutboxQueue.length, 2);
+  assert.equal(state.leads.length, 2);
+  assert.equal(state.leads.every((l) => l.isDemo === false), true);
+  assert.ok(state.leads.some((l) => l.handle === '@noorbotanicals.in' && l.channel === 'Instagram Cold DM'));
+  assert.ok(state.leads.some((l) => l.handle === '+919829055441' && l.channel === 'Non-Opt-In WhatsApp'));
+
+  // Second run on same businesses MUST NOT duplicate emails or manual DM leads
+  const res2 = await runLiveLeadHunt({
+    state,
+    country: 'IN',
+    niche: 'Ayurvedic Skincare & Ethnic Wear',
+    maxLeads: 6,
+    env,
+    fetchFn: mockFetch,
+    lookupFn: mockLookup
+  });
+  assert.equal(res2.addedEmailCount, 0);
+  assert.equal(res2.addedManualCount, 0);
+  assert.equal(state.emailOutboxQueue.length, 2);
+  assert.equal(state.leads.length, 2);
+});
+
+test('V3-2: Automated Day 2 / Day 4 / Day 7 Follow-Up sequence dispatches nudges and strictly stops on replied/opted-out leads', async () => {
+  const sentSubjects = [];
+  const mockFetch = async (url, opts) => {
+    if (url.includes('api.brevo.com')) {
+      const payload = JSON.parse(opts.body);
+      sentSubjects.push({ to: payload.to[0].email, subject: payload.subject });
+      return { ok: true, status: 201, text: async () => JSON.stringify({ messageId: `fu-${sentSubjects.length}` }) };
+    }
+    return { ok: false, status: 500, text: async () => 'unexpected' };
+  };
+
+  const env = loadEnv({
+    NODE_ENV: 'test',
+    BREVO_API_KEY: 'test-brevo-fu',
+    DEFAULT_SENDER_EMAILS: 'outreach@myagency.in',
+    DEFAULT_APP_MODE: 'live',
+    START_CLEAN: 'true'
+  });
+  const store = new StateStore({ env, inMemory: true });
+  const state = store.getState();
+
+  const day0 = Date.UTC(2026, 11, 1, 10, 0, 0);
+  state.emailOutboxQueue.push(
+    { id: 'q1', name: 'Noor Silk', email: 'founder@noorsilk.in', niche: 'Sarees', market: 'IN', status: 'Sent', sentAt: new Date(day0).toISOString(), followUpStage: 0, replied: false, optedOut: false, closedWon: false, isDemo: false },
+    { id: 'q2', name: 'Already Replied Co', email: 'hi@replied.in', niche: 'Skincare', market: 'IN', status: 'Sent', sentAt: new Date(day0).toISOString(), followUpStage: 0, replied: true, optedOut: false, closedWon: false, isDemo: false }
+  );
+
+  // Day 1 -> nothing due yet
+  const d1 = await dispatchFollowUpEmails({ state, env, simulate: false, nowMs: day0 + 1 * 86400000, fetchFn: mockFetch });
+  assert.equal(d1.sentCount, 0);
+
+  // Day 2 -> sends Day 2 follow-up ONLY to q1 (never q2 who already replied!)
+  const d2 = await dispatchFollowUpEmails({ state, env, simulate: false, nowMs: day0 + 2.1 * 86400000, fetchFn: mockFetch });
+  assert.equal(d2.sentCount, 1);
+  assert.equal(state.emailOutboxQueue[0].followUpStage, 1);
+  assert.equal(sentSubjects[0].to, 'founder@noorsilk.in');
+
+  // Day 4 -> sends Day 4 value follow-up
+  const d4 = await dispatchFollowUpEmails({ state, env, simulate: false, nowMs: day0 + 4.2 * 86400000, fetchFn: mockFetch });
+  assert.equal(d4.sentCount, 1);
+  assert.equal(state.emailOutboxQueue[0].followUpStage, 2);
+
+  // Day 7 -> sends Day 7 polite breakup
+  const d7 = await dispatchFollowUpEmails({ state, env, simulate: false, nowMs: day0 + 7.3 * 86400000, fetchFn: mockFetch });
+  assert.equal(d7.sentCount, 1);
+  assert.equal(state.emailOutboxQueue[0].followUpStage, 3);
+
+  // Day 12 -> sequence finished, zero extra spam!
+  const d12 = await dispatchFollowUpEmails({ state, env, simulate: false, nowMs: day0 + 12 * 86400000, fetchFn: mockFetch });
+  assert.equal(d12.sentCount, 0);
+  assert.equal(sentSubjects.length, 3);
+});
+
+test('V3-3 & V3-4: FULL AUTONOMOUS DEAL LIFECYCLE (Inbound Reply -> Auto 50% Advance Razorpay Link -> Advance Paid -> Agent #7 Demo Preview Portal -> Final 50% Paid -> 100% Unlocked Handover + Verified 5-Star Review)', async () => {
+  const outboundEmails = [];
+  const razorpayCalls = [];
+
+  const mockFetch = async (url, opts) => {
+    if (url.includes('api.razorpay.com/v1/payment_links')) {
+      const payload = JSON.parse(opts.body);
+      razorpayCalls.push(payload);
+      const stage = payload.notes?.paymentStage || 'advance';
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          id: `plink_${stage}_${razorpayCalls.length}`,
+          short_url: `https://rzp.io/i/mock_${stage}_${razorpayCalls.length}`
+        })
+      };
+    }
+    if (url.includes('api.brevo.com/v3/smtp/email')) {
+      const payload = JSON.parse(opts.body);
+      outboundEmails.push(payload);
+      return { ok: true, status: 201, text: async () => JSON.stringify({ messageId: `brevo-life-${outboundEmails.length}` }) };
+    }
+    return { ok: false, status: 500, text: async () => 'unexpected' };
+  };
+
+  const { server, env, baseUrl } = await startTestServer({
+    BREVO_API_KEY: 'test-brevo-life',
+    RAZORPAY_KEY_ID: 'rzp_test_abc123',
+    RAZORPAY_KEY_SECRET: 'rzp_test_secret_xyz',
+    DEFAULT_SENDER_EMAILS: 'agency@contentstudio-live.in',
+    DEFAULT_APP_MODE: 'live',
+    START_CLEAN: 'true'
+  }, mockFetch);
+
+  try {
+    // STEP 1: Inbound prospect email reply saying they are ready to pay -> AI Closer auto-creates 50% Advance Razorpay Link & emails it!
+    const replyRes = await reqRaw(baseUrl, '/webhook/email-reply', {
+      method: 'POST',
+      headers: { 'X-Webhook-Secret': env.WEBHOOK_SECRET },
+      body: {
+        fromEmail: 'founder@zarihouse.in',
+        fromName: 'Zari House Jaipur',
+        subject: 'Re: Quick copy idea for Zari House',
+        body: 'Looks awesome! Done, send payment link / UPI bhejo start karte hain.'
+      }
+    });
+    assert.equal(replyRes.status, 200);
+    assert.equal(replyRes.json.ok, true);
+    assert.equal(replyRes.json.coach.intent, 'ready_to_close');
+    assert.ok(replyRes.json.advanceFlow.paymentLink.shortUrl.includes('rzp.io/i/mock_advance_1'));
+    assert.equal(razorpayCalls.length, 1);
+    assert.equal(razorpayCalls[0].notes.paymentStage, 'advance');
+    assert.equal(outboundEmails.length, 1);
+    assert.match(outboundEmails[0].textContent, /mock_advance_1/);
+    assert.match(outboundEmails[0].textContent, /\/portal\//);
+
+    // Automated noreply sender MUST be ignored (zero reply loops)
+    const autoBounce = await reqRaw(baseUrl, '/webhook/email-reply', {
+      method: 'POST',
+      headers: { 'X-Webhook-Secret': env.WEBHOOK_SECRET },
+      body: { fromEmail: 'noreply@zarihouse.in', body: 'Out of office' }
+    });
+    assert.equal(autoBounce.status, 200);
+    assert.equal(autoBounce.json.ignored, true);
+    assert.equal(outboundEmails.length, 1);
+
+    // STEP 2: Razorpay 50% Advance Paid webhook arrives -> AUTOMATICALLY triggers Agent #7 Fulfillment + Final 50% Link + Demo Preview Email!
+    const advPayload = JSON.stringify({
+      event: 'payment_link.paid',
+      payload: {
+        payment_link: {
+          entity: {
+            id: 'plink_advance_1',
+            notes: {
+              clientName: 'Zari House Jaipur',
+              handle: 'founder@zarihouse.in',
+              email: 'founder@zarihouse.in',
+              paymentStage: 'advance',
+              market: 'IN',
+              planId: 'in-growth'
+            }
+          }
+        }
+      }
+    });
+    const advSig = crypto.createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET).update(advPayload).digest('hex');
+    const advWebhook = await reqRaw(baseUrl, '/webhook/razorpay', {
+      method: 'POST',
+      headers: { 'X-Razorpay-Signature': advSig },
+      body: advPayload
+    });
+    assert.equal(advWebhook.status, 200);
+    assert.equal(advWebhook.json.client.advancePaid, true);
+    assert.equal(advWebhook.json.client.finalPaid, false);
+    assert.equal(advWebhook.json.automationStage, 'demo_sent');
+    assert.ok(advWebhook.json.client.deliveryPackage, 'Agent #7 must have auto-generated deliverables on Advance Paid!');
+    assert.equal(razorpayCalls.length, 2, '50% Final Balance Razorpay Payment Link must be auto-created!');
+    assert.equal(razorpayCalls[1].notes.paymentStage, 'final');
+    assert.equal(outboundEmails.length, 2, 'Demo Preview + Final 50% Link email must be auto-sent!');
+    assert.match(outboundEmails[1].subject, /Demo Preview is Ready/i);
+    assert.match(outboundEmails[1].textContent, /mock_final_2/);
+
+    const portalToken = advWebhook.json.client.portalToken;
+    assert.ok(portalToken && portalToken.length >= 16);
+
+    // STEP 3: Client inspects Demo Preview Portal BEFORE Final Payment -> First ~25% visible, remaining locked, download returns 402!
+    const demoPortal = await reqRaw(baseUrl, `/portal/${portalToken}`);
+    assert.equal(demoPortal.status, 200);
+    assert.match(demoPortal.text, /LIVE DEMO PREVIEW/i);
+    assert.match(demoPortal.text, /locked until Final 50% payment/i);
+    assert.match(demoPortal.text, /mock_final_2/);
+
+    const blockedDownload = await reqRaw(baseUrl, `/portal/${portalToken}/download`);
+    assert.equal(blockedDownload.status, 402);
+    assert.equal(blockedDownload.json.code, 'FINAL_PAYMENT_REQUIRED');
+
+    // Client refines their brief directly on portal -> Agent #7 updates tailored deliverables!
+    const briefRes = await reqRaw(baseUrl, `/portal/${portalToken}/brief`, {
+      method: 'POST',
+      body: { clientBrief: 'Pure Katan Silk Banarasi sarees for Indian brides, ₹4,999-₹12,999, express 48h pan-India COD.' }
+    });
+    assert.equal(briefRes.status, 200);
+    assert.equal(briefRes.json.ok, true);
+    assert.match(briefRes.json.package.clientBrief, /Banarasi sarees/i);
+
+    // STEP 4: Razorpay 50% Final Balance Paid webhook arrives -> AUTOMATICALLY unlocks 100% Full Handover + emails download & 5-star review link!
+    const finalPayload = JSON.stringify({
+      event: 'payment_link.paid',
+      payload: {
+        payment_link: {
+          entity: {
+            id: 'plink_final_2',
+            notes: {
+              clientName: 'Zari House Jaipur',
+              handle: 'founder@zarihouse.in',
+              email: 'founder@zarihouse.in',
+              paymentStage: 'final',
+              market: 'IN',
+              planId: 'in-growth'
+            }
+          }
+        }
+      }
+    });
+    const finalSig = crypto.createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET).update(finalPayload).digest('hex');
+    const finalWebhook = await reqRaw(baseUrl, '/webhook/razorpay', {
+      method: 'POST',
+      headers: { 'X-Razorpay-Signature': finalSig },
+      body: finalPayload
+    });
+    assert.equal(finalWebhook.status, 200);
+    assert.equal(finalWebhook.json.client.finalPaid, true);
+    assert.equal(finalWebhook.json.client.progress, 100);
+    assert.equal(finalWebhook.json.automationStage, 'delivered_full');
+    assert.equal(outboundEmails.length, 3, '100% Full Handover email must be auto-sent!');
+    assert.match(outboundEmails[2].subject, /100% Unlocked Full Handover/i);
+
+    // STEP 5: Portal is now 100% UNLOCKED & full download returns HTTP 200!
+    const unlockedPortal = await reqRaw(baseUrl, `/portal/${portalToken}`);
+    assert.equal(unlockedPortal.status, 200);
+    assert.match(unlockedPortal.text, /100% FULL HANDOVER UNLOCKED/i);
+    assert.equal(/locked until Final 50% payment/i.test(unlockedPortal.text), false);
+
+    const dl = await reqRaw(baseUrl, `/portal/${portalToken}/download`);
+    assert.equal(dl.status, 200);
+    assert.match(dl.text, /Zari House Jaipur — Content Studio Delivery Package/);
+    assert.match(dl.text, /Banarasi sarees/i);
+
+    // STEP 6: Client submits Verified 5-Star Review directly on portal -> saved as genuine isDemo: false!
+    const revRes = await reqRaw(baseUrl, `/portal/${portalToken}/review`, {
+      method: 'POST',
+      body: { rating: 5, quote: 'Demo preview was crisp and final handover arrived immediately after payment!' }
+    });
+    assert.equal(revRes.status, 201);
+    assert.equal(revRes.json.review.isDemo, false);
+    assert.equal(revRes.json.review.isSample, false);
+  } finally {
+    server.close();
+  }
+});
+
+test('V3-5: Official Meta WhatsApp Cloud API real envelope triggers AI Closer + outbound Graph API reply, and Upstash Redis Cloud persists state across restarts', async () => {
+  const waSent = [];
+  let redisStored = null;
+
+  const mockFetch = async (url, opts) => {
+    if (url.includes('graph.facebook.com/v21.0/99887766/messages')) {
+      waSent.push(JSON.parse(opts.body));
+      return { ok: true, status: 200, json: async () => ({ messages: [{ id: 'wamid.mock.1' }] }) };
+    }
+    if (url.includes('mock-upstash.upstash.io/set/')) {
+      redisStored = opts.body;
+      return { ok: true, status: 200, json: async () => ({ result: 'OK' }) };
+    }
+    if (url.includes('mock-upstash.upstash.io/get/')) {
+      return { ok: true, status: 200, json: async () => ({ result: redisStored }) };
+    }
+    return { ok: false, status: 500, json: async () => ({}) };
+  };
+
+  // 1. Test Official Meta WhatsApp Cloud API nested envelope
+  const { server, env, baseUrl } = await startTestServer({
+    META_WA_ACCESS_TOKEN: 'meta-wa-test-token',
+    META_WA_PHONE_NUMBER_ID: '99887766',
+    DEFAULT_APP_MODE: 'live'
+  }, mockFetch);
+
+  try {
+    const waEnvelope = JSON.stringify({
+      entry: [{
+        changes: [{
+          value: {
+            contacts: [{ profile: { name: 'Riya Couture' } }],
+            messages: [{ from: '919811122334', text: { body: 'Done, UPI bhejo start karte hain' } }]
+          }
+        }]
+      }]
+    });
+    const sig = 'sha256=' + crypto.createHmac('sha256', env.META_APP_SECRET).update(waEnvelope).digest('hex');
+    const res = await reqRaw(baseUrl, '/webhook/meta/whatsapp', {
+      method: 'POST',
+      headers: { 'X-Hub-Signature-256': sig },
+      body: waEnvelope
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.coachIntent, 'ready_to_close');
+    assert.ok(res.json.portalUrl.includes('/portal/'));
+    assert.equal(waSent.length, 1);
+    assert.equal(waSent[0].to, '919811122334');
+    assert.match(waSent[0].text.body, /50% Advance Link/i);
+  } finally {
+    server.close();
+  }
+
+  // 2. Test Upstash Redis REST state persistence across container restart
+  const upstashEnv = loadEnv({
+    NODE_ENV: 'test',
+    UPSTASH_REDIS_REST_URL: 'https://mock-upstash.upstash.io',
+    UPSTASH_REDIS_REST_TOKEN: 'upstash-token-123'
+  });
+  const store1 = new StateStore({ env: upstashEnv, inMemory: true, fetchFn: mockFetch });
+  store1.update((s) => { s.settings.upiId = 'sanuj.agency@upi'; });
+  const syncRes = await store1.syncToRemoteNow();
+  assert.equal(syncRes.ok, true);
+  assert.ok(redisStored && redisStored.includes('sanuj.agency@upi'));
+
+  // Fresh container store hydrates saved state cleanly from Upstash!
+  const store2 = new StateStore({ env: upstashEnv, inMemory: true, fetchFn: mockFetch });
+  assert.notEqual(store2.getState().settings.upiId, 'sanuj.agency@upi');
+  const hydRes = await store2.hydrateFromRemote();
+  assert.equal(hydRes.ok, true);
+  assert.equal(hydRes.hydrated, true);
+  assert.equal(store2.getState().settings.upiId, 'sanuj.agency@upi');
+});

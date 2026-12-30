@@ -18,6 +18,7 @@ import {
   collectPendingRealRecipients,
   deliverEmailWithRelayFailover,
   dispatchEmailBatch,
+  dispatchFollowUpEmails,
   normalizeInboxStatuses,
   RECOMMENDED_MAX_DAILY_CAP,
   resetDailyInboxCaps,
@@ -30,6 +31,14 @@ import {
   runExecutionAgent,
   runParallelHunt
 } from '../services/agentsEngine.js';
+import { runLiveLeadHunt } from '../services/leadHunter.js';
+import {
+  buildClientPortalUrl,
+  ensureClientPortalFields,
+  initiateAdvancePayment,
+  triggerAdvancePaidDemoFlow,
+  triggerFinalPaidHandoverFlow
+} from '../services/dealPipeline.js';
 import {
   computeCrmKpis,
   exportCrmToCsv,
@@ -93,9 +102,14 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       pendingRealEmails: collectPendingRealRecipients(state, 500).length,
       autoPilot: {
         enabled: Boolean(state.autoPilot?.enabled),
+        autoHuntEnabled: state.autoPilot?.autoHuntEnabled !== false,
+        autoFollowUpEnabled: state.autoPilot?.autoFollowUpEnabled !== false,
+        autoReplyEnabled: state.autoPilot?.autoReplyEnabled !== false,
         intervalMinutes: state.autoPilot?.intervalMinutes || 15,
         batchSizePerRun: state.autoPilot?.batchSizePerRun || 3,
         totalAutoSent: state.autoPilot?.totalAutoSent || 0,
+        totalFollowUpsSent: state.autoPilot?.totalFollowUpsSent || 0,
+        totalAutoHunted: state.autoPilot?.totalAutoHunted || 0,
         lastRunAt: state.autoPilot?.lastRunAt || null
       },
       reelsLocked: !state.reelsGrowth.approved,
@@ -105,6 +119,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
 
   // Full state hydration
   router.get('/state', (_req, res) => {
+    for (const c of store.getState().crmClients || []) ensureClientPortalFields(c);
     res.json({ ok: true, ...buildFullPayload(store.getState(), env) });
   });
 
@@ -197,6 +212,11 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     const body = req.body || {};
     const allowedKeys = [
       'GEMINI_API_KEY',
+      'SERPER_API_KEY',
+      'TAVILY_API_KEY',
+      'UPSTASH_REDIS_REST_URL',
+      'UPSTASH_REDIS_REST_TOKEN',
+      'APP_BASE_URL',
       'GAS_EMAIL_RELAY_URL',
       'GAS_EMAIL_RELAY_SECRET',
       'BREVO_API_KEY',
@@ -216,7 +236,10 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     let updatedCount = 0;
     for (const key of allowedKeys) {
       if (typeof body[key] === 'string') {
-        env[key] = body[key].trim();
+        const cleanVal = body[key].trim();
+        env[key] = key === 'UPSTASH_REDIS_REST_URL' || key === 'APP_BASE_URL'
+          ? cleanVal.replace(/\/+$/, '')
+          : cleanVal;
         updatedCount += 1;
       }
     }
@@ -895,14 +918,31 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     res.json({ ok: true, ...buildFullPayload(store.getState(), env) });
   });
 
-  // Auto-Pilot Scheduler Settings (ON/OFF, Interval, Batch Size per cycle)
+  // Auto-Pilot Scheduler Settings (ON/OFF, Auto-Hunt, Auto-FollowUp, Auto-Reply, Interval, Batch Size)
   router.put('/email/autopilot', (req, res) => {
     const body = req.body || {};
     const state = store.update((s) => {
       if (!s.autoPilot) {
-        s.autoPilot = { enabled: false, intervalMinutes: 15, batchSizePerRun: 3, lastRunAt: null, lastCapResetDate: new Date().toISOString().slice(0, 10), lastRunSummary: '', totalAutoSent: 0 };
+        s.autoPilot = {
+          enabled: false,
+          autoHuntEnabled: true,
+          autoFollowUpEnabled: true,
+          autoReplyEnabled: true,
+          intervalMinutes: 15,
+          batchSizePerRun: 3,
+          lastRunAt: null,
+          lastHuntAt: null,
+          lastCapResetDate: new Date().toISOString().slice(0, 10),
+          lastRunSummary: '',
+          totalAutoSent: 0,
+          totalFollowUpsSent: 0,
+          totalAutoHunted: 0
+        };
       }
       if (typeof body.enabled === 'boolean') s.autoPilot.enabled = body.enabled;
+      if (typeof body.autoHuntEnabled === 'boolean') s.autoPilot.autoHuntEnabled = body.autoHuntEnabled;
+      if (typeof body.autoFollowUpEnabled === 'boolean') s.autoPilot.autoFollowUpEnabled = body.autoFollowUpEnabled;
+      if (typeof body.autoReplyEnabled === 'boolean') s.autoPilot.autoReplyEnabled = body.autoReplyEnabled;
       if (body.intervalMinutes !== undefined) {
         s.autoPilot.intervalMinutes = safeNumber(body.intervalMinutes, s.autoPilot.intervalMinutes || 15, { min: 5, max: 180 });
       }
@@ -910,11 +950,26 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
         s.autoPilot.batchSizePerRun = safeNumber(body.batchSizePerRun, s.autoPilot.batchSizePerRun || 3, { min: 1, max: 15 });
       }
       s.autoPilot.lastRunSummary = s.autoPilot.enabled
-        ? `Auto-Pilot ARMED (${s.autoPilot.batchSizePerRun} emails every ${s.autoPilot.intervalMinutes} min in LIVE MODE).`
+        ? `Auto-Pilot ARMED (${s.autoPilot.batchSizePerRun} emails every ${s.autoPilot.intervalMinutes} min · Auto-Hunt: ${s.autoPilot.autoHuntEnabled !== false ? 'ON' : 'OFF'} · Follow-Ups: ${s.autoPilot.autoFollowUpEnabled !== false ? 'ON' : 'OFF'}).`
         : 'Auto-Pilot paused by user.';
       return s;
     });
     res.json({ ok: true, autoPilot: state.autoPilot, ...buildFullPayload(state, env) });
+  });
+
+  // Manual 1-click Day 2 / Day 4 / Day 7 Follow-Ups dispatch
+  router.post('/email/followups/run', async (req, res) => {
+    const state = store.getState();
+    const isLive = state.settings?.appMode === 'live' && req.body?.simulate !== true;
+    const result = await dispatchFollowUpEmails({
+      state,
+      maxCount: safeNumber(req.body?.maxCount, 5, { min: 1, max: 15 }),
+      env,
+      simulate: !isLive,
+      fetchFn
+    });
+    store.update(() => {});
+    res.json({ ok: true, followUps: result, ...buildFullPayload(store.getState(), env) });
   });
 
   router.post('/email/reset-caps', (_req, res) => {
@@ -928,7 +983,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
   });
 
   // =========================================================================
-  // 2-LAYER COLLECTIVE STRATEGY & INDEPENDENT EXECUTION AGENTS + HUNTS
+  // 2-LAYER COLLECTIVE STRATEGY & INDEPENDENT EXECUTION AGENTS + LIVE HUNTS
   // =========================================================================
   router.post('/agents/broadcast', (req, res) => {
     const body = req.body || {};
@@ -953,10 +1008,65 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     res.json({ ok: true, agent, ...buildFullPayload(store.getState(), env) });
   });
 
-  router.post('/hunts/launch', (req, res) => {
+  // REAL Live Internet Business Lead Hunt + Automatic Dual Channel Router (Auto Cold Email Queue + Manual DM Queue)
+  router.post('/hunts/live-discover', async (req, res) => {
+    const body = req.body || {};
+    const state = store.getState();
+    const sessionGeminiKey = String(req.get('x-gemini-key') || '').trim();
+    const effectiveEnv = sessionGeminiKey ? { ...env, GEMINI_API_KEY: sessionGeminiKey } : env;
+
+    const liveResult = await runLiveLeadHunt({
+      state,
+      huntId: body.huntId || 'ALL',
+      country: body.country || '',
+      niche: body.niche || '',
+      customQuery: body.customQuery || '',
+      maxLeads: safeNumber(body.maxLeads, 6, { min: 1, max: 15 }),
+      env: effectiveEnv,
+      fetchFn
+    });
+    store.update(() => {});
+    res.json({
+      ok: true,
+      mode: 'live_internet_discovery',
+      liveHunt: liveResult,
+      ...buildFullPayload(store.getState(), env)
+    });
+  });
+
+  // Smart Hunt Launcher: LIVE MODE runs REAL internet business discovery; TRY/DEMO MODE runs safe sandbox simulation
+  router.post('/hunts/launch', async (req, res) => {
     const huntId = req.body?.huntId || 'ALL';
-    const result = store.update((s) => runParallelHunt(s, huntId, { isDemo: s.settings?.appMode !== 'live' }));
-    res.json({ ok: true, huntResult: result, ...buildFullPayload(store.getState(), env) });
+    const state = store.getState();
+    if (state.settings?.appMode === 'live' && req.body?.simulate !== true) {
+      const sessionGeminiKey = String(req.get('x-gemini-key') || '').trim();
+      const effectiveEnv = sessionGeminiKey ? { ...env, GEMINI_API_KEY: sessionGeminiKey } : env;
+      const liveResult = await runLiveLeadHunt({
+        state,
+        huntId,
+        country: req.body?.country || '',
+        niche: req.body?.niche || '',
+        customQuery: req.body?.customQuery || '',
+        maxLeads: safeNumber(req.body?.maxLeads, 6, { min: 1, max: 15 }),
+        env: effectiveEnv,
+        fetchFn
+      });
+      store.update(() => {});
+      return res.json({
+        ok: true,
+        mode: 'live_internet_discovery',
+        liveHunt: liveResult,
+        huntResult: {
+          addedLeads: liveResult.addedManualLeads || [],
+          addedEmailOutbox: liveResult.addedEmailOutbox || [],
+          hunts: state.parallelHunts
+        },
+        ...buildFullPayload(store.getState(), env)
+      });
+    }
+
+    const result = store.update((s) => runParallelHunt(s, huntId, { isDemo: true }));
+    res.json({ ok: true, mode: 'demo_simulation', huntResult: result, ...buildFullPayload(store.getState(), env) });
   });
 
   router.post('/hunts', (req, res) => {
@@ -1004,7 +1114,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
   });
 
   // =========================================================================
-  // CRM, PAYMENT LEDGER & CSV EXPORT
+  // CRM, PAYMENT LEDGER, RAZORPAY LINKS, DEMO PREVIEW & FULL HANDOVER
   // =========================================================================
   router.post('/crm/deal-won', (req, res) => {
     const result = store.update((s) => recordDealWon(s, req.body || {}));
@@ -1012,17 +1122,128 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     res.json({ ok: true, ...result, ...buildFullPayload(store.getState(), env) });
   });
 
+  // 1-Click from Lead -> CRM + Real 50% Advance Razorpay Payment Link + Client Portal Brief Link
+  router.post('/leads/:id/send-advance', async (req, res) => {
+    const state = store.getState();
+    const lead = state.leads.find((l) => l.id === req.params.id);
+    if (!lead) return res.status(404).json({ ok: false, error: 'Lead not found.' });
+    const result = await initiateAdvancePayment({
+      state,
+      leadId: lead.id,
+      clientEmail: req.body?.clientEmail || lead.email || '',
+      sendEmail: req.body?.sendEmail !== false,
+      env,
+      fetchFn
+    });
+    if (!result.ok) return res.status(result.status || 400).json(result);
+    store.update(() => {});
+    res.json({
+      ok: true,
+      client: result.client,
+      portalUrl: result.portalUrl,
+      paymentLink: result.paymentLink,
+      emailDelivery: result.emailDelivery,
+      ...buildFullPayload(store.getState(), env)
+    });
+  });
+
+  // 1-Click CRM: Generate 50% Advance Razorpay Link + Brief Portal
+  router.post('/crm/:id/advance-link', async (req, res) => {
+    const state = store.getState();
+    const result = await initiateAdvancePayment({
+      state,
+      clientId: req.params.id,
+      clientEmail: req.body?.clientEmail || '',
+      sendEmail: req.body?.sendEmail !== false,
+      env,
+      fetchFn
+    });
+    if (!result.ok) return res.status(result.status || 400).json(result);
+    store.update(() => {});
+    res.json({
+      ok: true,
+      client: result.client,
+      portalUrl: result.portalUrl,
+      paymentLink: result.paymentLink,
+      emailDelivery: result.emailDelivery,
+      ...buildFullPayload(store.getState(), env)
+    });
+  });
+
+  // 1-Click CRM: Advance Paid -> Auto-Build Deliverables (Agent #7) + Create 50% Final Link + Send Demo Preview!
+  router.post('/crm/:id/send-demo', async (req, res) => {
+    const state = store.getState();
+    const client = state.crmClients.find((c) => c.id === req.params.id);
+    if (!client) return res.status(404).json({ ok: false, error: 'CRM client not found.' });
+    if (typeof req.body?.clientBrief === 'string' && req.body.clientBrief.trim()) {
+      client.clientBrief = req.body.clientBrief.trim().slice(0, 2000);
+    }
+    if (typeof req.body?.clientEmail === 'string' && isValidEmail(req.body.clientEmail.trim())) {
+      client.clientEmail = req.body.clientEmail.trim().toLowerCase();
+    }
+    const sessionGeminiKey = String(req.get('x-gemini-key') || '').trim();
+    const effectiveEnv = sessionGeminiKey ? { ...env, GEMINI_API_KEY: sessionGeminiKey } : env;
+
+    const result = await triggerAdvancePaidDemoFlow({
+      state,
+      client,
+      forceRegenerate: Boolean(req.body?.forceRegenerate),
+      sendNotification: req.body?.sendEmail !== false,
+      env: effectiveEnv,
+      fetchFn
+    });
+    store.update(() => {});
+    res.json({
+      ok: true,
+      client: result.client,
+      portalUrl: result.portalUrl,
+      finalPaymentLink: result.finalPaymentLink,
+      emailDelivery: result.emailDelivery,
+      ...buildFullPayload(store.getState(), env)
+    });
+  });
+
+  // 1-Click CRM: Final 50% Paid -> Unlock 100% Full Handover Portal + Email Download & 5-Star Review Link!
+  router.post('/crm/:id/final-handover', async (req, res) => {
+    const state = store.getState();
+    const client = state.crmClients.find((c) => c.id === req.params.id);
+    if (!client) return res.status(404).json({ ok: false, error: 'CRM client not found.' });
+    if (typeof req.body?.clientEmail === 'string' && isValidEmail(req.body.clientEmail.trim())) {
+      client.clientEmail = req.body.clientEmail.trim().toLowerCase();
+    }
+    const result = await triggerFinalPaidHandoverFlow({
+      state,
+      client,
+      sendNotification: req.body?.sendEmail !== false,
+      env,
+      fetchFn
+    });
+    store.update(() => {});
+    res.json({
+      ok: true,
+      client: result.client,
+      portalUrl: result.portalUrl,
+      downloadUrl: result.downloadUrl,
+      emailDelivery: result.emailDelivery,
+      ...buildFullPayload(store.getState(), env)
+    });
+  });
+
   router.put('/crm/:id', (req, res) => {
     const body = req.body || {};
     const result = store.update((s) => {
       const client = s.crmClients.find((c) => c.id === req.params.id);
       if (!client) return { ok: false, status: 404, error: 'CRM client not found.' };
+      ensureClientPortalFields(client);
       if (body.progress !== undefined) {
         client.progress = safeNumber(body.progress, client.progress, { min: 0, max: 100 });
       }
       if (body.advancePaid !== undefined) client.advancePaid = Boolean(body.advancePaid);
       if (body.finalPaid !== undefined) client.finalPaid = Boolean(body.finalPaid);
       if (typeof body.clientBrief === 'string') client.clientBrief = body.clientBrief.trim().slice(0, 2000);
+      if (typeof body.clientEmail === 'string' && isValidEmail(body.clientEmail.trim())) {
+        client.clientEmail = body.clientEmail.trim().toLowerCase();
+      }
       if (body.planId) {
         const plan = s.plans.find((p) => p.id === body.planId);
         if (plan) {
@@ -1033,11 +1254,15 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
           client.deliverables = `${plan.deliverables} + ${plan.bonus}`;
         }
       }
+      if (client.finalPaid) client.fulfillmentStage = 'delivered_full';
+      else if (client.advancePaid && client.deliveryPackage) client.fulfillmentStage = 'demo_sent';
+      else if (client.advancePaid) client.fulfillmentStage = 'advance_paid';
+      else client.fulfillmentStage = 'awaiting_advance';
       client.updatedAt = new Date().toISOString();
-      return { ok: true, client };
+      return { ok: true, client, portalUrl: buildClientPortalUrl(client, env) };
     });
     if (!result.ok) return res.status(result.status).json(result);
-    res.json({ ok: true, client: result.client, ...buildFullPayload(store.getState(), env) });
+    res.json({ ok: true, client: result.client, portalUrl: result.portalUrl, ...buildFullPayload(store.getState(), env) });
   });
 
   // Dedicated 7. Service Fulfillment AI Agent: builds complete deliverables from customer description
@@ -1073,9 +1298,11 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       if (crmClient) {
         const target = s.crmClients.find((c) => c.id === crmClient.id);
         if (target) {
+          ensureClientPortalFields(target);
           target.clientBrief = String(body.clientBrief || target.clientBrief || '').trim().slice(0, 2000);
           target.deliveryPackage = result.package;
           target.progress = Math.max(safeNumber(target.progress, 0), 85);
+          if (target.advancePaid && !target.finalPaid) target.fulfillmentStage = 'demo_sent';
           target.updatedAt = new Date().toISOString();
         }
       }
@@ -1215,7 +1442,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
   });
 
   // =========================================================================
-  // CRON AUTO-HEAL, DAILY CAP RESET & AUTO-PILOT DISPATCH ENDPOINT (GET + POST)
+  // CRON AUTO-HEAL, DAILY CAP RESET & FULL AUTO-PILOT CYCLE (GET + POST)
   // =========================================================================
   async function handleCronTick(req, res) {
     if (env.CRON_SECRET) {
@@ -1228,13 +1455,15 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     }
     const resetCaps = Boolean(req.body?.resetDailyCaps || req.query?.resetDailyCaps === 'true');
     const forceRun = Boolean(req.body?.forceRun || req.query?.forceRun === 'true');
+    const forceHunt = Boolean(req.body?.forceHunt || req.query?.forceHunt === 'true');
     const state = store.getState();
     const cycle = await runAutoPilotCycle({
       state,
       env,
       fetchFn,
       forceResetCaps: resetCaps,
-      bypassInterval: forceRun
+      bypassInterval: forceRun,
+      forceHunt
     });
     store.update(() => {});
     res.json({
@@ -1244,7 +1473,9 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       autoPilot: {
         skipped: cycle.skipped,
         reason: cycle.reason || 'DISPATCHED',
-        sentCount: cycle.sentCount,
+        sentCount: cycle.sentCount || 0,
+        followUpsSent: cycle.followUpsSent || 0,
+        huntedCount: cycle.huntedCount || 0,
         summary: state.autoPilot?.lastRunSummary || ''
       }
     });

@@ -395,6 +395,8 @@ export function renderManualTab(state, ui) {
                   <span class="badge badge-sky">${escapeHtml(lead.channel)}</span>
                   <span class="badge ${statusBadgeClass(lead.status)}">${escapeHtml(lead.status)}</span>
                   ${isDemoItem(lead) ? '<span class="badge badge-amber">DEMO</span>' : '<span class="badge badge-green">GENUINE</span>'}
+                  ${lead.email ? `<span class="badge badge-gold mono">${escapeHtml(lead.email)}</span>` : ''}
+                  ${lead.website ? `<a class="badge badge-sky" href="${escapeHtml(lead.website)}" target="_blank" rel="noopener noreferrer">🌐 Site</a>` : ''}
                 </div>
               </div>
               <div class="field" style="min-width: 165px;">
@@ -417,6 +419,7 @@ export function renderManualTab(state, ui) {
               <button type="button" class="btn btn-sm btn-ghost" data-action="quick-sample" data-lead-id="${escapeHtml(lead.id)}">✨ Copy Sample</button>
               <button type="button" class="btn btn-sm btn-ghost" data-action="rotate-pitch" data-lead-id="${escapeHtml(lead.id)}">🎲 Change Text</button>
               ${lead.status === 'Pending' ? `<button type="button" class="btn btn-sm btn-emerald" data-action="mark-sent" data-lead-id="${escapeHtml(lead.id)}">✓ Mark Sent</button>` : ''}
+              <button type="button" class="btn btn-sm btn-outline" data-action="lead-send-advance" data-lead-id="${escapeHtml(lead.id)}">💳 50% Adv Link</button>
               ${lead.status !== 'Closed Won' ? `<button type="button" class="btn btn-sm btn-gold" data-action="deal-won" data-lead-id="${escapeHtml(lead.id)}">🏆 Deal Won</button>` : '<span class="badge badge-green">In CRM ✓</span>'}
               <button type="button" class="btn btn-sm btn-danger" data-action="delete-lead" data-lead-id="${escapeHtml(lead.id)}" title="Delete lead">🗑</button>
             </div>
@@ -672,23 +675,74 @@ export function renderGlobalTab(state, ui) {
 
     <div class="section-head">
       <div>
-        <h2 class="section-title">AI Agents &amp; Country Lead Hunts</h2>
-        <p class="section-sub">Yahan aapke 7 AI Agents aur India/USA/UK/UAE Lead Hunts ek clean view mein hain.</p>
+        <h2 class="section-title">Live Internet Lead Hunter &amp; 7 Autonomous AI Agents</h2>
+        <p class="section-sub">Real businesses dhoondhta hai (Serper Google / Tavily / OpenStreetMap) → Public Emails sidha <strong>Auto Cold Email Queue</strong> mein + IG/WA/LinkedIn handles sidha <strong>Manual DM Queue</strong> mein!</p>
       </div>
       <div class="btn-row">
-        <button type="button" class="btn btn-gold" data-action="launch-hunt" data-hunt-id="ALL">🚀 Find Leads (All Countries)</button>
+        <button type="button" class="btn btn-gold" data-action="launch-hunt" data-hunt-id="ALL">🚀 Hunt Leads Now</button>
       </div>
     </div>
 
-    <!-- HERO CARD: DEDICATED AGENT #7 (Client Description -> Services) -->
-    <section class="card card-gold">
+    <!-- HERO CARD 1: REAL LIVE INTERNET BUSINESS LEAD HUNTER -->
+    <section class="card card-gold" id="live-lead-hunter-card">
       <div class="card-header">
         <div>
-          <h3 class="card-title">🤖 Agent #7 — Customer Description se Services Ready Karein</h3>
-          <p class="section-sub">Client ne apna brief bheja? Yahan paste karein aur unke plan ke saare Descriptions, Hooks, WA Scripts aur Hashtags 1 click mein bana lein.</p>
+          <h3 class="card-title">🔍 REAL Live Business Lead Hunter &amp; Auto Channel Router</h3>
+          <p class="section-sub">Public business websites inspect karke real business emails, Instagram handles aur WhatsApp numbers nikalta hai (100% policy-safe, zero fake demo leads!)</p>
         </div>
-        <button type="button" class="btn btn-gold" data-action="open-fulfillment" data-client-id="">Open Client Work Builder</button>
+        <span class="badge ${ui.serverIntegrations?.leadSearch?.serperConfigured ? 'badge-green' : 'badge-amber'}">
+          ${ui.serverIntegrations?.leadSearch?.serperConfigured ? 'Serper Google LIVE ✓' : 'Free OSM/Web Ready · Add Serper for 10x'}
+        </span>
       </div>
+      <form id="form-live-hunt" class="form-grid form-grid-3 mt-sm" novalidate>
+        <div class="field">
+          <label for="live-hunt-country">Target Country</label>
+          <select class="select" id="live-hunt-country" name="country">
+            <option value="IN">🇮🇳 India (₹ INR · Hinglish)</option>
+            <option value="US">🇺🇸 USA ($ USD · Shopify/DTC)</option>
+            <option value="UK">🇬🇧 UK ($ USD · British English)</option>
+            <option value="UAE">🇦🇪 UAE ($ USD · Luxury Dubai)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="live-hunt-niche">Target Business Niche</label>
+          <input class="input" id="live-hunt-niche" name="niche" value="D2C Skincare &amp; Ethnic Boutiques" placeholder="e.g. Skincare, Jewellery, Ethnic Wear, Candles" />
+        </div>
+        <div class="field">
+          <label for="live-hunt-max">Max Businesses (1–15)</label>
+          <input class="input" id="live-hunt-max" name="maxLeads" type="number" min="1" max="15" value="6" />
+        </div>
+        <div class="field" style="grid-column: 1 / -1;">
+          <label for="live-hunt-query">Custom Search Query (Optional — blank chhodein toh Market Analyst Agent khud smart query banata hai)</label>
+          <input class="input" id="live-hunt-query" name="customQuery" placeholder='e.g. "ayurvedic skincare" India online store "contact"' />
+        </div>
+        <div class="btn-row" style="grid-column: 1 / -1;">
+          <button type="submit" class="btn btn-gold" id="btn-run-live-hunt" ${ui.liveHuntLoading ? 'disabled' : ''}>
+            ${ui.liveHuntLoading ? '🔍 Searching Real Businesses Live…' : '🔍 Hunt Real Businesses Live & Auto-Route'}
+          </button>
+          <button type="button" class="btn btn-outline" data-action="open-fulfillment" data-client-id="">🤖 Agent #7 Work Builder</button>
+        </div>
+      </form>
+      ${ui.lastLiveHuntResult ? `
+        <div class="pitch-box mt-sm" id="live-hunt-result-box">
+          <strong>${ui.lastLiveHuntResult.totalDiscovered > 0 ? '✅ REAL LEADS DISCOVERED:' : 'ℹ️ HUNT STATUS:'}</strong>
+          ${escapeHtml(ui.lastLiveHuntResult.hint || '')}
+          <div class="muted mt-sm">Providers: ${escapeHtml((ui.lastLiveHuntResult.providersTried || []).join(', '))} · Query: <code>${escapeHtml(ui.lastLiveHuntResult.query || '')}</code></div>
+          ${(ui.lastLiveHuntResult.discoveredBusinesses || []).length > 0 ? `
+            <div class="log-list mt-sm" style="max-height:180px;">
+              ${ui.lastLiveHuntResult.discoveredBusinesses.map((b) => `
+                <div class="log-item">
+                  <strong>${escapeHtml(b.name)}</strong> (${escapeHtml(b.niche)})
+                  ${b.email ? `· 📧 <code>${escapeHtml(b.email)}</code>` : ''}
+                  ${b.instagram ? `· 📸 <code>${escapeHtml(b.instagram)}</code>` : ''}
+                  ${b.whatsapp ? `· 💬 <code>${escapeHtml(b.whatsapp)}</code>` : ''}
+                  · <span class="badge badge-green">${escapeHtml((b.routedTo || []).join(' + '))}</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+      ` : ''}
     </section>
 
     <!-- PARALLEL COUNTRY HUNTS -->
@@ -931,20 +985,20 @@ export function renderApiTab(state, ui) {
         ` : ''}
       </article>
 
-      <!-- 2. True 24/7 Auto-Pilot Scheduler + Render Keep-Alive Cron URL -->
+      <!-- 2. True 24/7 Full Autonomous Auto-Pilot Scheduler + Keep-Alive Cron URL -->
       <article class="card">
         <div class="card-header">
-          <h3 class="card-title">🤖 Step 3: 24/7 Auto-Pilot Email Scheduler</h3>
+          <h3 class="card-title">🤖 Step 3: 24/7 Autonomous Auto-Pilot</h3>
           <span class="badge ${ap.enabled && isLive ? 'badge-green' : 'badge-amber'}" id="autopilot-status-badge">
             ${ap.enabled && isLive ? '● AUTO-PILOT RUNNING' : ap.enabled ? 'ARMED (Switch to LIVE)' : 'PAUSED'}
           </span>
         </div>
-        <p class="muted">${escapeHtml(ap.lastRunSummary || 'Queue real emails & turn Auto-Pilot ON to automatically send staggered batches across rotated inboxes.')}</p>
+        <p class="muted">${escapeHtml(ap.lastRunSummary || 'Automatically hunts real businesses, sends cold emails with failover, follows up on Day 2/4/7, and replies with 50% Advance links.')}</p>
         <form id="form-autopilot-config" class="form-grid form-grid-3 mt-sm" novalidate>
           <div class="field">
-            <label for="ap-enabled">Auto-Pilot</label>
+            <label for="ap-enabled">Master Auto-Pilot</label>
             <select class="select" id="ap-enabled" name="enabled">
-              <option value="true" ${ap.enabled ? 'selected' : ''}>● ON (Automated)</option>
+              <option value="true" ${ap.enabled ? 'selected' : ''}>● ON (24/7 Automated)</option>
               <option value="false" ${!ap.enabled ? 'selected' : ''}>Paused (Manual)</option>
             </select>
           </div>
@@ -956,17 +1010,40 @@ export function renderApiTab(state, ui) {
             <label for="ap-interval">Every (Minutes)</label>
             <input class="input" id="ap-interval" name="intervalMinutes" type="number" min="5" max="180" value="${safeNumber(ap.intervalMinutes, 15)}" />
           </div>
+          <div class="field">
+            <label for="ap-autohunt">Auto-Hunt Real Leads</label>
+            <select class="select" id="ap-autohunt" name="autoHuntEnabled">
+              <option value="true" ${ap.autoHuntEnabled !== false ? 'selected' : ''}>ON (Refill Queue)</option>
+              <option value="false" ${ap.autoHuntEnabled === false ? 'selected' : ''}>OFF</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ap-followup">Day 2/4/7 Follow-Ups</label>
+            <select class="select" id="ap-followup" name="autoFollowUpEnabled">
+              <option value="true" ${ap.autoFollowUpEnabled !== false ? 'selected' : ''}>ON (Auto Nudge)</option>
+              <option value="false" ${ap.autoFollowUpEnabled === false ? 'selected' : ''}>OFF</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ap-autoreply">AI Closer Auto-Reply</label>
+            <select class="select" id="ap-autoreply" name="autoReplyEnabled">
+              <option value="true" ${ap.autoReplyEnabled !== false ? 'selected' : ''}>ON (+ 50% Adv Link)</option>
+              <option value="false" ${ap.autoReplyEnabled === false ? 'selected' : ''}>Draft Only</option>
+            </select>
+          </div>
           <div class="btn-row" style="grid-column:1 / -1;">
             <button type="submit" class="btn btn-gold">💾 Save Auto-Pilot</button>
-            <button type="button" class="btn btn-emerald" id="btn-run-autopilot-now" data-action="run-autopilot-now">▶ Run Cycle Now</button>
-            <span class="badge">Total Auto-Sent: ${safeNumber(ap.totalAutoSent, 0)}</span>
+            <button type="button" class="btn btn-emerald" id="btn-run-autopilot-now" data-action="run-autopilot-now">▶ Run Full Cycle</button>
+            <button type="button" class="btn btn-outline" data-action="run-followups-now">📨 Send Due Follow-Ups</button>
+            <span class="badge">Hunted: ${safeNumber(ap.totalAutoHunted, 0)} · Sent: ${safeNumber(ap.totalAutoSent, 0)} · FU: ${safeNumber(ap.totalFollowUpsSent, 0)}</span>
           </div>
         </form>
         <div class="helper-hint mt-sm">
-          <strong>Render Free 24/7 Tip:</strong> Render Free sleeps after 15 min idle. Set a FREE ping every 10–15 min on <strong>cron-job.org</strong> to:
+          <strong>24/7 Keep-Alive Cron URL (cron-job.org every 10–15 min):</strong>
           <div class="btn-row mt-sm">
             <code class="mono" style="font-size:11.5px; word-break:break-all;">${escapeHtml(origin)}/api/cron/tick</code>
-            <button type="button" class="btn btn-sm btn-outline" data-action="copy-text" data-copy="${escapeHtml(origin)}/api/cron/tick" data-label="Cron Keep-Alive URL">📋 Copy URL</button>
+            <button type="button" class="btn btn-sm btn-outline" data-action="copy-text" data-copy="${escapeHtml(origin)}/api/cron/tick" data-label="Cron Keep-Alive URL">📋 Copy Cron</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="copy-text" data-copy="${escapeHtml(origin)}/webhook/email-reply" data-label="Inbound Email Reply Webhook">📋 Copy Reply Webhook</button>
           </div>
         </div>
       </article>
@@ -1255,6 +1332,14 @@ export function renderCrmTab(state, ui) {
       ` : clients.map((c) => {
         const fin = calculateClientFinancials(c);
         const hasPack = Boolean(c.deliveryPackage);
+        const stageLabel = c.finalPaid
+          ? '✅ 100% Unlocked & Handed Over'
+          : (c.advancePaid && hasPack)
+            ? '🎬 Demo Preview Sent (Awaiting Final 50%)'
+            : c.advancePaid
+              ? '⚙ Advance Paid (Build Demo Next)'
+              : '⏳ Awaiting 50% Advance';
+        const stageBadgeCls = c.finalPaid ? 'badge-green' : (c.advancePaid && hasPack) ? 'badge-gold' : 'badge-amber';
         return `
           <article class="crm-row-card" data-crm-id="${escapeHtml(c.id)}">
             <div class="crm-row-grid">
@@ -1262,8 +1347,9 @@ export function renderCrmTab(state, ui) {
                 <div class="btn-row" style="gap:6px;">
                   <strong>${MARKET_FLAGS[c.market] || '🌍'} ${escapeHtml(c.name)}</strong>
                   ${c.isSample ? '<span class="badge badge-amber">DEMO</span>' : '<span class="badge badge-green">LIVE CLIENT</span>'}
+                  <span class="badge ${stageBadgeCls}">${stageLabel}</span>
                 </div>
-                <div class="mono muted mt-sm">${escapeHtml(c.handle)}</div>
+                <div class="mono muted mt-sm">${escapeHtml(c.handle)}${c.clientEmail ? ` · 📧 ${escapeHtml(c.clientEmail)}` : ''}</div>
                 <div class="muted mt-sm">${escapeHtml(c.deliverables)}</div>
               </div>
 
@@ -1292,8 +1378,12 @@ export function renderCrmTab(state, ui) {
               </div>
 
               <div class="btn-row">
-                <button type="button" class="btn btn-sm ${hasPack ? 'btn-emerald' : 'btn-gold'}" data-action="open-fulfillment" data-client-id="${escapeHtml(c.id)}">
-                  ${hasPack ? '📦 View Services ✓' : '🤖 Ready Services (AI #7)'}
+                ${!c.advancePaid ? `<button type="button" class="btn btn-sm btn-outline" data-action="crm-advance-link" data-crm-id="${escapeHtml(c.id)}">💳 50% Adv Link</button>` : ''}
+                ${!c.finalPaid ? `<button type="button" class="btn btn-sm btn-gold" data-action="crm-send-demo" data-crm-id="${escapeHtml(c.id)}">🎬 Build &amp; Send Demo</button>` : ''}
+                ${!c.finalPaid ? `<button type="button" class="btn btn-sm btn-emerald" data-action="crm-final-handover" data-crm-id="${escapeHtml(c.id)}">🎁 Final Paid → Handover</button>` : ''}
+                ${c.portalToken ? `<a class="btn btn-sm btn-outline" href="/portal/${escapeHtml(c.portalToken)}" target="_blank" rel="noopener noreferrer">🔗 Client Portal</a>` : ''}
+                <button type="button" class="btn btn-sm ${hasPack ? 'btn-emerald' : 'btn-ghost'}" data-action="open-fulfillment" data-client-id="${escapeHtml(c.id)}">
+                  ${hasPack ? '📦 Services ✓' : '🤖 AI #7'}
                 </button>
                 <button type="button" class="btn btn-sm btn-danger" data-action="delete-crm" data-crm-id="${escapeHtml(c.id)}" title="Delete client">🗑</button>
               </div>
@@ -1717,114 +1807,178 @@ export function renderAppTab(state, ui) {
     </section>
 
     <!-- ======================================================================
-         STEP 2: APNI API KEYS YAHAN DAALEIN (HAR API KA ALAG CLEAR BOX!)
+         STEP 2: LIVE SERVER CREDENTIAL AUDIT + ALL APIS (EK JAGAH!)
          ====================================================================== -->
     <section class="card mt-lg" id="setup-apis-card">
       <div class="card-header">
         <div style="display:flex; align-items:center;">
           <span class="step-badge-circle">2</span>
           <div>
-            <h3 class="card-title">All APIs &amp; Credentials (Sab Ek Jagah!)</h3>
-            <span class="muted">Keys aapke browser aur live session mein safely save hoti hain (GitHub par kabhi commit nahi hoti)</span>
+            <h3 class="card-title">Live Server Credential Audit &amp; All APIs (Sab Ek Jagah!)</h3>
+            <span class="muted">Green = Render Server par LIVE &amp; Permanent ✓ · Amber = Browser session only / Missing (Render Environment mein daalna zaroori hai)</span>
           </div>
         </div>
-        <button type="button" class="btn btn-sm btn-outline" data-action="copy-render-env">📋 Copy Keys for Render</button>
+        <button type="button" class="btn btn-sm btn-gold" data-action="copy-render-env">📋 Copy All Keys for Render</button>
       </div>
 
-      <div class="grid-2 mt-sm">
-        <!-- 2A: Gemini AI Key -->
-        <form id="form-api-gemini" class="inbox-card" novalidate>
-          <div class="card-header" style="margin-bottom:2px;">
-            <strong>✨ 1. Gemini AI API Key (FREE)</strong>
-            <span class="badge ${keys.GEMINI_API_KEY ? 'badge-green' : 'badge-amber'}">${keys.GEMINI_API_KEY ? 'Connected ✓' : 'Optional'}</span>
-          </div>
-          <p class="muted">Floating Master AI Agent, AI Reply Coach aur Agent #7 ke liye. Free key milti hai <strong>aistudio.google.com</strong> se. Bina key ke bhi built-in AI chalta hai.</p>
-          <div class="field">
-            <label for="api-gemini-key">GEMINI_API_KEY</label>
-            <input class="input mono" id="api-gemini-key" name="GEMINI_API_KEY" type="password" value="${escapeHtml(keys.GEMINI_API_KEY || '')}" placeholder="AIzaSy..." autocomplete="off" />
-          </div>
-          <div class="btn-row">
-            <button type="submit" class="btn btn-sm btn-gold">💾 Save Gemini Key</button>
-            <button type="button" class="btn btn-sm btn-ghost" data-action="clear-gemini-key">Clear</button>
-          </div>
-        </form>
+      ${(() => {
+        const srv = ui.serverIntegrations || {};
+        const badgeFor = (srvOk, localOk) => srvOk
+          ? '<span class="badge badge-green">● Server Live ✓</span>'
+          : localOk
+            ? '<span class="badge badge-amber">⚠ Browser Only (Paste in Render)</span>'
+            : '<span class="badge badge-red">✗ Missing</span>';
+        const hasSrvEmail = Boolean(srv.emailRelays?.gasHttpsRelay || srv.emailRelays?.brevoApi || srv.emailRelays?.resendApi || srv.emailRelays?.smtpFallback);
+        const hasLocEmail = Boolean(keys.GAS_EMAIL_RELAY_URL || keys.BREVO_API_KEY || keys.RESEND_API_KEY || keys.SMTP_HOST);
+        const hasSrvSearch = Boolean(srv.leadSearch?.serperConfigured || srv.leadSearch?.tavilyConfigured);
+        const hasLocSearch = Boolean(keys.SERPER_API_KEY || keys.TAVILY_API_KEY);
+        const hasSrvDb = Boolean(srv.persistence?.upstashRedisConfigured);
+        const hasLocDb = Boolean(keys.UPSTASH_REDIS_REST_URL && keys.UPSTASH_REDIS_REST_TOKEN);
+        const hasSrvRzp = Boolean(srv.razorpay?.apiConfigured);
+        const hasSrvMeta = Boolean(srv.meta?.instagramConfigured || srv.meta?.whatsappConfigured);
 
-        <!-- 2B: Email Sending API + SMTP Credentials -->
-        <form id="form-api-email" class="inbox-card" novalidate>
-          <div class="card-header" style="margin-bottom:2px;">
-            <strong>📧 2. Cold Email APIs &amp; SMTP Credentials</strong>
-            <span class="badge ${(keys.GAS_EMAIL_RELAY_URL || keys.BREVO_API_KEY || keys.RESEND_API_KEY || keys.SMTP_HOST) ? 'badge-green' : 'badge-amber'}">${(keys.GAS_EMAIL_RELAY_URL || keys.BREVO_API_KEY || keys.RESEND_API_KEY || keys.SMTP_HOST) ? 'Connected ✓' : 'Pick Any 1'}</span>
-          </div>
-          <p class="muted">Render Free ke liye HTTPS relays (Brevo / Resend / Gmail Apps Script) best hain; VPS/Oracle par SMTP bhi use kar sakte hain:</p>
-          <div class="form-grid">
-            <div class="field">
-              <label for="api-brevo">Brevo API Key (300/day FREE)</label>
-              <input class="input mono" id="api-brevo" name="BREVO_API_KEY" type="password" value="${escapeHtml(keys.BREVO_API_KEY || '')}" placeholder="xkeysib-..." autocomplete="off" />
-            </div>
-            <div class="field">
-              <label for="api-resend">Resend API Key (100/day FREE)</label>
-              <input class="input mono" id="api-resend" name="RESEND_API_KEY" type="password" value="${escapeHtml(keys.RESEND_API_KEY || '')}" placeholder="re_..." autocomplete="off" />
+        return `
+          <div class="pitch-box mt-sm" id="live-credential-audit-box">
+            <strong style="color:var(--gold-bright);">Live Render Server Status Check:</strong>
+            <div class="btn-row mt-sm">
+              <span class="badge ${srv.gemini?.configured ? 'badge-green' : 'badge-amber'}">Gemini AI: ${srv.gemini?.configured ? 'LIVE ✓' : 'Fallback'}</span>
+              <span class="badge ${hasSrvSearch ? 'badge-green' : 'badge-amber'}">Lead Search: ${srv.leadSearch?.serperConfigured ? 'Serper ✓' : srv.leadSearch?.tavilyConfigured ? 'Tavily ✓' : 'Free OSM Only'}</span>
+              <span class="badge ${hasSrvEmail ? 'badge-green' : 'badge-red'}">Email Relay: ${hasSrvEmail ? 'LIVE ✓' : 'MISSING ✗'}</span>
+              <span class="badge ${hasSrvRzp ? 'badge-green' : 'badge-amber'}">Razorpay API: ${hasSrvRzp ? 'LIVE ✓' : 'UPI Fallback'}</span>
+              <span class="badge ${srv.razorpay?.webhookSecured ? 'badge-green' : 'badge-amber'}">RZP Webhook: ${srv.razorpay?.webhookSecured ? 'Secured ✓' : 'Missing'}</span>
+              <span class="badge ${hasSrvMeta ? 'badge-green' : 'badge-amber'}">Meta IG/WA: ${hasSrvMeta ? 'LIVE ✓' : 'Manual Queue'}</span>
+              <span class="badge ${hasSrvDb ? 'badge-green' : 'badge-amber'}">Cloud DB: ${hasSrvDb ? 'Upstash Redis ✓' : 'Ephemeral Disk'}</span>
             </div>
           </div>
-          <div class="form-grid">
-            <div class="field">
-              <label for="api-gas-url">Gmail Apps Script Relay URL</label>
-              <input class="input mono" id="api-gas-url" name="GAS_EMAIL_RELAY_URL" type="url" value="${escapeHtml(keys.GAS_EMAIL_RELAY_URL || '')}" placeholder="https://script.google.com/..." />
-            </div>
-            <div class="field">
-              <label for="api-gas-secret">Gmail Relay Secret</label>
-              <input class="input mono" id="api-gas-secret" name="GAS_EMAIL_RELAY_SECRET" type="password" value="${escapeHtml(keys.GAS_EMAIL_RELAY_SECRET || '')}" placeholder="optional" autocomplete="off" />
-            </div>
-          </div>
-          <details class="mt-sm">
-            <summary class="muted" style="cursor:pointer;">Optional Custom SMTP Credentials (Zoho / Workspace / VPS)</summary>
-            <div class="form-grid mt-sm">
-              <div class="field"><label for="api-smtp-host">SMTP_HOST</label><input class="input mono" id="api-smtp-host" name="SMTP_HOST" value="${escapeHtml(keys.SMTP_HOST || '')}" placeholder="smtp.zoho.in" /></div>
-              <div class="field"><label for="api-smtp-port">SMTP_PORT</label><input class="input mono" id="api-smtp-port" name="SMTP_PORT" value="${escapeHtml(keys.SMTP_PORT || '465')}" placeholder="465" /></div>
-              <div class="field"><label for="api-smtp-user">SMTP_USER</label><input class="input mono" id="api-smtp-user" name="SMTP_USER" value="${escapeHtml(keys.SMTP_USER || '')}" placeholder="you@domain.com" /></div>
-              <div class="field"><label for="api-smtp-pass">SMTP_PASS</label><input class="input mono" id="api-smtp-pass" name="SMTP_PASS" type="password" value="${escapeHtml(keys.SMTP_PASS || '')}" autocomplete="off" /></div>
-            </div>
-          </details>
-          <button type="submit" class="btn btn-sm btn-gold mt-sm">💾 Save Email &amp; SMTP APIs</button>
-        </form>
 
-        <!-- 2C: Razorpay Keys -->
-        <form id="form-api-razorpay" class="inbox-card" novalidate>
-          <div class="card-header" style="margin-bottom:2px;">
-            <strong>💳 3. Razorpay Payment Keys (Optional)</strong>
-            <span class="badge ${keys.RAZORPAY_KEY_ID ? 'badge-green' : 'badge-amber'}">${keys.RAZORPAY_KEY_ID ? 'Connected ✓' : 'Optional'}</span>
-          </div>
-          <p class="muted">Webhook URL: <code>${escapeHtml(origin)}/webhook/razorpay</code></p>
-          <div class="form-grid">
-            <div class="field"><label for="api-rzp-id">RAZORPAY_KEY_ID</label><input class="input mono" id="api-rzp-id" name="RAZORPAY_KEY_ID" value="${escapeHtml(keys.RAZORPAY_KEY_ID || '')}" placeholder="rzp_live_..." /></div>
-            <div class="field"><label for="api-rzp-sec">RAZORPAY_KEY_SECRET</label><input class="input mono" id="api-rzp-sec" name="RAZORPAY_KEY_SECRET" type="password" value="${escapeHtml(keys.RAZORPAY_KEY_SECRET || '')}" autocomplete="off" /></div>
-          </div>
-          <div class="field"><label for="api-rzp-wh">RAZORPAY_WEBHOOK_SECRET</label><input class="input mono" id="api-rzp-wh" name="RAZORPAY_WEBHOOK_SECRET" type="password" value="${escapeHtml(keys.RAZORPAY_WEBHOOK_SECRET || '')}" autocomplete="off" /></div>
-          <button type="submit" class="btn btn-sm btn-gold">💾 Save Razorpay Keys</button>
-        </form>
+          <div class="grid-2 mt-sm">
+            <!-- 2A: Gemini AI Key -->
+            <form id="form-api-gemini" class="inbox-card" novalidate>
+              <div class="card-header" style="margin-bottom:2px;">
+                <strong>✨ 1. Gemini AI API Key (FREE)</strong>
+                ${badgeFor(srv.gemini?.configured, Boolean(keys.GEMINI_API_KEY))}
+              </div>
+              <p class="muted">Market Research, AI Closer, Master Command Bar aur Agent #7 Deliverables ke liye. Free key: <strong>aistudio.google.com/apikey</strong></p>
+              <div class="field">
+                <label for="api-gemini-key">GEMINI_API_KEY</label>
+                <input class="input mono" id="api-gemini-key" name="GEMINI_API_KEY" type="password" value="${escapeHtml(keys.GEMINI_API_KEY || '')}" placeholder="AIzaSy..." autocomplete="off" />
+              </div>
+              <div class="btn-row">
+                <button type="submit" class="btn btn-sm btn-gold">💾 Save Gemini Key</button>
+                <button type="button" class="btn btn-sm btn-ghost" data-action="clear-gemini-key">Clear</button>
+              </div>
+            </form>
 
-        <!-- 2D: Meta Instagram & WhatsApp Keys -->
-        <form id="form-api-meta" class="inbox-card" novalidate>
-          <div class="card-header" style="margin-bottom:2px;">
-            <strong>📱 4. Meta Graph &amp; WhatsApp Cloud API</strong>
-            <span class="badge ${(keys.META_IG_ACCESS_TOKEN || keys.META_WA_ACCESS_TOKEN) ? 'badge-green' : 'badge-amber'}">${(keys.META_IG_ACCESS_TOKEN || keys.META_WA_ACCESS_TOKEN) ? 'Connected ✓' : 'Later / Optional'}</span>
+            <!-- 2B: REAL Live Lead Hunting APIs (Serper / Tavily) -->
+            <form id="form-api-leadsearch" class="inbox-card" novalidate>
+              <div class="card-header" style="margin-bottom:2px;">
+                <strong>🔍 2. Live Lead Hunting Search API (FREE)</strong>
+                ${badgeFor(hasSrvSearch, hasLocSearch)}
+              </div>
+              <p class="muted">Google par live D2C/Shopify brands dhoondhne ke liye. <strong>serper.dev</strong> par 2,500 FREE Google searches milti hain (no card!). Bina key ke Free OpenStreetMap chalta hai.</p>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="api-serper">SERPER_API_KEY (2,500 Free)</label>
+                  <input class="input mono" id="api-serper" name="SERPER_API_KEY" type="password" value="${escapeHtml(keys.SERPER_API_KEY || '')}" placeholder="serper key..." autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label for="api-tavily">TAVILY_API_KEY (1,000/mo Free)</label>
+                  <input class="input mono" id="api-tavily" name="TAVILY_API_KEY" type="password" value="${escapeHtml(keys.TAVILY_API_KEY || '')}" placeholder="tvly-..." autocomplete="off" />
+                </div>
+              </div>
+              <button type="submit" class="btn btn-sm btn-gold mt-sm">💾 Save Lead Search Keys</button>
+            </form>
+
+            <!-- 2C: Email Sending API + SMTP Credentials -->
+            <form id="form-api-email" class="inbox-card" novalidate>
+              <div class="card-header" style="margin-bottom:2px;">
+                <strong>📧 3. Cold Email Relays &amp; SMTP (Required)</strong>
+                ${badgeFor(hasSrvEmail, hasLocEmail)}
+              </div>
+              <p class="muted">Render Free ke liye HTTPS relays (<strong>Brevo 300/day FREE</strong> · <strong>Gmail Apps Script</strong> · <strong>Resend 100/day FREE</strong>) sabse reliable hain:</p>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="api-brevo">Brevo API Key (300/day FREE)</label>
+                  <input class="input mono" id="api-brevo" name="BREVO_API_KEY" type="password" value="${escapeHtml(keys.BREVO_API_KEY || '')}" placeholder="xkeysib-..." autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label for="api-resend">Resend API Key (100/day FREE)</label>
+                  <input class="input mono" id="api-resend" name="RESEND_API_KEY" type="password" value="${escapeHtml(keys.RESEND_API_KEY || '')}" placeholder="re_..." autocomplete="off" />
+                </div>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="api-gas-url">Gmail Apps Script Relay URL</label>
+                  <input class="input mono" id="api-gas-url" name="GAS_EMAIL_RELAY_URL" type="url" value="${escapeHtml(keys.GAS_EMAIL_RELAY_URL || '')}" placeholder="https://script.google.com/..." />
+                </div>
+                <div class="field">
+                  <label for="api-gas-secret">Gmail Relay Secret</label>
+                  <input class="input mono" id="api-gas-secret" name="GAS_EMAIL_RELAY_SECRET" type="password" value="${escapeHtml(keys.GAS_EMAIL_RELAY_SECRET || '')}" placeholder="optional" autocomplete="off" />
+                </div>
+              </div>
+              <details class="mt-sm">
+                <summary class="muted" style="cursor:pointer;">Optional Custom SMTP Credentials (Zoho / Workspace / VPS)</summary>
+                <div class="form-grid mt-sm">
+                  <div class="field"><label for="api-smtp-host">SMTP_HOST</label><input class="input mono" id="api-smtp-host" name="SMTP_HOST" value="${escapeHtml(keys.SMTP_HOST || '')}" placeholder="smtp.zoho.in" /></div>
+                  <div class="field"><label for="api-smtp-port">SMTP_PORT</label><input class="input mono" id="api-smtp-port" name="SMTP_PORT" value="${escapeHtml(keys.SMTP_PORT || '465')}" placeholder="465" /></div>
+                  <div class="field"><label for="api-smtp-user">SMTP_USER</label><input class="input mono" id="api-smtp-user" name="SMTP_USER" value="${escapeHtml(keys.SMTP_USER || '')}" placeholder="you@domain.com" /></div>
+                  <div class="field"><label for="api-smtp-pass">SMTP_PASS</label><input class="input mono" id="api-smtp-pass" name="SMTP_PASS" type="password" value="${escapeHtml(keys.SMTP_PASS || '')}" autocomplete="off" /></div>
+                </div>
+              </details>
+              <button type="submit" class="btn btn-sm btn-gold mt-sm">💾 Save Email &amp; SMTP APIs</button>
+            </form>
+
+            <!-- 2D: Razorpay Auto Payment Links & Demo/Handover Sync -->
+            <form id="form-api-razorpay" class="inbox-card" novalidate>
+              <div class="card-header" style="margin-bottom:2px;">
+                <strong>💳 4. Razorpay Auto Advance → Demo → Handover</strong>
+                ${badgeFor(hasSrvRzp, Boolean(keys.RAZORPAY_KEY_ID))}
+              </div>
+              <p class="muted">Webhook URL (Event: <code>payment_link.paid</code>): <code>${escapeHtml(origin)}/webhook/razorpay</code></p>
+              <div class="form-grid">
+                <div class="field"><label for="api-rzp-id">RAZORPAY_KEY_ID</label><input class="input mono" id="api-rzp-id" name="RAZORPAY_KEY_ID" value="${escapeHtml(keys.RAZORPAY_KEY_ID || '')}" placeholder="rzp_live_..." /></div>
+                <div class="field"><label for="api-rzp-sec">RAZORPAY_KEY_SECRET</label><input class="input mono" id="api-rzp-sec" name="RAZORPAY_KEY_SECRET" type="password" value="${escapeHtml(keys.RAZORPAY_KEY_SECRET || '')}" autocomplete="off" /></div>
+              </div>
+              <div class="field"><label for="api-rzp-wh">RAZORPAY_WEBHOOK_SECRET</label><input class="input mono" id="api-rzp-wh" name="RAZORPAY_WEBHOOK_SECRET" type="password" value="${escapeHtml(keys.RAZORPAY_WEBHOOK_SECRET || '')}" autocomplete="off" /></div>
+              <button type="submit" class="btn btn-sm btn-gold">💾 Save Razorpay Keys</button>
+            </form>
+
+            <!-- 2E: Meta Instagram & WhatsApp Keys -->
+            <form id="form-api-meta" class="inbox-card" novalidate>
+              <div class="card-header" style="margin-bottom:2px;">
+                <strong>📱 5. Meta IG Comment-to-DM &amp; WhatsApp Cloud API</strong>
+                ${badgeFor(hasSrvMeta, Boolean(keys.META_IG_ACCESS_TOKEN || keys.META_WA_ACCESS_TOKEN))}
+              </div>
+              <p class="muted">Official IG Comment-to-DM &amp; Opt-In WhatsApp 24h AI Closer (Cold DMs always stay safely in Manual Queue).</p>
+              <div class="form-grid">
+                <div class="field"><label for="api-meta-verify">META_VERIFY_TOKEN</label><input class="input mono" id="api-meta-verify" name="META_VERIFY_TOKEN" value="${escapeHtml(keys.META_VERIFY_TOKEN || '')}" placeholder="my-verify-token" /></div>
+                <div class="field"><label for="api-meta-secret">META_APP_SECRET</label><input class="input mono" id="api-meta-secret" name="META_APP_SECRET" type="password" value="${escapeHtml(keys.META_APP_SECRET || '')}" autocomplete="off" /></div>
+              </div>
+              <div class="form-grid">
+                <div class="field"><label for="api-meta-ig">META_IG_ACCESS_TOKEN</label><input class="input mono" id="api-meta-ig" name="META_IG_ACCESS_TOKEN" type="password" value="${escapeHtml(keys.META_IG_ACCESS_TOKEN || '')}" autocomplete="off" /></div>
+                <div class="field"><label for="api-meta-wa-phone">META_WA_PHONE_NUMBER_ID</label><input class="input mono" id="api-meta-wa-phone" name="META_WA_PHONE_NUMBER_ID" value="${escapeHtml(keys.META_WA_PHONE_NUMBER_ID || '')}" placeholder="1092837465..." /></div>
+              </div>
+              <div class="field"><label for="api-meta-wa">META_WA_ACCESS_TOKEN</label><input class="input mono" id="api-meta-wa" name="META_WA_ACCESS_TOKEN" type="password" value="${escapeHtml(keys.META_WA_ACCESS_TOKEN || '')}" autocomplete="off" /></div>
+              <button type="submit" class="btn btn-sm btn-gold">💾 Save Meta API Keys</button>
+            </form>
+
+            <!-- 2F: Free Permanent Cloud DB (Upstash Redis REST — Stops Render Free Resets!) -->
+            <form id="form-api-persistence" class="inbox-card" novalidate>
+              <div class="card-header" style="margin-bottom:2px;">
+                <strong>🗄️ 6. Free Permanent Cloud DB (Upstash Redis)</strong>
+                ${badgeFor(hasSrvDb, hasLocDb)}
+              </div>
+              <p class="muted">Render Free sleep/redeploy par local disk reset kar deta hai. <strong>upstash.com</strong> se FREE Redis REST URL + Token daal dein — aapke leads, CRM &amp; client portals 100% permanent save rahenge!</p>
+              <div class="field"><label for="api-upstash-url">UPSTASH_REDIS_REST_URL</label><input class="input mono" id="api-upstash-url" name="UPSTASH_REDIS_REST_URL" type="url" value="${escapeHtml(keys.UPSTASH_REDIS_REST_URL || '')}" placeholder="https://xxx.upstash.io" /></div>
+              <div class="field"><label for="api-upstash-tok">UPSTASH_REDIS_REST_TOKEN</label><input class="input mono" id="api-upstash-tok" name="UPSTASH_REDIS_REST_TOKEN" type="password" value="${escapeHtml(keys.UPSTASH_REDIS_REST_TOKEN || '')}" autocomplete="off" /></div>
+              <button type="submit" class="btn btn-sm btn-gold">💾 Save Cloud DB Keys</button>
+            </form>
           </div>
-          <p class="muted">Official IG Comment-to-DM &amp; Opt-In WhatsApp Cloud API (Cold DMs always stay safely in Manual Queue).</p>
-          <div class="form-grid">
-            <div class="field"><label for="api-meta-verify">META_VERIFY_TOKEN</label><input class="input mono" id="api-meta-verify" name="META_VERIFY_TOKEN" value="${escapeHtml(keys.META_VERIFY_TOKEN || '')}" placeholder="my-verify-token" /></div>
-            <div class="field"><label for="api-meta-secret">META_APP_SECRET</label><input class="input mono" id="api-meta-secret" name="META_APP_SECRET" type="password" value="${escapeHtml(keys.META_APP_SECRET || '')}" autocomplete="off" /></div>
-          </div>
-          <div class="form-grid">
-            <div class="field"><label for="api-meta-ig">META_IG_ACCESS_TOKEN</label><input class="input mono" id="api-meta-ig" name="META_IG_ACCESS_TOKEN" type="password" value="${escapeHtml(keys.META_IG_ACCESS_TOKEN || '')}" autocomplete="off" /></div>
-            <div class="field"><label for="api-meta-wa-phone">META_WA_PHONE_NUMBER_ID</label><input class="input mono" id="api-meta-wa-phone" name="META_WA_PHONE_NUMBER_ID" value="${escapeHtml(keys.META_WA_PHONE_NUMBER_ID || '')}" placeholder="1092837465..." /></div>
-          </div>
-          <div class="field"><label for="api-meta-wa">META_WA_ACCESS_TOKEN</label><input class="input mono" id="api-meta-wa" name="META_WA_ACCESS_TOKEN" type="password" value="${escapeHtml(keys.META_WA_ACCESS_TOKEN || '')}" autocomplete="off" /></div>
-          <button type="submit" class="btn btn-sm btn-gold">💾 Save Meta API Keys</button>
-        </form>
-      </div>
+        `;
+      })()}
 
       <div class="helper-hint mt-md">
-        <strong>Render Free par permanent save karne ka shortcut:</strong> Upar apni keys daal kar <strong>📋 Copy Keys for Render</strong> dabayein → Render Dashboard → Environment → Paste kar dein (aur <code>START_CLEAN=true</code> set kar dein taaki restart par demo data wapas na aaye).
+        <strong>IMPORTANT (Render Free par permanent save kaise karein):</strong> Browser mein save ki hui keys Render restart par reset ho jati hain! Upar apni keys bhar kar <strong>📋 Copy All Keys for Render</strong> dabayein → Render Dashboard → <strong>Environment</strong> → Paste &amp; Save karein!
       </div>
     </section>
 
@@ -1837,7 +1991,7 @@ export function renderAppTab(state, ui) {
           <span class="step-badge-circle">3</span>
           <div>
             <h3 class="card-title">Agency Info, UPI ID, FX Rate &amp; Offline Backup</h3>
-            <span class="muted">Aapka Naam aur UPI ID sabhi AI replies aur WhatsApp Price Menu mein auto-fill ho jata hai</span>
+            <span class="muted">Aapka Naam aur UPI ID sabhi AI replies, Client Portal aur WhatsApp Price Menu mein auto-fill ho jata hai</span>
           </div>
         </div>
       </div>
@@ -1860,16 +2014,33 @@ export function renderAppTab(state, ui) {
 
     <details class="accordion-card mt-md">
       <summary>
-        <span>📄 Free Gmail Apps Script Code (Render Free par Free Gmail bhejne ke liye)</span>
-        <span class="badge badge-green">Copy-Paste 5 Lines</span>
+        <span>📄 Free Gmail Apps Script Code (1. Outbound Relay + 2. Auto-Reply Closer Watcher)</span>
+        <span class="badge badge-green">100% Free Gmail Automation</span>
       </summary>
       <div class="accordion-body">
-        <p class="muted"><strong>script.google.com</strong> par jaayein → New Project → ye code paste karein → Deploy → Web App (Anyone) → milne wala URL upar <strong>Step 2 → Gmail Apps Script Relay URL</strong> mein paste kar dein:</p>
-        <div class="code-snippet">function doPost(e) {
+        <p class="muted"><strong>script.google.com</strong> → New Project → ye code paste karein → Deploy → Web App (Execute as: Me, Who has access: <strong>Anyone</strong>). Optional: Triggers → Add Trigger → <code>watchClientReplies</code> every 5 minutes (taaki jab bhi koi client reply kare, AI Closer khud reply + 50% Advance link bhej de!):</p>
+        <div class="code-snippet">var RELAY_SECRET = 'YOUR_RELAY_SECRET';
+var WEBHOOK_URL = '${escapeHtml(origin)}/webhook/email-reply';
+var WEBHOOK_SECRET = 'YOUR_WEBHOOK_SECRET';
+
+function doPost(e) {
   var d = JSON.parse(e.postData.contents);
-  if (d.secret !== 'YOUR_RELAY_SECRET') return ContentService.createTextOutput('401');
+  if (d.secret !== RELAY_SECRET) return ContentService.createTextOutput('401');
   GmailApp.sendEmail(d.to, d.subject, d.text, { name: d.fromName });
   return ContentService.createTextOutput(JSON.stringify({ ok: true }));
+}
+
+function watchClientReplies() {
+  var threads = GmailApp.search('is:unread in:inbox newer_than:1d -from:me');
+  threads.forEach(function (t) {
+    var m = t.getMessages().pop();
+    UrlFetchApp.fetch(WEBHOOK_URL, {
+      method: 'post', contentType: 'application/json',
+      headers: { 'X-Webhook-Secret': WEBHOOK_SECRET },
+      payload: JSON.stringify({ fromEmail: m.getFrom(), subject: m.getSubject(), body: m.getPlainBody() })
+    });
+    m.markRead();
+  });
 }</div>
       </div>
     </details>

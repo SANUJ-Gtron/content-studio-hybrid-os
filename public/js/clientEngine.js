@@ -531,12 +531,18 @@ export function createLocalSeedState() {
     emailOutboxQueue: [],
     autoPilot: {
       enabled: false,
+      autoHuntEnabled: true,
+      autoFollowUpEnabled: true,
+      autoReplyEnabled: true,
       intervalMinutes: 15,
       batchSizePerRun: 3,
       lastRunAt: null,
+      lastHuntAt: null,
       lastCapResetDate: nowIso.slice(0, 10),
-      lastRunSummary: 'Auto-Pilot paused. Queue real prospect emails, test 1 email, then turn Auto-Pilot ON.',
-      totalAutoSent: 0
+      lastRunSummary: 'Auto-Pilot ready. Connect email relay + turn Auto-Pilot ON to automatically hunt real leads, send emails, follow up, and deliver client demos.',
+      totalAutoSent: 0,
+      totalFollowUpsSent: 0,
+      totalAutoHunted: 0
     },
     emailFailoverLog: [{ at: nowIso, event: 'SYSTEM_READY', fromInbox: 'Inbox #1', toInbox: 'Inbox #2', detail: '6-inbox safe rotation armed (offline/standalone ready).', isDemo: true }],
     stalledEmailQueue: [],
