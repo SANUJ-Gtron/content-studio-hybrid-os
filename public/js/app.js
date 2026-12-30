@@ -27,6 +27,7 @@ import {
   STORAGE_KEY_STATE
 } from './clientEngine.js';
 import {
+  buildAppsScriptSnippet,
   renderAnalyticsTab,
   renderApiTab,
   renderAppTab,
@@ -487,6 +488,8 @@ function renderApp() {
     const body = document.getElementById('fulfillment-modal-body');
     if (body) body.innerHTML = renderFulfillmentModalContent(appState, ui);
   }
+
+  observeObysReveals();
 }
 
 async function syncCall(path, { method = 'POST', body = {}, includeGeminiKey = false, localMutator = null } = {}) {
@@ -697,11 +700,20 @@ async function saveRuntimeKeys(partial, label) {
     if (String(v ?? '').trim().length > 0) nonEmptyPayload[k] = String(v).trim();
   }
   const res = await apiFetch('/api/integrations/runtime', { method: 'POST', body: nonEmptyPayload });
-  if (!res.offline && res.ok && res.integrations) {
-    ui.serverIntegrations = res.integrations;
+  if (!res.offline && res.ok) {
+    if (res.state) {
+      appState = res.state;
+      persistLocalMirror();
+    }
+    hydrateServerEnvelope(res, { chimeOnIncrease: false });
   }
   renderApp();
-  showToast(`${label} saved! (Click "Copy Keys for Render" to make permanent on Render.)`, 'success');
+  showToast(
+    res.autoHealed
+      ? `${label} saved & inboxes auto-healed ✓`
+      : `${label} saved! (Click "Copy Env for Render" to make permanent on Render.)`,
+    'success'
+  );
 }
 
 /* --- Click Handler --- */
@@ -895,6 +907,14 @@ async function handleClick(e) {
     case 'copy-pricing-menu': {
       const menu = buildWhatsappPricingMenu(appState.plans, appState.settings.activeCurrency, appState.settings);
       await copyToClipboard(menu, `${appState.settings.activeCurrency} Price Menu`);
+      break;
+    }
+
+    case 'copy-gas-code': {
+      const origin = typeof window !== 'undefined' && window.location.origin.startsWith('http')
+        ? window.location.origin
+        : 'https://contentcraft-content-studio.onrender.com';
+      await copyToClipboard(buildAppsScriptSnippet(origin), 'Gmail Apps Script (Code.gs)');
       break;
     }
 
@@ -1923,8 +1943,8 @@ async function handleSubmit(e) {
     return;
   }
 
-  // 1. Bulk Replace All Demo Emails With User's Real Emails
-  if (form.id === 'form-replace-all-emails') {
+  // 1. Bulk Replace All Demo Emails With User's Real Emails (Settings OR inline inside API Auto)
+  if (form.id === 'form-replace-all-emails' || form.id === 'form-replace-all-emails-inline') {
     const emailsText = String(data.emailsText || '').trim();
     const list = [...new Set(emailsText.split(/[\n,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean))];
     if (list.length === 0) {
@@ -1960,7 +1980,7 @@ async function handleSubmit(e) {
         return { ok: true };
       }
     });
-    if (res.ok) showToast(`✅ Saare demo emails hat gaye! Aapke ${list.length} real email(s) save ho gaye.`, 'success');
+    if (res.ok) showToast(`Saare demo emails replaced — ${list.length} real sender email(s) saved ✓`, 'success');
     return;
   }
 
@@ -1984,7 +2004,7 @@ async function handleSubmit(e) {
       }
     });
     if (res.ok) {
-      showToast(dailyCap > 50 ? `Saved ${email} (⚠ Cap > 50 spam risk)` : `💾 Saved ${email} (Cap: ${dailyCap}/day).`, dailyCap > 50 ? 'warning' : 'success');
+      showToast(dailyCap > 50 ? `Saved ${email} (⚠ Cap > 50 spam risk)` : `Saved ${email} (Cap: ${dailyCap}/day) ✓`, dailyCap > 50 ? 'warning' : 'success');
     }
     return;
   }
@@ -2008,17 +2028,19 @@ async function handleSubmit(e) {
     }, 'Upstash Cloud DB Keys');
     return;
   }
-  if (form.id === 'form-api-email') {
+  if (form.id === 'form-api-email' || form.id === 'form-api-email-quick') {
     await saveRuntimeKeys({
       BREVO_API_KEY: String(data.BREVO_API_KEY || '').trim(),
       RESEND_API_KEY: String(data.RESEND_API_KEY || '').trim(),
       GAS_EMAIL_RELAY_URL: String(data.GAS_EMAIL_RELAY_URL || '').trim(),
       GAS_EMAIL_RELAY_SECRET: String(data.GAS_EMAIL_RELAY_SECRET || '').trim(),
-      SMTP_HOST: String(data.SMTP_HOST || '').trim(),
-      SMTP_PORT: String(data.SMTP_PORT || '465').trim(),
-      SMTP_USER: String(data.SMTP_USER || '').trim(),
-      SMTP_PASS: String(data.SMTP_PASS || '').trim()
-    }, 'Email & SMTP API Keys');
+      ...(form.id === 'form-api-email' ? {
+        SMTP_HOST: String(data.SMTP_HOST || '').trim(),
+        SMTP_PORT: String(data.SMTP_PORT || '465').trim(),
+        SMTP_USER: String(data.SMTP_USER || '').trim(),
+        SMTP_PASS: String(data.SMTP_PASS || '').trim()
+      } : {})
+    }, 'Email Relay Keys');
     return;
   }
   if (form.id === 'form-api-razorpay') {
@@ -2419,18 +2441,122 @@ function bindWidgetDragAndDrop() {
   });
 }
 
+/* --- Ultra-Lightweight 60fps Obys Agency Motion Engine (GPU Transform/Opacity Only) --- */
+let obysRevealObserver = null;
+
+function observeObysReveals() {
+  const nodes = document.querySelectorAll('.obys-reveal:not(.is-visible)');
+  if (!nodes.length) return;
+  if (typeof window === 'undefined' || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    nodes.forEach((n) => n.classList.add('is-visible'));
+    return;
+  }
+  if (!obysRevealObserver) {
+    obysRevealObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            obysRevealObserver.unobserve(entry.target);
+          }
+        }
+      },
+      { rootMargin: '0px 0px -24px 0px', threshold: 0.04 }
+    );
+  }
+  nodes.forEach((n) => obysRevealObserver.observe(n));
+}
+
+function runObysPreloader() {
+  const el = document.getElementById('obys-preloader');
+  const numEl = document.getElementById('obys-preloader-num');
+  if (!el || !numEl) return;
+
+  try {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || window.sessionStorage.getItem('cs_obys_preloader_seen') === '1') {
+      el.hidden = true;
+      return;
+    }
+    window.sessionStorage.setItem('cs_obys_preloader_seen', '1');
+  } catch {
+    el.hidden = true;
+    return;
+  }
+
+  el.hidden = false;
+  let dismissed = false;
+  const dismiss = () => {
+    if (dismissed) return;
+    dismissed = true;
+    numEl.textContent = '100';
+    el.classList.add('is-leaving');
+    setTimeout(() => { el.hidden = true; }, 520);
+  };
+  el.addEventListener('click', dismiss, { once: true });
+
+  const start = performance.now();
+  const duration = 520;
+  const tick = (now) => {
+    if (dismissed) return;
+    const progress = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    const val = Math.round(eased * 100);
+    numEl.textContent = String(val).padStart(2, '0');
+    if (progress < 1) {
+      requestAnimationFrame(tick);
+    } else {
+      setTimeout(dismiss, 90);
+    }
+  };
+  requestAnimationFrame(tick);
+}
+
+function bindObysMagneticButtons() {
+  if (typeof window === 'undefined' || !window.matchMedia('(pointer: fine)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    return;
+  }
+  let activeBtn = null;
+  document.addEventListener('pointermove', (e) => {
+    const btn = e.target.closest('.obys-magnetic');
+    if (activeBtn && activeBtn !== btn) {
+      activeBtn.style.transform = '';
+      activeBtn = null;
+    }
+    if (!btn || btn.disabled) return;
+    activeBtn = btn;
+    const rect = btn.getBoundingClientRect();
+    const dx = Math.max(-5, Math.min(5, ((e.clientX - rect.left) / rect.width - 0.5) * 10));
+    const dy = Math.max(-4, Math.min(4, ((e.clientY - rect.top) / rect.height - 0.5) * 8));
+    btn.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+  }, { passive: true });
+
+  document.addEventListener('pointerout', (e) => {
+    if (activeBtn && (!e.relatedTarget || !activeBtn.contains(e.relatedTarget))) {
+      activeBtn.style.transform = '';
+      activeBtn = null;
+    }
+  }, { passive: true });
+}
+
 /* --- Boot --- */
 async function init() {
+  runObysPreloader();
   document.addEventListener('click', handleClick);
   document.addEventListener('change', handleChange);
   document.addEventListener('submit', handleSubmit);
   bindWidgetDragAndDrop();
+  bindObysMagneticButtons();
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       ['coach-modal', 'fulfillment-modal', 'install-modal', 'confirm-modal'].forEach(closeModal);
       const drawer = document.getElementById('ai-cmd-drawer');
       if (drawer) drawer.hidden = true;
+    }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.brand-cluster')) {
+      e.preventDefault();
+      ui.activeTab = 'analytics';
+      renderApp();
     }
   });
   document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {

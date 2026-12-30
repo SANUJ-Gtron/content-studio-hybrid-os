@@ -282,9 +282,29 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     if (body.SMTP_PORT !== undefined) {
       env.SMTP_PORT = safeNumber(body.SMTP_PORT, env.SMTP_PORT || 465, { min: 1, max: 65535 });
     }
+    const emailKeysTouched = [
+      'GAS_EMAIL_RELAY_URL',
+      'GAS_EMAIL_RELAY_SECRET',
+      'BREVO_API_KEY',
+      'RESEND_API_KEY',
+      'SMTP_HOST',
+      'SMTP_USER',
+      'SMTP_PASS'
+    ].some((k) => typeof body[k] === 'string' && body[k].trim().length > 0);
+
+    if (emailKeysTouched) {
+      store.update((s) => {
+        autoHealEmailSystem(s);
+        for (const ib of (s.inboxes || [])) {
+          ib.lastError = '';
+        }
+      });
+    }
+
     res.json({
       ok: true,
       updatedCount,
+      autoHealed: emailKeysTouched,
       integrations: getIntegrationStatus(env),
       ...buildFullPayload(store.getState(), env)
     });

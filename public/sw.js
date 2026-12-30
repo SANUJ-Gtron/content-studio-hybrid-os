@@ -1,4 +1,4 @@
-const CACHE_NAME = 'content-studio-hybrid-os-v2.2.1';
+const CACHE_NAME = 'content-studio-hybrid-os-v2.3.1';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -25,25 +25,31 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // Never cache API calls, webhook routes, portal routes, or non-GET requests
+  // Let APIs, webhooks, portals, images, and non-GET requests use direct native browser fetch/cache (zero SW overhead!)
   if (
     event.request.method !== 'GET' ||
+    url.origin !== self.location.origin ||
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/webhook/') ||
-    url.pathname.startsWith('/portal/')
+    url.pathname.startsWith('/portal/') ||
+    url.pathname.startsWith('/images/') ||
+    url.pathname.startsWith('/icons/')
   ) {
     return;
   }
 
-  event.respondWith(
-    fetch(event.request, { cache: 'no-store' })
-      .then((response) => {
-        if (response && response.status === 200 && url.origin === self.location.origin) {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('/index.html')))
-  );
+  // Network-first only for HTML navigation / app shell with offline fallback
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy)).catch(() => {});
+          }
+          return response;
+        })
+        .catch(() => caches.match('/index.html'))
+    );
+  }
 });

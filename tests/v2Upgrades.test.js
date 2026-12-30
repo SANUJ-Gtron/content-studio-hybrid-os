@@ -460,3 +460,44 @@ test('V2-8: LIVE MODE blocks fake demo recipients, queues real prospect emails, 
   }
 });
 
+test('V2-9: Updating email relay credentials via /api/integrations/runtime auto-heals CIRCUIT OPEN inboxes + Obys studio assets bundled locally', async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    // Trigger simulated error failover to open a circuit breaker on Inbox #1
+    const failBatch = await reqJson(baseUrl, '/api/email/send-batch', {
+      method: 'POST',
+      body: { batchSize: 3, simulate: true, simulateFailureOnFirstInbox: true }
+    });
+    assert.equal(failBatch.status, 200);
+    assert.ok(failBatch.json.state.inboxes.some((ib) => ib.status === 'CIRCUIT OPEN'));
+
+    // Updating GAS_EMAIL_RELAY_SECRET must automatically auto-heal all inboxes & clear errors
+    const healed = await reqJson(baseUrl, '/api/integrations/runtime', {
+      method: 'POST',
+      body: { GAS_EMAIL_RELAY_SECRET: 'updated_relay_secret_value' }
+    });
+    assert.equal(healed.status, 200);
+    assert.equal(healed.json.ok, true);
+    assert.equal(healed.json.autoHealed, true);
+    assert.equal(healed.json.state.inboxes.some((ib) => ib.status === 'CIRCUIT OPEN'), false);
+    assert.equal(healed.json.state.inboxes[0].status, 'SENDING NOW');
+
+    // Verify all 3 local Obys editorial studio images exist in public/images/
+    const imgDir = path.resolve(process.cwd(), 'public/images');
+    for (const fname of [
+      'obys-hero-studio.webp',
+      'obys-hero-studio.jpg',
+      'obys-editorial-desk.webp',
+      'obys-editorial-desk.jpg',
+      'obys-motion-prism.webp',
+      'obys-motion-prism.jpg'
+    ]) {
+      const stat = fs.statSync(path.join(imgDir, fname));
+      assert.ok(stat.size > 1000, `Missing or empty editorial image: ${fname}`);
+    }
+  } finally {
+    server.close();
+  }
+});
+
+
