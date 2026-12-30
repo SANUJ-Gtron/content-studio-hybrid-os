@@ -25,12 +25,17 @@ const bundledJs = [
   '})();'
 ].join('\n\n');
 
+// Validate standalone JS syntax before writing so $-patterns or strip errors never ship
+// eslint-disable-next-line no-new-func
+new Function(bundledJs);
+
 const standaloneHtml = html
-  .replace('<link rel="stylesheet" href="/css/styles.css" />', `<style>\n${css}\n</style>`)
-  .replace('<script type="module" src="/js/app.js"></script>', `<script>\n${bundledJs}\n</script>`);
+  .replace('<link rel="stylesheet" href="/css/styles.css" />', () => `<style>\n${css}\n</style>`)
+  .replace('<script type="module" src="/js/app.js"></script>', () => `<script>\n${bundledJs}\n</script>`);
 
 const outPath = path.join(publicDir, 'content-studio-standalone.html');
 fs.writeFileSync(outPath, standaloneHtml, 'utf8');
 
 const sizeKb = (Buffer.byteLength(standaloneHtml, 'utf8') / 1024).toFixed(1);
-console.log(`Built standalone offline HTML fallback: ${outPath} (${sizeKb} KB)`);
+console.log(`Built standalone offline HTML fallback: ${outPath} (${sizeKb} KB) — JS syntax verified ✓`);
+

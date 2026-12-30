@@ -49,8 +49,14 @@ export function parseLocalCommand(rawCommand, state) {
     actions.push({ type: 'load_demo_data' });
   }
 
-  // 3. Currency switch
-  if (/\b(usd|dollar|global currency|switch to usd)\b/i.test(lower) && !/\bplan\b/i.test(lower)) {
+  // 3. Currency & Dual-Market Mode switch
+  if (/\b(auto\s*time\s*zone|auto\s*timezone|auto\s*market|ist\s*schedule)\b/i.test(lower)) {
+    actions.push({ type: 'set_market_mode', marketMode: 'AUTO_TIMEZONE' });
+  } else if (/\b(global\s*usd|global\s*market\s*mode|target\s*global|switch\s*to\s*global)\b/i.test(lower)) {
+    actions.push({ type: 'set_market_mode', marketMode: 'GLOBAL_USD' });
+  } else if (/\b(india\s*upi|india\s*market\s*mode|target\s*india|switch\s*to\s*india)\b/i.test(lower)) {
+    actions.push({ type: 'set_market_mode', marketMode: 'INDIA_UPI' });
+  } else if (/\b(usd|dollar|global currency|switch to usd)\b/i.test(lower) && !/\bplan\b/i.test(lower)) {
     actions.push({ type: 'set_currency', currency: 'USD' });
   } else if (/\b(inr|rupee|india currency|switch to inr)\b/i.test(lower) && !/\bplan\b/i.test(lower)) {
     actions.push({ type: 'set_currency', currency: 'INR' });
@@ -208,6 +214,17 @@ export function executeAgentActions(state, actions = []) {
         const nextCur = act.currency === 'USD' ? 'USD' : 'INR';
         state.settings.activeCurrency = nextCur;
         executed.push(`Switched active currency to ${nextCur}.`);
+        break;
+      }
+
+      case 'set_market_mode': {
+        const nextMarket = ['AUTO_TIMEZONE', 'GLOBAL_USD', 'INDIA_UPI'].includes(act.marketMode)
+          ? act.marketMode
+          : 'AUTO_TIMEZONE';
+        state.settings.marketMode = nextMarket;
+        if (nextMarket === 'GLOBAL_USD') state.settings.activeCurrency = 'USD';
+        if (nextMarket === 'INDIA_UPI') state.settings.activeCurrency = 'INR';
+        executed.push(`Switched Dual-Market Scheduling Mode to ${nextMarket}.`);
         break;
       }
 

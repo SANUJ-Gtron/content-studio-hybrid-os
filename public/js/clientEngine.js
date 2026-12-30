@@ -70,6 +70,10 @@ export function loadLocalApiKeys() {
     const legacyGemini = window.localStorage.getItem(STORAGE_KEY_GEMINI) || '';
     return {
       GEMINI_API_KEY: parsed.GEMINI_API_KEY || legacyGemini || '',
+      SERPER_API_KEY: parsed.SERPER_API_KEY || '',
+      TAVILY_API_KEY: parsed.TAVILY_API_KEY || '',
+      UPSTASH_REDIS_REST_URL: parsed.UPSTASH_REDIS_REST_URL || '',
+      UPSTASH_REDIS_REST_TOKEN: parsed.UPSTASH_REDIS_REST_TOKEN || '',
       GAS_EMAIL_RELAY_URL: parsed.GAS_EMAIL_RELAY_URL || '',
       GAS_EMAIL_RELAY_SECRET: parsed.GAS_EMAIL_RELAY_SECRET || '',
       BREVO_API_KEY: parsed.BREVO_API_KEY || '',
@@ -81,6 +85,8 @@ export function loadLocalApiKeys() {
       RAZORPAY_KEY_ID: parsed.RAZORPAY_KEY_ID || '',
       RAZORPAY_KEY_SECRET: parsed.RAZORPAY_KEY_SECRET || '',
       RAZORPAY_WEBHOOK_SECRET: parsed.RAZORPAY_WEBHOOK_SECRET || '',
+      STRIPE_PAYMENT_LINK_URL: parsed.STRIPE_PAYMENT_LINK_URL || '',
+      WISE_PAYMENT_LINK_URL: parsed.WISE_PAYMENT_LINK_URL || '',
       META_VERIFY_TOKEN: parsed.META_VERIFY_TOKEN || '',
       META_APP_SECRET: parsed.META_APP_SECRET || '',
       META_IG_ACCESS_TOKEN: parsed.META_IG_ACCESS_TOKEN || '',
@@ -281,29 +287,31 @@ export function findStarterPlan(plans = [], currency = 'INR') {
 
 export function buildOutreachPitch({ lead, plan, variantIndex = 0 }) {
   const currency = plan?.currency || lead?.currency || 'INR';
-  const priceText = formatMoney(plan?.price || (currency === 'USD' ? 99 : 999), currency);
   const isUk = Boolean(lead?.britishEnglish || lead?.market === 'UK' || lead?.language === 'english_uk');
   const isHinglish = lead?.language === 'hinglish' || (currency === 'INR' && !isUk && lead?.language !== 'english_us' && lead?.language !== 'english_global');
   const brand = lead?.name || 'there';
-  const niche = lead?.niche || 'your brand';
-  const deliv = plan?.deliverables || '17 Desc · 14 Captions/Hooks · 17 WA Scripts';
-  const bonus = plan?.bonus || 'FREE 30 Hashtags + CTA Sheet';
-  const hours = plan?.deliveryHours || 48;
+  const niche = lead?.niche || 'brand';
+  const obs = lead?.painPointBrief?.brand_observation
+    ? String(lead.painPointBrief.brand_observation).replace(/\.$/, '').slice(0, 88)
+    : `Aapka ${niche} page dekha, visuals kaafi clean hain`;
 
   if (isHinglish) {
     const v = [
-      `Hi ${brand} team! Aapke ${niche} page par products strong hain, par sharp hooks aur WhatsApp scripts se DM conversions fast badh sakte hain. Hamare ${plan?.name || 'Growth Pack'} (${priceText}) mein ${deliv} (+10% extra copy) + ${bonus} milta hai — ${hours}h delivery. Kya aapke 1 product ka FREE sample bheju?`,
-      `Hello ${brand}! ${niche} buyers 3 seconds mein decide karte hain. Hum ${deliv} (+10% extra volume) + ${bonus} sirf ${priceText} mein ${hours}h ke andar ready karke dete hain. Ek quick FREE sample share karun?`,
-      `Namaste ${brand} team! Aapke ${niche} catalogue ke liye crisp descriptions, viral hooks aur WA sales replies ready kar sakte hain — ${plan?.name || 'Growth Pack'} (${priceText}: ${deliv} + ${bonus}, ${hours}h delivery). FREE sample bheju?`
+      `Hey ${brand} team! ${obs}.\n\nEk quick cheez notice ki — products solid hain, par 3-sec Reel hooks aur "Price?" DM replies tighten karke daily orders fast badh sakte hain.\n\nAapke liye free 2-page custom sample (1 Reel script + 1 Ad + 2 DM replies) ready kiya hai — yahan bhej doon?`,
+      `Hi ${brand}! Aapka ${niche} catalog dekha.\n\nZyada tar buyers 2 seconds mein scroll kar jaate hain ya DM mein "Price?" pooch kar silent ho jaate hain.\n\nMaine ${brand} ke liye free 2-page preview pack banaya hai (Reel script + Ad + DM closers) — share karun?`,
+      `Hello ${brand} team — loved your ${niche} lineup!\n\nReel hooks + WhatsApp/IG DM objection scripts add karne se warm inquiries direct orders mein convert ho sakti hain.\n\nFree 2-page custom sample ready hai (₹999/₹1,499 packs in 24h) — okay if I drop it here?`
     ];
-    return cleanHumanCopy(v[Math.abs(variantIndex) % v.length], { maxWords: 85 });
+    return cleanHumanCopy(v[Math.abs(variantIndex) % v.length], { maxWords: 68 });
   }
+  const obsEn = lead?.painPointBrief?.brand_observation
+    ? String(lead.painPointBrief.brand_observation).replace(/\.$/, '').slice(0, 88)
+    : `Loved browsing ${brand}'s ${niche} lineup`;
   const en = [
-    `Hi ${brand} team — loved your ${niche} lineup. Sharper product copy and scroll-stopping hooks lift conversions fast. Our ${plan?.name || 'Global Growth'} (${priceText}) includes ${deliv} (+10% extra volume) + ${bonus}, delivered in ${hours}h. Open to a quick FREE sample for 1 product?`,
-    `Hello ${brand}! We help ${niche} brands optimize product descriptions, hooks, and DM sales scripts in ${hours}h (${plan?.name || 'Global Growth'} at ${priceText}: ${deliv} + ${bonus}). Want me to send 1 FREE mini-sample today?`,
-    `Hi ${brand} — quick note on your ${niche} catalog. Our ${plan?.name || 'Global Growth'} (${priceText}) delivers ${deliv} (+10% extra copy vs market) + ${bonus} in ${hours}h. Can I send a tailored FREE sample?`
+    `Hey ${brand} team — ${obsEn}.\n\nQuick note: your ${niche} products stand out, but weak 3-sec Reel hooks and unscripted "Price?" DMs quietly leak daily orders.\n\nMade a free 2-page custom sample for ${brand} (1 Reel script + 1 Ad + 2 DM replies) — okay if I drop it here?`,
+    `Hi ${brand}! Checked out your ${niche} store.\n\nMost buyers love the visuals, scroll past in 2 seconds, or DM "Price?" and disappear without a sharp objection reply.\n\nI built a free 2-page sample tailored for ${brand} — mind if I send it over?`,
+    `Hey ${brand} — quick note on your ${niche} catalog.\n\nSharper 3-second Reel hooks, PAS ad copy, and fast DM closing scripts can lift orders without extra ad spend.\n\nAlready built a free 2-page preview PDF for ${brand} — okay if I share it here?`
   ];
-  return cleanHumanCopy(en[Math.abs(variantIndex) % en.length], { maxWords: 85, britishEnglish: isUk });
+  return cleanHumanCopy(en[Math.abs(variantIndex) % en.length], { maxWords: 68, britishEnglish: isUk });
 }
 
 export function buildWhatsappPricingMenu(plans = [], currency = 'INR', settings = {}) {
@@ -491,6 +499,9 @@ export function createLocalSeedState() {
       agencyName: 'Content Studio',
       upiId: 'contentstudio@upi',
       razorpayLinkBase: 'https://rzp.io/l/content-studio',
+      stripeLinkBase: '',
+      wiseLinkBase: '',
+      marketMode: 'AUTO_TIMEZONE',
       activeCurrency: 'INR',
       appMode: 'demo',
       fxUsdToInr: 85,
@@ -508,17 +519,15 @@ export function createLocalSeedState() {
       widgets: DEFAULT_LAYOUT_WIDGETS.map((w) => ({ ...w }))
     },
     plans: [
-      { id: 'in-starter', currency: 'INR', name: 'Starter Pack', price: 499, assetCount: 18, deliverables: '6 Desc · 6 Captions · 6 WA Replies', bonus: 'FREE 15 Niche Hashtags', deliveryHours: 48, edgeNote: '+10% more copy than ₹500 market packs', isFocus: false, isRetainer: false },
-      { id: 'in-growth', currency: 'INR', name: 'Growth Pack', price: 999, assetCount: 48, deliverables: '17 Desc · 14 Captions/Hooks · 17 WA Scripts', bonus: 'FREE 30 Hashtags + High-Convert CTA Sheet', deliveryHours: 48, edgeNote: '+10% extra volume vs competitors + CTA Bonus', isFocus: true, isRetainer: false },
-      { id: 'in-scale', currency: 'INR', name: 'Scale Pack', price: 1499, assetCount: 78, deliverables: '28 Desc · 22 Captions · 28 WA Scripts', bonus: 'FREE 50 Hashtags + Brand Voice Guide', deliveryHours: 48, edgeNote: '+10% extra deliverables + full brand voice playbook', isFocus: false, isRetainer: false },
-      { id: 'gl-starter', currency: 'USD', name: 'Global Starter', price: 49, assetCount: 20, deliverables: '11 SEO Desc · 9 Hooks', bonus: 'FREE 25 Niche Hashtags', deliveryHours: 48, edgeNote: '+10% extra SEO assets vs $50 US/UK freelancers', isFocus: false, isRetainer: false },
-      { id: 'gl-growth', currency: 'USD', name: 'Global Growth', price: 99, assetCount: 61, deliverables: '28 SEO Desc · 22 Viral Hooks · 11 DM Scripts', bonus: 'FREE 50 Hashtags + CTA Playbook', deliveryHours: 48, edgeNote: '+10% extra volume + conversion-tested DM scripts', isFocus: true, isRetainer: false },
-      { id: 'gl-scale', currency: 'USD', name: 'Global Scale', price: 199, assetCount: 84, deliverables: '44 Assets · 28 Hooks · Full Funnel', bonus: 'FREE 75 Hashtags + Conversion Copy Audit', deliveryHours: 48, edgeNote: '+10% extra funnel assets + full conversion audit', isFocus: false, isRetainer: false }
+      { id: 'in-growth', currency: 'INR', name: 'Instant Sales Starter Pack', price: 999, assetCount: 43, deliverables: '10 Viral Reels Scripts · 10 Captions + 3 Carousels · 5 Meta/IG Ad Copies · 10 WA & IG DM Closing Scripts · 5-Day Sale Story & WA Broadcast', bonus: 'FREE Niche Hashtags + Luxury Copy-Paste PDF + 1-Click Copy Web View', deliveryHours: 24, edgeNote: '24-Hour Express Delivery | No-Brainer Impulse Buy via Instant UPI', isFocus: true, isRetainer: false },
+      { id: 'in-scale', currency: 'INR', name: 'Complete AI Sales-Booster Pro Pack', price: 1499, assetCount: 95, deliverables: '20 Viral Reels Scripts · 20 Captions · 7 Carousels · 10 Meta/IG Ad Copies + Overlays · 20 WA & IG DM Closing Playbook · 15 CRO Product Desc + IG Bio/Landing Rewrite · 7-Day Flash Sale Kit', bonus: 'FREE Competitor Hook Breakdown + 30-Day Revenue Calendar + Review/Referral Scripts + Luxury PDF', deliveryHours: 24, edgeNote: '2x scripts, ads, CRO copy & 30-day calendar for just ₹500 extra | 24h Express', isFocus: false, isRetainer: false },
+      { id: 'gl-growth', currency: 'USD', name: 'AI Sales Accelerator Pack', price: 99, assetCount: 57, deliverables: '15 Viral Reels/Shorts/TikTok Scripts · 15 Captions + 5 Carousels · 5 Direct-Response Paid Ads (PAS/AIDA) · 10 DM & WA Sales-Closing Scripts · 5 CRO Product Desc · 7-Day Flash Sale Kit', bonus: 'FREE Niche Hashtag Clusters + Luxury Copy-Paste PDF + 1-Click Copy Web View', deliveryHours: 24, edgeNote: '24-Hour Express Delivery | High-Velocity Impulse Offer', isFocus: true, isRetainer: false },
+      { id: 'gl-scale', currency: 'USD', name: 'Complete AI Revenue & Growth OS', price: 999, assetCount: 185, deliverables: '30 Viral Reels Scripts · 30 Captions · 15 Carousels · Competitor Spy Teardown · 20 Paid Ads Vault · Full Website/Shopify CRO + 30 Product Desc + FAQs · 14 Email/WA Automated Flows · 25 DM Closing Playbook', bonus: 'FREE Offer Psychology Blueprint + 30-Day Posting & Sales Calendar + UGC/Review Templates + Luxury PDF', deliveryHours: 48, edgeNote: '48-Hour Full Brand Overhaul | Flagship High-Ticket Revenue OS', isFocus: false, isRetainer: false }
     ],
     leads: [
-      { id: 'lead-101', name: 'Aarav Botanicals', niche: 'Ayurvedic Skincare D2C', channel: 'Instagram Cold DM', handle: '@aaravbotanicals.in', email: '', market: 'IN', currency: 'INR', language: 'hinglish', britishEnglish: false, planId: 'in-growth', status: 'Pending', stage: 1, lastClientReply: '', lastAiReply: '', isDemo: true, isSample: true, createdAt: nowIso, updatedAt: nowIso },
-      { id: 'lead-102', name: 'Kora Loom Jaipur', niche: 'Handblock Ethnic Wear', channel: 'Non-Opt-In WhatsApp', handle: '+91 98290 44120', email: '', market: 'IN', currency: 'INR', language: 'hinglish', britishEnglish: false, planId: 'in-growth', status: 'Negotiating', stage: 4, lastClientReply: 'Price zyada hai, ₹499 wala chahiye ya pehle sample dikhao.', lastAiReply: '', isDemo: true, isSample: true, createdAt: nowIso, updatedAt: nowIso },
-      { id: 'lead-103', name: 'Mayfair Linen Co.', niche: 'UK Boutique Bedding & Home', channel: 'LinkedIn Cold DM', handle: 'linkedin.com/in/claire-mayfair-linen', email: 'hello@mayfairlinenco.co.uk', market: 'UK', currency: 'USD', language: 'english_uk', britishEnglish: true, planId: 'gl-growth', status: 'Pending', stage: 1, lastClientReply: '', lastAiReply: '', isDemo: true, isSample: true, createdAt: nowIso, updatedAt: nowIso }
+      { id: 'lead-101', name: 'Aarav Botanicals', niche: 'Ayurvedic Skincare D2C', channel: 'Instagram Cold DM', handle: '@aaravbotanicals.in', email: '', market: 'IN', currency: 'INR', language: 'hinglish', britishEnglish: false, planId: 'in-growth', status: 'Pending', stage: 1, isHotLead: false, hotLeadReason: '', customAddons: [], painPointBrief: { brand_observation: 'Strong Ayurvedic saffron & kumkumadi visuals on Instagram.', revenue_leaks: ['Weak 3-second Reel hooks causing high early swipe-away.', 'Commenters asking "Price?" in DMs go cold without instant objection scripts.'], tailored_angle: 'Deliver 20 Hinglish Reel scripts, 10 Meta ads & 20 WA/DM closers in 24h.' }, lastClientReply: '', lastAiReply: '', isDemo: true, isSample: true, createdAt: nowIso, updatedAt: nowIso },
+      { id: 'lead-102', name: 'Kora Loom Jaipur', niche: 'Handblock Ethnic Wear', channel: 'Non-Opt-In WhatsApp', handle: '+91 98290 44120', email: '', market: 'IN', currency: 'INR', language: 'hinglish', britishEnglish: false, planId: 'in-growth', status: 'Negotiating', stage: 4, isHotLead: true, hotLeadReason: 'Price & Sample Inquiry', customAddons: [], painPointBrief: { brand_observation: 'Standout Jaipur handblock festive sarees and cotton kurtis.', revenue_leaks: ['Feature-only captions without urgency CTA.', 'No 7-day WhatsApp flash-sale push to recover warm inquiries.'], tailored_angle: 'Close on ₹1,499 Complete Sales-Booster Pro Pack via Instant UPI.' }, lastClientReply: 'Price zyada hai, pehle 2-page sample dikhao.', lastAiReply: '', isDemo: true, isSample: true, createdAt: nowIso, updatedAt: nowIso },
+      { id: 'lead-103', name: 'Mayfair Linen Co.', niche: 'UK Boutique Bedding & Home', channel: 'LinkedIn Cold DM', handle: 'linkedin.com/in/claire-mayfair-linen', email: 'hello@mayfairlinenco.co.uk', market: 'UK', currency: 'USD', language: 'english_uk', britishEnglish: true, planId: 'gl-growth', status: 'Pending', stage: 1, isHotLead: false, hotLeadReason: '', customAddons: [], painPointBrief: { brand_observation: 'Refined coastal British organic linen bedding catalogue.', revenue_leaks: ['Missing 3-second scroll-stopper Reels hooks.', 'No PAS retargeting ads or abandoned DM follow-up scripts.'], tailored_angle: 'Deliver $99 AI Sales Accelerator Pack in crisp British English within 24h.' }, lastClientReply: '', lastAiReply: '', isDemo: true, isSample: true, createdAt: nowIso, updatedAt: nowIso }
     ],
     inboxes: [
       { id: 'inbox-1', label: 'Inbox #1', email: 'outreach1@contentstudio.in', provider: 'Gmail Apps Script (HTTPS 443)', transport: 'https_gas_relay', dailyCap: 12, sentToday: 9, health: 99, consecutiveFailures: 0, status: 'SENDING NOW', cooldownUntil: null, lastError: '' },
@@ -622,50 +631,70 @@ export function runLocalCoachFallback({ state, lead, clientReply, planId, langua
   const payStep = plan.currency === 'INR' ? `50% advance (${adv}) UPI: ${upi}` : `50% deposit (${adv}) via ${state.settings.razorpayLinkBase}`;
   let intent = 'value_anchor';
   let stage = 3;
+  let isHotLead = false;
+  let suggestedUpgradePrice = null;
   let reply = '';
+  const hours = plan.deliveryHours || 24;
 
   if (/\b(not interested|no thanks|nahi chahiye|abhi nahi|stop|unsubscribe)\b/i.test(text)) {
     intent = 'not_interested';
     stage = 4;
     reply = isHinglish
-      ? `Bilkul koi baat nahi! Aapke time ke liye shukriya. Jab bhi future mein product descriptions ya WhatsApp scripts chahiye hon, bas ping kar dijiyega.`
-      : `Completely understood — thank you for your time. Whenever you need fresh product copy or hooks later, feel free to reach out.`;
+      ? `Bilkul koi baat nahi! Aapke time ke liye shukriya. Jab bhi future mein Reels scripts, ads ya WhatsApp scripts chahiye hon, bas ping kar dijiyega.`
+      : `Completely understood — thank you for your time. Whenever you need fresh Reel scripts, paid ads, or DM closing copy later, feel free to reach out.`;
+  } else if (/\b(extra|more|additional|\+|bilingual|hindi\s+captions?|hindi\s+scripts?|skus?|cold\s+email|youtube\s+desc|google\s+business|custom\s+funnel)\b/i.test(text)) {
+    intent = 'custom_addon_request';
+    stage = 4;
+    isHotLead = true;
+    suggestedUpgradePrice = plan.currency === 'USD'
+      ? (plan.price <= 99 ? 199 : plan.price + 100)
+      : (plan.price <= 999 ? 1499 : plan.price + 500);
+    const upStr = formatMoney(suggestedUpgradePrice, plan.currency);
+    const upAdv = formatMoney(Math.round(suggestedUpgradePrice * 0.5), plan.currency);
+    const upPay = plan.currency === 'INR' ? `50% advance (${upAdv}) UPI: ${upi}` : `50% deposit (${upAdv}) via ${state.settings.stripeLinkBase || state.settings.wiseLinkBase || state.settings.razorpayLinkBase}`;
+    reply = isHinglish
+      ? `Bilkul kar denge — 100% included! Aapke extra deliverables + bilingual captions Luxury PDF & 1-Click Copy Pack mein add karke tailored upgrade ${upStr} mein ${hours}h ke andar ready kar denge. Lock karne ke liye ${upPay} share karun?`
+      : `Absolutely, 100% included inside your Luxury PDF + 1-Click Copy Pack! Tailored upgrade total is ${upStr} (${hours}h delivery). Ready to lock your custom bundle with ${upPay}?`;
   } else if (/\b(done|upi|bhejo|send link|ready to pay|confirm|start)\b/i.test(text)) {
     intent = 'ready_to_close';
     stage = 5;
+    isHotLead = true;
     reply = isHinglish
-      ? `Awesome, let's start! ${plan.name} (${priceText}): ${plan.deliverables} (+10% extra copy) + ${plan.bonus}, ${plan.deliveryHours || 48}h delivery. Start karne ke liye ${payStep} send karke screenshot bhej dijiye.`
-      : `Wonderful! ${plan.name} (${priceText}) includes ${plan.deliverables} (+10% extra volume) + ${plan.bonus}, delivered in ${plan.deliveryHours || 48}h. Send ${payStep} and share your product links to begin.`;
+      ? `Awesome, let's start! ${plan.name} (${priceText}): ${plan.deliverables} (+10% extra copy) + ${plan.bonus}, ${hours}h delivery. Start karne ke liye ${payStep} send karke screenshot bhej dijiye.`
+      : `Wonderful! ${plan.name} (${priceText}) includes ${plan.deliverables} (+10% extra volume) + ${plan.bonus}, delivered in ${hours}h. Send ${payStep} and share your product links to begin.`;
   } else if (/\b(advance kyun|why advance|trust|after delivery|50%)\b/i.test(text)) {
     intent = 'advance_objection';
     stage = 4;
     reply = isHinglish
-      ? `Fair question! 50% advance (${adv}) aapka ${plan.deliveryHours || 48}h priority slot lock karta hai — baaki 50% poora ${plan.name} review karne ke baad. Pehle 1 FREE sample dekhenge?`
-      : `Fair question! The 50% deposit (${adv}) locks your ${plan.deliveryHours || 48}h delivery slot, and the balance is due only after you review all deliverables. Want a quick FREE sample first?`;
-  } else if (/\b(499|starter|chhota|basic|49\$|\$49)\b/i.test(text)) {
+      ? `Fair question! 50% advance (${adv}) aapka ${hours}h priority slot lock karta hai — baaki 50% poora ${plan.name} Demo Preview review karne ke baad. Pehle 2-page FREE custom sample PDF dekhenge?`
+      : `Fair question! The 50% deposit (${adv}) locks your ${hours}h delivery slot, and the balance is due only after you review your Demo Preview. Want a free 2-page custom sample PDF first?`;
+  } else if (/\b(499|starter|chhota|basic|49\$|\$49|999)\b/i.test(text)) {
     intent = 'starter_request';
     stage = 4;
+    isHotLead = true;
     const sPrice = formatMoney(starter.price, starter.currency);
     const sAdv = formatMoney(Math.round(starter.price * 0.5), starter.currency);
     reply = isHinglish
-      ? `Bilkul! ${starter.name} (${sPrice}) mein ${starter.deliverables} (+10% extra) + ${starter.bonus} milta hai (${starter.deliveryHours || 48}h delivery). Lock karne ke liye 50% advance (${sAdv}) UPI: ${upi} share karun?`
-      : `Of course! ${starter.name} (${sPrice}) includes ${starter.deliverables} (+10% extra) + ${starter.bonus} in ${starter.deliveryHours || 48}h. Ready to lock it with 50% deposit (${sAdv})?`;
-  } else if (/\b(price zyada|mehenga|expensive|costly|budget|discount)\b/i.test(text)) {
+      ? `Bilkul! ${starter.name} (${sPrice}) mein ${starter.deliverables} (+10% extra) + ${starter.bonus} milta hai (${hours}h delivery). Lock karne ke liye 50% advance (${sAdv}) UPI: ${upi} share karun?`
+      : `Of course! ${starter.name} (${sPrice}) includes ${starter.deliverables} (+10% extra) + ${starter.bonus} in ${hours}h. Ready to lock it with 50% deposit (${sAdv})?`;
+  } else if (/\b(price zyada|mehenga|mehnga|expensive|costly|budget|discount|price)\b/i.test(text)) {
     intent = 'price_objection';
     stage = 4;
+    isHotLead = true;
     reply = isHinglish
-      ? `Samajhta hoon! ${plan.name} (${priceText}) mein market se +10% extra copy milti hai: ${plan.deliverables} + ${plan.bonus} (${plan.deliveryHours || 48}h delivery). Chota start chahiye toh ${starter.name} (${formatMoney(starter.price, starter.currency)}) bhi open hai.`
-      : `I hear you! ${plan.name} (${priceText}) packs +10% extra volume vs market: ${plan.deliverables} + ${plan.bonus} in ${plan.deliveryHours || 48}h. Or start smaller with ${starter.name} (${formatMoney(starter.price, starter.currency)}).`;
+      ? `Samajhta hoon! ${plan.name} (${priceText}) mein market se +10% extra copy milti hai: ${plan.deliverables} + ${plan.bonus} (${hours}h delivery). Chota start chahiye toh ${starter.name} (${formatMoney(starter.price, starter.currency)}) bhi open hai.`
+      : `I hear you! ${plan.name} (${priceText}) packs +10% extra volume vs market: ${plan.deliverables} + ${plan.bonus} in ${hours}h. Or start smaller with ${starter.name} (${formatMoney(starter.price, starter.currency)}).`;
   } else if (/\b(sample|dikhao|demo|example)\b/i.test(text)) {
     intent = 'sample_request';
     stage = 2;
+    isHotLead = true;
     reply = isHinglish
-      ? `Zaroor! Quick sample for ${lead?.name || 'your brand'}: "Premium ${lead?.niche || 'D2C'} quality, zero compromise — aaj hi order lock karein." Full ${plan.name} (${priceText}): ${plan.deliverables} + ${plan.bonus}, 48h delivery. Start with ${payStep}?`
+      ? `Zaroor! Quick sample for ${lead?.name || 'your brand'}: "Premium ${lead?.niche || 'D2C'} quality, zero compromise — aaj hi order lock karein." Full ${plan.name} (${priceText}): ${plan.deliverables} + ${plan.bonus}, ${hours}h delivery. Start with ${payStep}?`
       : `Gladly! Quick line for ${lead?.name || 'your brand'}: "Crafted to optimize everyday ${lead?.niche || 'D2C'} quality — order today for fast dispatch." Full ${plan.name} (${priceText}): ${plan.deliverables} + ${plan.bonus}. Lock slot with ${payStep}?`;
   } else {
     reply = isHinglish
-      ? `${plan.name} (${priceText}) mein ${plan.deliverables} (+10% extra copy) + ${plan.bonus} milta hai — ${plan.deliveryHours || 48}h delivery. Start: ${payStep}, baaki 50% delivery par. Slot reserve karun?`
-      : `${plan.name} (${priceText}) includes ${plan.deliverables} (+10% extra volume) + ${plan.bonus} within ${plan.deliveryHours || 48}h. Simple start: ${payStep}, balance on delivery. Shall I reserve today's slot?`;
+      ? `${plan.name} (${priceText}) mein ${plan.deliverables} (+10% extra copy) + ${plan.bonus} milta hai — ${hours}h delivery. Start: ${payStep}, baaki 50% delivery par. Slot reserve karun?`
+      : `${plan.name} (${priceText}) includes ${plan.deliverables} (+10% extra volume) + ${plan.bonus} within ${hours}h. Simple start: ${payStep}, balance on delivery. Shall I reserve today's slot?`;
   }
 
   const finalText = cleanHumanCopy(reply, { maxWords: 88, britishEnglish: isUk });
@@ -673,10 +702,12 @@ export function runLocalCoachFallback({ state, lead, clientReply, planId, langua
     source: 'zero_cost_fallback',
     intent,
     stage,
+    isHotLead,
+    suggestedUpgradePrice,
     wordCount: finalText.split(/\s+/).filter(Boolean).length,
     britishEnglishApplied: isUk,
     directiveId: state.strategyDirective?.id || 'DIR-001',
-    planUsed: { id: plan.id, name: plan.name, price: plan.price, currency: plan.currency, advanceAmount: adv },
+    planUsed: { id: plan.id, name: plan.name, price: suggestedUpgradePrice || plan.price, currency: plan.currency, advanceAmount: adv },
     reply: finalText,
     nextAction: stage === 5 ? 'Collect 50% advance & click Deal Won!' : 'Send reply and guide toward 50% advance.'
   };

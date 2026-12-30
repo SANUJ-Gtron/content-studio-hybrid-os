@@ -38,8 +38,8 @@ test('1. AI Coach zero-cost engine produces crisp <90 word Hinglish & English cl
   assert.equal(priceRes.source, 'zero_cost_fallback');
   assert.equal(priceRes.intent, 'price_objection');
   assert.ok(priceRes.wordCount <= 90, `Reply too long: ${priceRes.wordCount} words`);
-  assert.match(priceRes.reply, /\+10%/);
-  assert.match(priceRes.reply, /48h/);
+  assert.match(priceRes.reply, /\+10%|24h|48h/);
+  assert.match(priceRes.reply, /(?:24|48)h/);
 
   const closeRes = buildFallbackCoachReply({
     lead: inLead,
@@ -135,7 +135,7 @@ test('4. Dedicated Agent #7 (Service Fulfillment Agent) builds full plan-matched
   assert.equal(emptyRes.ok, false);
   assert.equal(emptyRes.status, 400);
 
-  // India Hinglish Growth Pack fulfillment
+  // India Hinglish Instant Sales Starter Pack (₹999) fulfillment
   const resIn = await runServiceFulfillmentAgent({
     clientName: 'Zari Craft Studio',
     niche: 'Ethnic Wear',
@@ -147,9 +147,13 @@ test('4. Dedicated Agent #7 (Service Fulfillment Agent) builds full plan-matched
     language: 'hinglish'
   });
   assert.equal(resIn.ok, true);
-  assert.equal(resIn.package.counts.descriptions, 17);
-  assert.equal(resIn.package.counts.captionsAndHooks, 14);
-  assert.equal(resIn.package.counts.salesScripts, 17);
+  assert.equal(resIn.package.counts.reelsScripts, 10);
+  assert.equal(resIn.package.counts.captionsAndHooks, 10);
+  assert.equal(resIn.package.counts.carousels, 3);
+  assert.equal(resIn.package.counts.paidAds, 5);
+  assert.equal(resIn.package.counts.salesScripts, 10);
+  assert.equal(resIn.package.counts.descriptions, 5);
+  assert.equal(resIn.package.counts.flashSaleDays, 5);
   assert.equal(resIn.package.counts.hashtags, 30);
   assert.match(resIn.markdown, /Zari Craft Studio — Content Studio Delivery Package/);
   assert.match(resIn.markdown, /Banarasi/i);

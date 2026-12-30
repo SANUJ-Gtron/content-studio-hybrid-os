@@ -131,13 +131,13 @@ test('V3-1: Real Live Business Lead Hunter discovers public websites, extracts c
   assert.equal(state.leads.length, 2);
 });
 
-test('V3-2: Automated Day 2 / Day 4 / Day 7 Follow-Up sequence dispatches nudges and strictly stops on replied/opted-out leads', async () => {
-  const sentSubjects = [];
+test('V3-2: Automated V2.2 +6h / +18h / +30h Value-Add Follow-Up sequence dispatches nudges and strictly stops on replied/opted-out leads', async () => {
+  const sentEmails = [];
   const mockFetch = async (url, opts) => {
     if (url.includes('api.brevo.com')) {
       const payload = JSON.parse(opts.body);
-      sentSubjects.push({ to: payload.to[0].email, subject: payload.subject });
-      return { ok: true, status: 201, text: async () => JSON.stringify({ messageId: `fu-${sentSubjects.length}` }) };
+      sentEmails.push({ to: payload.to[0].email, subject: payload.subject, text: payload.textContent || '' });
+      return { ok: true, status: 201, text: async () => JSON.stringify({ messageId: `fu-${sentEmails.length}` }) };
     }
     return { ok: false, status: 500, text: async () => 'unexpected' };
   };
@@ -152,36 +152,40 @@ test('V3-2: Automated Day 2 / Day 4 / Day 7 Follow-Up sequence dispatches nudges
   const store = new StateStore({ env, inMemory: true });
   const state = store.getState();
 
-  const day0 = Date.UTC(2026, 11, 1, 10, 0, 0);
+  const t0 = Date.UTC(2026, 11, 1, 10, 0, 0);
+  const HOUR = 3600 * 1000;
   state.emailOutboxQueue.push(
-    { id: 'q1', name: 'Noor Silk', email: 'founder@noorsilk.in', niche: 'Sarees', market: 'IN', status: 'Sent', sentAt: new Date(day0).toISOString(), followUpStage: 0, replied: false, optedOut: false, closedWon: false, isDemo: false },
-    { id: 'q2', name: 'Already Replied Co', email: 'hi@replied.in', niche: 'Skincare', market: 'IN', status: 'Sent', sentAt: new Date(day0).toISOString(), followUpStage: 0, replied: true, optedOut: false, closedWon: false, isDemo: false }
+    { id: 'q1', name: 'Noor Silk', email: 'founder@noorsilk.in', niche: 'Sarees', market: 'IN', status: 'Sent', sentAt: new Date(t0).toISOString(), followUpStage: 0, replied: false, optedOut: false, closedWon: false, isDemo: false },
+    { id: 'q2', name: 'Already Replied Co', email: 'hi@replied.in', niche: 'Skincare', market: 'IN', status: 'Sent', sentAt: new Date(t0).toISOString(), followUpStage: 0, replied: true, optedOut: false, closedWon: false, isDemo: false }
   );
 
-  // Day 1 -> nothing due yet
-  const d1 = await dispatchFollowUpEmails({ state, env, simulate: false, nowMs: day0 + 1 * 86400000, fetchFn: mockFetch });
-  assert.equal(d1.sentCount, 0);
+  // +3h -> nothing due yet
+  const h3 = await dispatchFollowUpEmails({ state, env, simulate: false, nowMs: t0 + 3 * HOUR, fetchFn: mockFetch });
+  assert.equal(h3.sentCount, 0);
 
-  // Day 2 -> sends Day 2 follow-up ONLY to q1 (never q2 who already replied!)
-  const d2 = await dispatchFollowUpEmails({ state, env, simulate: false, nowMs: day0 + 2.1 * 86400000, fetchFn: mockFetch });
-  assert.equal(d2.sentCount, 1);
+  // +7h -> sends Stage 1 (+6h) DM Price-Objection Script ONLY to q1 (never q2 who already replied!)
+  const h7 = await dispatchFollowUpEmails({ state, env, simulate: false, nowMs: t0 + 7 * HOUR, fetchFn: mockFetch });
+  assert.equal(h7.sentCount, 1);
   assert.equal(state.emailOutboxQueue[0].followUpStage, 1);
-  assert.equal(sentSubjects[0].to, 'founder@noorsilk.in');
+  assert.equal(sentEmails[0].to, 'founder@noorsilk.in');
+  assert.ok(!/just checking in|following up|dear sir/i.test(sentEmails[0].text), 'Follow-up 1 must contain zero robotic filler');
 
-  // Day 4 -> sends Day 4 value follow-up
-  const d4 = await dispatchFollowUpEmails({ state, env, simulate: false, nowMs: day0 + 4.2 * 86400000, fetchFn: mockFetch });
-  assert.equal(d4.sentCount, 1);
+  // +19h -> sends Stage 2 (+18h) Competitor Hook Insight
+  const h19 = await dispatchFollowUpEmails({ state, env, simulate: false, nowMs: t0 + 19 * HOUR, fetchFn: mockFetch });
+  assert.equal(h19.sentCount, 1);
   assert.equal(state.emailOutboxQueue[0].followUpStage, 2);
+  assert.ok(!/just checking in|following up|dear sir/i.test(sentEmails[1].text), 'Follow-up 2 must contain zero robotic filler');
 
-  // Day 7 -> sends Day 7 polite breakup
-  const d7 = await dispatchFollowUpEmails({ state, env, simulate: false, nowMs: day0 + 7.3 * 86400000, fetchFn: mockFetch });
-  assert.equal(d7.sentCount, 1);
+  // +32h -> sends Stage 3 (+30h) Polite Urgency Close ("GO")
+  const h32 = await dispatchFollowUpEmails({ state, env, simulate: false, nowMs: t0 + 32 * HOUR, fetchFn: mockFetch });
+  assert.equal(h32.sentCount, 1);
   assert.equal(state.emailOutboxQueue[0].followUpStage, 3);
+  assert.match(sentEmails[2].text, /\bGO\b/);
 
-  // Day 12 -> sequence finished, zero extra spam!
-  const d12 = await dispatchFollowUpEmails({ state, env, simulate: false, nowMs: day0 + 12 * 86400000, fetchFn: mockFetch });
-  assert.equal(d12.sentCount, 0);
-  assert.equal(sentSubjects.length, 3);
+  // +48h -> sequence finished, zero extra spam!
+  const h48 = await dispatchFollowUpEmails({ state, env, simulate: false, nowMs: t0 + 48 * HOUR, fetchFn: mockFetch });
+  assert.equal(h48.sentCount, 0);
+  assert.equal(sentEmails.length, 3);
 });
 
 test('V3-3 & V3-4: FULL AUTONOMOUS DEAL LIFECYCLE (Inbound Reply -> Auto 50% Advance Razorpay Link -> Advance Paid -> Agent #7 Demo Preview Portal -> Final 50% Paid -> 100% Unlocked Handover + Verified 5-Star Review)', async () => {

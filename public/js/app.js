@@ -72,10 +72,50 @@ const ui = {
   testEmailLoading: false,
   lastTestEmailResult: null,
   liveHuntLoading: false,
-  lastLiveHuntResult: null
+  lastLiveHuntResult: null,
+  marketWindow: null,
+  paymentWarnings: {},
+  lastHotLeadCount: null
 };
 
 let appState = null;
+
+function playHotLeadChime() {
+  try {
+    const AudioCtx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, now);
+    osc.frequency.setValueAtTime(1318.5, now + 0.09);
+    gain.gain.setValueAtTime(0.05, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
+    setTimeout(() => { try { ctx.close(); } catch { /* ignore */ } }, 350);
+  } catch {
+    // Silent fallback when audio is blocked or unsupported
+  }
+}
+
+function hydrateServerEnvelope(res, { chimeOnIncrease = true } = {}) {
+  if (!res || typeof res !== 'object') return;
+  if (res.integrations) ui.serverIntegrations = res.integrations;
+  if (res.marketWindow) ui.marketWindow = res.marketWindow;
+  if (res.paymentWarnings) ui.paymentWarnings = res.paymentWarnings;
+  const nextHot = typeof res.hotLeadsCount === 'number'
+    ? res.hotLeadsCount
+    : (res.state?.leads || appState?.leads || []).filter((l) => l.isHotLead && l.status !== 'Closed Won').length;
+  if (chimeOnIncrease && ui.lastHotLeadCount !== null && nextHot > ui.lastHotLeadCount) {
+    playHotLeadChime();
+  }
+  ui.lastHotLeadCount = nextHot;
+}
 
 function showToast(message, type = 'info') {
   const stack = document.getElementById('toast-stack');
@@ -259,6 +299,7 @@ async function executeMasterAiCommand(rawText) {
 
   if (!res.offline && res.ok && res.state) {
     appState = res.state;
+    hydrateServerEnvelope(res);
     if (appState.layoutConfig) saveLocalLayout(appState.layoutConfig);
     persistLocalMirror();
     result = res;
@@ -452,13 +493,14 @@ async function syncCall(path, { method = 'POST', body = {}, includeGeminiKey = f
   const res = await apiFetch(path, { method, body, includeGeminiKey });
   if (!res.offline) {
     ui.offlineMode = false;
-    if (res.integrations) ui.serverIntegrations = res.integrations;
     if (res.ok && res.state) {
       appState = res.state;
+      hydrateServerEnvelope(res);
       persistLocalMirror();
       renderApp();
       return res;
     }
+    hydrateServerEnvelope(res, { chimeOnIncrease: false });
     showToast(res.error || 'Request could not be completed.', 'error');
     return res;
   }
@@ -566,15 +608,45 @@ function localQueueReel(state, platform, videoId, title = '') {
 }
 
 function formatPkgQuick(pkg) {
-  return [
-    `# ${pkg.clientName} — Content Studio Delivery Package`,
-    `Plan: ${pkg.planName} | Language: ${pkg.language} | Directive: ${pkg.directiveId}`,
-    '', '## Product Descriptions', ...pkg.deliverables.descriptions.map((d, i) => `${i + 1}. ${d}`),
-    '', '## Viral Captions & Hooks', ...pkg.deliverables.captionsAndHooks.map((c, i) => `${i + 1}. ${c}`),
-    '', '## WhatsApp / DM Sales Scripts', ...pkg.deliverables.salesScripts.map((s, i) => `${i + 1}. ${s}`),
-    '', '## FREE Hashtags', pkg.deliverables.hashtags.join(' '),
-    '', '## FREE CTA Sheet', ...pkg.deliverables.ctaSheet.map((c) => `- ${c}`)
-  ].join('\n');
+  const v = pkg?.v22 || {};
+  const d = pkg?.deliverables || {};
+  const lines = [
+    `# ${pkg.clientName} — Content Studio V2.2 Sales Pack`,
+    `Plan: ${pkg.planName} | Language: ${pkg.language} | Directive: ${pkg.directiveId}`
+  ];
+  if (Array.isArray(v.reelsScripts) && v.reelsScripts.length > 0) {
+    lines.push('', '## Viral Reels & Shorts Sales Scripts');
+    v.reelsScripts.forEach((r) => {
+      lines.push(`### ${r.id} — ${r.angle || ''}\nHOOK (0–3s): ${r.hook0to3s || ''}\nVISUAL: ${r.visualCue || ''}\nSCRIPT: ${r.spokenScriptAndOverlay || ''}\nCTA: ${r.cta || ''}`);
+    });
+  }
+  if (Array.isArray(v.paidAds) && v.paidAds.length > 0) {
+    lines.push('', '## Paid Ads Conversion Vault');
+    v.paidAds.forEach((ad) => {
+      lines.push(`### ${ad.id} (${ad.framework || 'PAS'}): ${ad.headline || ''}\n${ad.primaryText || ''}`);
+    });
+  }
+  if (Array.isArray(d.descriptions) && d.descriptions.length > 0) {
+    lines.push('', '## CRO Product Descriptions', ...d.descriptions.map((x, i) => `${i + 1}. ${typeof x === 'string' ? x : (x.copy || x.text || '')}`));
+  }
+  if (Array.isArray(d.captionsAndHooks) && d.captionsAndHooks.length > 0) {
+    lines.push('', '## Captions & Hooks', ...d.captionsAndHooks.map((c, i) => `${i + 1}. ${typeof c === 'string' ? c : (c.caption || c.text || '')}`));
+  }
+  if (Array.isArray(d.salesScripts) && d.salesScripts.length > 0) {
+    lines.push('', '## WhatsApp / DM Closing Scripts', ...d.salesScripts.map((s, i) => `${i + 1}. ${typeof s === 'string' ? s : `${s.objection || ''}: ${s.reply || ''}`}`));
+  }
+  if (Array.isArray(v.customAddonsSections) && v.customAddonsSections.length > 0) {
+    v.customAddonsSections.forEach((sec) => {
+      lines.push('', `## Custom Add-On: ${sec.label}`, ...(sec.items || []).map((it) => `- ${it.id}: ${it.copy || ''}`));
+    });
+  }
+  if (Array.isArray(d.hashtags) && d.hashtags.length > 0) {
+    lines.push('', '## Hashtags', d.hashtags.join(' '));
+  }
+  if (Array.isArray(d.ctaSheet) && d.ctaSheet.length > 0) {
+    lines.push('', '## CTA Sheet', ...d.ctaSheet.map((c) => `- ${c}`));
+  }
+  return lines.join('\n');
 }
 
 async function triggerCoachGeneration() {
@@ -597,6 +669,7 @@ async function triggerCoachGeneration() {
   ui.coachLoading = false;
   if (!res.offline && res.ok) {
     appState = res.state;
+    hydrateServerEnvelope(res);
     ui.coachResult = res.coach;
     persistLocalMirror();
   } else {
@@ -719,6 +792,41 @@ async function handleClick(e) {
       break;
     }
 
+    case 'set-market-mode':
+    case 'cycle-market-mode': {
+      const order = ['AUTO_TIMEZONE', 'GLOBAL_USD', 'INDIA_UPI'];
+      const currentMode = appState.settings?.marketMode || 'AUTO_TIMEZONE';
+      const nextMarketMode = action === 'set-market-mode'
+        ? (order.includes(actionEl.dataset.marketMode) ? actionEl.dataset.marketMode : 'AUTO_TIMEZONE')
+        : order[(order.indexOf(currentMode) + 1) % order.length];
+      const nextCurrency = nextMarketMode === 'GLOBAL_USD'
+        ? 'USD'
+        : nextMarketMode === 'INDIA_UPI'
+          ? 'INR'
+          : appState.settings?.activeCurrency;
+      const body = nextMarketMode !== 'AUTO_TIMEZONE' && nextCurrency
+        ? { marketMode: nextMarketMode, activeCurrency: nextCurrency }
+        : { marketMode: nextMarketMode };
+      const res = await syncCall('/api/settings', {
+        method: 'PUT',
+        body,
+        localMutator: (s) => {
+          s.settings.marketMode = nextMarketMode;
+          if (nextMarketMode !== 'AUTO_TIMEZONE' && nextCurrency) s.settings.activeCurrency = nextCurrency;
+          return { ok: true };
+        }
+      });
+      if (res.ok) {
+        const labels = {
+          AUTO_TIMEZONE: '🕒 AUTO_TIMEZONE (IST 10 PM–6 AM Global USD · 9 AM–6 PM India UPI)',
+          GLOBAL_USD: '🌍 GLOBAL_USD ($99 Accelerator / $999 Growth OS)',
+          INDIA_UPI: '🇮🇳 INDIA_UPI (₹999 Starter / ₹1,499 Pro)'
+        };
+        showToast(`Market schedule: ${labels[nextMarketMode]}`, 'success');
+      }
+      break;
+    }
+
     case 'ai-quick-cmd':
       await executeMasterAiCommand(actionEl.dataset.cmd || '');
       break;
@@ -794,23 +902,31 @@ async function handleClick(e) {
       const origin = typeof window !== 'undefined' && window.location.origin.startsWith('http')
         ? window.location.origin
         : 'https://contentcraft-content-studio.onrender.com';
-      const lines = [
-        `APP_BASE_URL=${origin}`,
-        `AGENCY_NAME=${appState.settings.agencyName || 'Content Studio'}`,
-        `DEFAULT_UPI_ID=${appState.settings.upiId || 'contentstudio@upi'}`,
-        `DEFAULT_FX_USD_TO_INR=${appState.settings.fxUsdToInr || 85}`,
-        `DEFAULT_APP_MODE=${appState.settings.appMode || 'live'}`,
-        `AUTOPILOT_ENABLED=${appState.autoPilot?.enabled ? 'true' : 'true'}`,
-        `AUTOPILOT_AUTO_HUNT=${appState.autoPilot?.autoHuntEnabled === false ? 'false' : 'true'}`,
-        `AUTOPILOT_AUTO_FOLLOWUP=${appState.autoPilot?.autoFollowUpEnabled === false ? 'false' : 'true'}`,
-        'START_CLEAN=true'
-      ];
+      const envMap = new Map([
+        ['APP_BASE_URL', origin],
+        ['AGENCY_NAME', appState.settings.agencyName || 'Content Studio'],
+        ['DEFAULT_UPI_ID', appState.settings.upiId || 'contentstudio@upi'],
+        ['DEFAULT_FX_USD_TO_INR', String(appState.settings.fxUsdToInr || 85)],
+        ['DEFAULT_APP_MODE', appState.settings.appMode || 'live'],
+        ['DEFAULT_MARKET_MODE', appState.settings.marketMode || 'AUTO_TIMEZONE'],
+        ['AUTOPILOT_ENABLED', appState.autoPilot?.enabled === false ? 'false' : 'true'],
+        ['AUTOPILOT_AUTO_HUNT', appState.autoPilot?.autoHuntEnabled === false ? 'false' : 'true'],
+        ['AUTOPILOT_AUTO_FOLLOWUP', appState.autoPilot?.autoFollowUpEnabled === false ? 'false' : 'true'],
+        ['START_CLEAN', 'true']
+      ]);
       if (realSenders.length > 0) {
-        lines.push(`DEFAULT_SENDER_EMAILS=${realSenders.join(',')}`);
+        envMap.set('DEFAULT_SENDER_EMAILS', realSenders.join(','));
+      }
+      if (String(appState.settings.stripeLinkBase || '').trim()) {
+        envMap.set('STRIPE_PAYMENT_LINK_URL', String(appState.settings.stripeLinkBase).trim());
+      }
+      if (String(appState.settings.wiseLinkBase || '').trim()) {
+        envMap.set('WISE_PAYMENT_LINK_URL', String(appState.settings.wiseLinkBase).trim());
       }
       for (const [envKey, val] of Object.entries(k)) {
-        if (String(val || '').trim()) lines.push(`${envKey}=${String(val).trim()}`);
+        if (String(val || '').trim()) envMap.set(envKey, String(val).trim());
       }
+      const lines = [...envMap.entries()].map(([ek, ev]) => `${ek}=${ev}`);
       await copyToClipboard(lines.join('\n'), 'Render Environment Variables');
       break;
     }
@@ -836,6 +952,101 @@ async function handleClick(e) {
       const sampleText = res?.sample?.sampleText ||
         `FREE Mini-Sample for ${lead.name} (${lead.niche}):\n1. Desc: "${lead.name} signature ${lead.niche} — clean quality, fast dispatch. Order today."\n2. Hook: "Stop scrolling if your ${lead.niche} still looks average."`;
       await copyToClipboard(sampleText, `Free Sample for ${lead.name}`);
+      break;
+    }
+
+    case 'diagnose-lead': {
+      const id = actionEl.dataset.leadId;
+      const lead = appState.leads.find((l) => l.id === id);
+      if (!lead) return;
+      showToast(`🔬 Diagnosing revenue leaks for ${lead.name}…`, 'info');
+      const res = await syncCall(`/api/leads/${encodeURIComponent(id)}/diagnose`, {
+        method: 'POST',
+        includeGeminiKey: true,
+        body: {},
+        localMutator: (s) => {
+          const l = s.leads.find((x) => x.id === id);
+          if (l) {
+            l.painPointBrief = {
+              brandObservation: `${l.name} has an engaging ${l.niche} catalog ready for higher conversion.`,
+              revenueLeaks: [
+                `Strong ${l.niche} product visuals, but opening 3-second Reel hooks miss scroll-stop tension.`,
+                `Buyers commenting "Price?" or DMing often go cold without word-for-word objection replies.`,
+                `Missing structured retargeting ad copy and flash-sale broadcasts to capture warm browsers.`
+              ],
+              tailoredAngle: `Unlock immediate orders in 24h via ready-to-paste Reel scripts, DM objection closers & paid ads.`,
+              competitorHookInsight: `Top ${l.niche} brands are leading with problem-mirror 3s hooks to double DM replies.`
+            };
+          }
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast(`🔬 Revenue-leak brief ready for ${lead.name}!`, 'success');
+      break;
+    }
+
+    case 'toggle-hot-lead': {
+      const id = actionEl.dataset.leadId;
+      const lead = appState.leads.find((l) => l.id === id);
+      if (!lead) return;
+      const nextHot = !lead.isHotLead;
+      const res = await syncCall(`/api/leads/${encodeURIComponent(id)}/hot-toggle`, {
+        method: 'POST',
+        body: { isHotLead: nextHot },
+        localMutator: (s) => {
+          const l = s.leads.find((x) => x.id === id);
+          if (l) {
+            l.isHotLead = nextHot;
+            if (!nextHot) l.hotLeadReason = '';
+          }
+          return { ok: true };
+        }
+      });
+      if (res.ok) showToast(nextHot ? `🔥 Pinned ${lead.name} to Hot Leads.` : `✓ Dismissed hot pin for ${lead.name}.`, 'info');
+      break;
+    }
+
+    case 'takeover-hot-lead': {
+      const id = actionEl.dataset.leadId;
+      const lead = appState.leads.find((l) => l.id === id);
+      if (!lead) return;
+      const res = await syncCall(`/api/leads/${encodeURIComponent(id)}/send-advance`, {
+        method: 'POST',
+        body: { sendEmail: false },
+        localMutator: (s) => {
+          const plan = findPlanOrFocus(s.plans, lead.planId, lead.currency);
+          const isUsd = (plan?.currency || lead.currency) === 'USD';
+          const fallbackPay = isUsd
+            ? (s.settings?.stripeLinkBase || s.settings?.wiseLinkBase || 'Configure Stripe/Wise link in Settings')
+            : (s.settings?.razorpayLinkBase || `upi://pay?pa=${encodeURIComponent(s.settings?.upiId || 'contentstudio@upi')}`);
+          return {
+            ok: true,
+            paymentLink: {
+              shortUrl: fallbackPay,
+              formattedAmount: isUsd ? `$${Math.round((plan?.price || 99) / 2)}` : `₹${Math.round((plan?.price || 999) / 2)}`
+            },
+            portalUrl: ''
+          };
+        }
+      });
+      if (res.ok) {
+        const payUrl = res.paymentLink?.shortUrl || '';
+        const portalUrl = res.portalUrl || '';
+        const copyBundle = portalUrl
+          ? `Payment Link (${res.paymentLink?.formattedAmount || ''}): ${payUrl}\nBrief & Delivery Portal: ${portalUrl}`
+          : `Payment Link (${res.paymentLink?.formattedAmount || ''}): ${payUrl}`;
+        await copyToClipboard(copyBundle, 'Hot-Lead Payment Link');
+        ui.activeCoachLeadId = id;
+        ui.coachPlanId = lead.planId;
+        ui.coachLanguage = lead.language || (lead.currency === 'INR' ? 'hinglish' : 'english_us');
+        ui.coachClientReply = lead.lastClientReply || '';
+        ui.coachResult = lead.lastAiReply
+          ? { source: 'saved', intent: 'saved', stage: lead.stage, wordCount: lead.lastAiReply.split(/\s+/).length, reply: lead.lastAiReply, nextAction: 'Send payment link & lock 24h express slot.' }
+          : null;
+        openModal('coach-modal');
+        renderApp();
+        showToast(`🔥 Takeover ready for ${lead.name} — Payment Link copied!`, 'success');
+      }
       break;
     }
 
@@ -1180,7 +1391,7 @@ async function handleClick(e) {
         const st = await apiFetch('/api/state', { method: 'GET' });
         if (!st.offline && st.ok && st.state) {
           appState = st.state;
-          if (st.integrations) ui.serverIntegrations = st.integrations;
+          hydrateServerEnvelope(st);
           persistLocalMirror();
           renderApp();
         }
@@ -1202,7 +1413,7 @@ async function handleClick(e) {
       const res = await syncCall('/api/email/followups/run', { method: 'POST', body: { maxCount: 5 } });
       if (res.ok) {
         const cnt = res.followUps?.sentCount || 0;
-        showToast(cnt > 0 ? `📨 Sent ${cnt} Day 2/4/7 follow-up email(s) ✓` : 'No Day 2/4/7 follow-ups due right now.', cnt > 0 ? 'success' : 'info');
+        showToast(cnt > 0 ? `📨 Sent ${cnt} +6h/+18h/+30h value-add follow-up(s) ✓` : 'No +6h/+18h/+30h value-add follow-ups due right now.', cnt > 0 ? 'success' : 'info');
       }
       break;
     }
@@ -1550,18 +1761,20 @@ async function handleSubmit(e) {
     const warmupRampEnabled = data.warmupRampEnabled === 'true';
     const enforceUkSpelling = data.enforceUkSpelling === 'true';
     const defaultLanguage = ['hinglish', 'english_us', 'english_uk'].includes(data.defaultLanguage) ? data.defaultLanguage : 'hinglish';
+    const marketMode = ['AUTO_TIMEZONE', 'GLOBAL_USD', 'INDIA_UPI'].includes(data.marketMode) ? data.marketMode : 'AUTO_TIMEZONE';
     const res = await syncCall('/api/settings', {
       method: 'PUT',
-      body: { defaultEmailCap, warmupRampEnabled, enforceUkSpelling, defaultLanguage },
+      body: { defaultEmailCap, warmupRampEnabled, enforceUkSpelling, defaultLanguage, marketMode },
       localMutator: (s) => {
         s.settings.defaultEmailCap = defaultEmailCap;
         s.settings.warmupRampEnabled = warmupRampEnabled;
         s.settings.enforceUkSpelling = enforceUkSpelling;
         s.settings.defaultLanguage = defaultLanguage;
+        s.settings.marketMode = marketMode;
         return { ok: true };
       }
     });
-    if (res.ok) showToast('🤖 Agent & Automation rules saved ✓', 'success');
+    if (res.ok) showToast('🤖 Dual-Market Scheduler & Automation rules saved ✓', 'success');
     return;
   }
 
@@ -1806,11 +2019,29 @@ async function handleSubmit(e) {
     return;
   }
   if (form.id === 'form-api-razorpay') {
+    const stripeLink = String(data.STRIPE_PAYMENT_LINK_URL || '').trim();
+    const wiseLink = String(data.WISE_PAYMENT_LINK_URL || '').trim();
     await saveRuntimeKeys({
       RAZORPAY_KEY_ID: String(data.RAZORPAY_KEY_ID || '').trim(),
       RAZORPAY_KEY_SECRET: String(data.RAZORPAY_KEY_SECRET || '').trim(),
-      RAZORPAY_WEBHOOK_SECRET: String(data.RAZORPAY_WEBHOOK_SECRET || '').trim()
-    }, 'Razorpay Keys');
+      RAZORPAY_WEBHOOK_SECRET: String(data.RAZORPAY_WEBHOOK_SECRET || '').trim(),
+      STRIPE_PAYMENT_LINK_URL: stripeLink,
+      WISE_PAYMENT_LINK_URL: wiseLink
+    }, 'Payment Keys & Global Links');
+    if (stripeLink || wiseLink) {
+      await syncCall('/api/settings', {
+        method: 'PUT',
+        body: {
+          ...(stripeLink ? { stripeLinkBase: stripeLink } : {}),
+          ...(wiseLink ? { wiseLinkBase: wiseLink } : {})
+        },
+        localMutator: (s) => {
+          if (stripeLink) s.settings.stripeLinkBase = stripeLink;
+          if (wiseLink) s.settings.wiseLinkBase = wiseLink;
+          return { ok: true };
+        }
+      });
+    }
     return;
   }
   if (form.id === 'form-api-meta') {
@@ -2105,6 +2336,8 @@ async function handleSubmit(e) {
         agencyName: data.agencyName,
         upiId: data.upiId,
         razorpayLinkBase: data.razorpayLinkBase,
+        stripeLinkBase: data.stripeLinkBase,
+        wiseLinkBase: data.wiseLinkBase,
         fxUsdToInr: safeNumber(data.fxUsdToInr, 85, { min: 1, max: 500 }),
         dailyClientGoal: safeNumber(data.dailyClientGoal, 20, { min: 1, max: 200 }),
         weeklySprintGoal: safeNumber(data.weeklySprintGoal, 10, { min: 1, max: 100 })
@@ -2112,14 +2345,16 @@ async function handleSubmit(e) {
       localMutator: (s) => {
         s.settings.agencyName = data.agencyName || s.settings.agencyName;
         s.settings.upiId = data.upiId || s.settings.upiId;
-        s.settings.razorpayLinkBase = data.razorpayLinkBase || s.settings.razorpayLinkBase;
+        s.settings.razorpayLinkBase = data.razorpayLinkBase ?? s.settings.razorpayLinkBase;
+        s.settings.stripeLinkBase = data.stripeLinkBase ?? s.settings.stripeLinkBase;
+        s.settings.wiseLinkBase = data.wiseLinkBase ?? s.settings.wiseLinkBase;
         s.settings.fxUsdToInr = safeNumber(data.fxUsdToInr, 85, { min: 1, max: 500 });
         s.settings.dailyClientGoal = safeNumber(data.dailyClientGoal, 20, { min: 1, max: 200 });
         s.settings.weeklySprintGoal = safeNumber(data.weeklySprintGoal, 10, { min: 1, max: 100 });
         return { ok: true };
       }
     });
-    if (res.ok) showToast('Agency Name & UPI saved ✓', 'success');
+    if (res.ok) showToast('Agency Info, UPI & Global Payment Links saved ✓', 'success');
   }
 }
 
@@ -2213,10 +2448,11 @@ async function init() {
   const res = await apiFetch('/api/state', { method: 'GET', timeoutMs: 7000 });
   if (!res.offline && res.ok && res.state) {
     appState = res.state;
-    ui.serverIntegrations = res.integrations || {};
+    hydrateServerEnvelope(res, { chimeOnIncrease: false });
     ui.offlineMode = false;
   } else {
     appState = loadLocalMirror();
+    ui.lastHotLeadCount = (appState.leads || []).filter((l) => l.isHotLead && l.status !== 'Closed Won').length;
     ui.offlineMode = true;
   }
 

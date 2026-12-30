@@ -49,7 +49,7 @@ function statusBadgeClass(status) {
   }
 }
 
-export function renderStatusRibbon(state, { offlineMode }) {
+export function renderStatusRibbon(state, ui = {}) {
   const cur = state.settings.activeCurrency || 'INR';
   const isLive = state.settings.appMode === 'live';
   const focus = findPlanOrFocus(state.plans, null, cur);
@@ -57,25 +57,85 @@ export function renderStatusRibbon(state, { offlineMode }) {
   const activeInbox = (state.inboxes || []).find((i) => i.status === 'SENDING NOW');
   const reelsLocked = !state.reelsGrowth?.approved;
   const demoExists = hasDemoRecords(state);
+  const hotCount = (state.leads || []).filter((l) => l.isHotLead).length;
+  const mMode = state.settings?.marketMode || 'AUTO_TIMEZONE';
+  const activeMarket = ui.marketWindow?.activeMarket || (cur === 'USD' ? 'GLOBAL_USD' : 'INDIA_UPI');
 
   return `
     <span class="ribbon-pill">${isLive ? '<strong style="color:var(--emerald);">● LIVE MODE</strong>' : '<strong style="color:var(--amber);">TRY / DEMO</strong>'}</span>
-    <span class="ribbon-pill">Focus: <strong>★ ${escapeHtml(focus?.name || 'Growth')} (${escapeHtml(formatMoney(focus?.price || 999, cur))})</strong></span>
+    <button type="button" class="ribbon-pill" style="cursor:pointer;" data-action="cycle-market-mode" title="Click to switch AUTO_TIMEZONE / GLOBAL_USD / INDIA_UPI">
+      🌐 Market: <strong>${escapeHtml(mMode === 'AUTO_TIMEZONE' ? `AUTO → ${activeMarket === 'GLOBAL_USD' ? 'Global $' : 'India ₹'}` : mMode)}</strong>
+    </button>
+    ${hotCount > 0 ? `<button type="button" class="badge badge-red" style="cursor:pointer;" data-tab="manual">🔥 ${hotCount} HOT LEAD${hotCount > 1 ? 'S' : ''}</button>` : ''}
+    <span class="ribbon-pill">Focus: <strong>★ ${escapeHtml(focus?.name || 'Starter')} (${escapeHtml(formatMoney(focus?.price || 999, cur))})</strong></span>
     <span class="ribbon-pill">Inbox: <strong>${escapeHtml(activeInbox ? `${activeInbox.label} (${activeInbox.sentToday}/${activeInbox.dailyCap})` : 'All Capped')}</strong></span>
     <span class="ribbon-pill">Sprint: <strong>${kpis.realClosedCount}/${safeNumber(state.settings.weeklySprintGoal, 10)}</strong></span>
     <span class="ribbon-pill">Reels: <strong>${reelsLocked ? 'LOCKED' : 'LIVE'}</strong></span>
-    <span class="ribbon-pill">${offlineMode ? 'Sync: <strong>Local</strong>' : 'Sync: <strong>Live ✓</strong>'}</span>
+    <span class="ribbon-pill">${ui.offlineMode ? 'Sync: <strong>Local</strong>' : 'Sync: <strong>Live ✓</strong>'}</span>
     <button type="button" class="badge badge-gold" style="cursor:pointer;" data-action="jump-setup" data-section="setup-apis-card">🔑 APIs</button>
     <button type="button" class="badge badge-sky" style="cursor:pointer;" data-action="jump-setup" data-section="settings-layout-card">🧩 Layout</button>
     ${demoExists ? '<button type="button" class="badge badge-amber" style="cursor:pointer;" data-action="confirm-clear-demo" id="btn-ribbon-clear-demo">🧹 Clear Demo</button>' : ''}
   `;
 }
 
+export function renderHotLeadsBanner(state) {
+  const hotLeads = (state.leads || []).filter((l) => l.isHotLead && l.status !== 'Closed Won');
+  if (hotLeads.length === 0) return '';
+  return `
+    <section class="card hot-lead-banner mt-sm" id="hot-leads-pinned-banner" aria-label="Pinned Hot Leads Alert">
+      <div class="card-header" style="margin-bottom:8px;">
+        <div class="btn-row" style="gap:8px;">
+          <span class="badge badge-red">🔥 HOT LEAD ALERT (${hotLeads.length})</span>
+          <strong style="color:var(--gold-bright);">Positive Reply / Price or Add-On Inquiry — Ready for Instant Close!</strong>
+        </div>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        ${hotLeads.slice(0, 4).map((lead) => {
+          const plan = findPlanOrFocus(state.plans, lead.planId, lead.currency);
+          const addons = Array.isArray(lead.customAddons) ? lead.customAddons : [];
+          return `
+            <div class="inbox-card" style="border-color:rgba(245,158,11,0.45); background:rgba(239,68,68,0.08);">
+              <div class="card-header" style="margin-bottom:4px;">
+                <div class="btn-row" style="gap:6px;">
+                  <strong>${MARKET_FLAGS[lead.market] || '🌍'} ${escapeHtml(lead.name)}</strong>
+                  <span class="mono muted">${escapeHtml(lead.handle)}</span>
+                  <span class="badge badge-amber">${escapeHtml(lead.hotLeadReason || 'Hot Inquiry')}</span>
+                  ${addons.map((a) => `<span class="badge badge-gold">+ ${escapeHtml(a.label)}</span>`).join('')}
+                </div>
+                <div class="btn-row" style="gap:6px;">
+                  <button type="button" class="btn btn-sm btn-gold" data-action="takeover-hot-lead" data-lead-id="${escapeHtml(lead.id)}">🔥 Take Over &amp; Copy Payment Link</button>
+                  <button type="button" class="btn btn-sm btn-outline" data-action="open-coach" data-lead-id="${escapeHtml(lead.id)}">🤖 Reply Coach</button>
+                  <button type="button" class="btn btn-sm btn-ghost" data-action="toggle-hot-lead" data-lead-id="${escapeHtml(lead.id)}" title="Dismiss hot pin">✓</button>
+                </div>
+              </div>
+              ${lead.lastClientReply ? `<div class="muted" style="font-size:12.5px;">Client said: <em>"${escapeHtml(lead.lastClientReply.slice(0, 140))}"</em> · Target: <strong>${escapeHtml(plan?.name || '')} (${escapeHtml(formatMoney(lead.customUpgradePrice || plan?.price || 999, plan?.currency || lead.currency))})</strong></div>` : ''}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </section>
+  `;
+}
+
+export function renderLivePaymentWarning(state, ui) {
+  if (state.settings?.appMode !== 'live') return '';
+  const warnIn = ui.paymentWarnings?.inr || '';
+  const warnUs = ui.paymentWarnings?.usd || '';
+  if (!warnIn && !warnUs) return '';
+  return `
+    <div class="policy-banner mt-sm" id="live-payment-warning-banner">
+      <div>
+        <strong>⚠️ LIVE Payment Setup Check:</strong>
+        ${warnIn ? `<div>• ${escapeHtml(warnIn)}</div>` : ''}
+        ${warnUs ? `<div>• ${escapeHtml(warnUs)}</div>` : ''}
+      </div>
+      <button type="button" class="btn btn-sm btn-gold" data-action="jump-setup" data-section="setup-apis-card">💳 Configure Payment Links</button>
+    </div>
+  `;
+}
+
 /* ============================================================================
    TAB 0 (FLAGSHIP LANDING): ANIMATED REAL-TIME ANALYTICS DASHBOARD
-   - 5 Smooth Animated SVG Charts (Revenue, Funnel, Plan Mix, Inbox Health, Velocity)
-   - Drag-and-Drop Widget Reordering (Grip Handle + Touch Up/Down Controls)
-   - 100% Graceful Zero-State Rendering when Genuine-Only Mode is Active
    ============================================================================ */
 export function renderAnalyticsTab(state, ui) {
   const cur = state.settings.activeCurrency || 'INR';
@@ -87,6 +147,7 @@ export function renderAnalyticsTab(state, ui) {
   const totalInboxSent = (state.inboxes || []).reduce((s, ib) => s + safeNumber(ib.sentToday, 0), 0);
   const totalInboxCap = (state.inboxes || []).reduce((s, ib) => s + safeNumber(ib.dailyCap, 15), 0);
   const demoExists = hasDemoRecords(state);
+  const mMode = state.settings?.marketMode || 'AUTO_TIMEZONE';
 
   const renderWidgetBody = (widgetId) => {
     switch (widgetId) {
@@ -100,6 +161,8 @@ export function renderAnalyticsTab(state, ui) {
   };
 
   return `
+    ${renderHotLeadsBanner(state)}
+    ${renderLivePaymentWarning(state, ui)}
     ${renderQuickStartBar(state, ui)}
 
     <!-- Luxury Obsidian-Gold Studio Editorial Hero Banner -->
@@ -109,9 +172,15 @@ export function renderAnalyticsTab(state, ui) {
         <div class="btn-row" style="margin-bottom:8px;">
           <span class="badge ${isLive ? 'badge-green' : 'badge-amber'}">${isLive ? '● LIVE PRODUCTION MODE' : '🧪 TRY / DEMO SANDBOX'}</span>
           <span class="badge badge-gold">Genuine: ${counts.totalGenuine} · Demo: ${counts.totalDemo}</span>
+          ${ui.marketWindow?.windowLabel ? `<span class="badge badge-sky">${escapeHtml(ui.marketWindow.windowLabel)}</span>` : ''}
         </div>
-        <h2 class="section-title" style="font-size:24px;">Real-Time Agency Analytics &amp; Command Center</h2>
-        <p class="section-sub">Drag any widget by its <strong>⋮⋮</strong> grip handle to customize your dashboard, or command the <strong>Floating AI Agent Bar</strong> below by voice or text.</p>
+        <h2 class="section-title" style="font-size:24px;">V2.2 Full-Funnel AI Sales Suite &amp; Command Center</h2>
+        <p class="section-sub">Dual-Market IST Automation (<strong>$99 / $999 Global</strong> · <strong>₹999 / ₹1,499 India UPI</strong>), Pain-Point Preview PDFs, and 1-Click Copy Client Packs.</p>
+        <div class="btn-row mt-sm" style="gap:6px;">
+          <button type="button" class="btn btn-sm ${mMode === 'AUTO_TIMEZONE' ? 'btn-gold' : 'btn-ghost'}" data-action="set-market-mode" data-market-mode="AUTO_TIMEZONE">🕒 Auto IST</button>
+          <button type="button" class="btn btn-sm ${mMode === 'GLOBAL_USD' ? 'btn-gold' : 'btn-ghost'}" data-action="set-market-mode" data-market-mode="GLOBAL_USD">🌍 Global USD ($99/$999)</button>
+          <button type="button" class="btn btn-sm ${mMode === 'INDIA_UPI' ? 'btn-gold' : 'btn-ghost'}" data-action="set-market-mode" data-market-mode="INDIA_UPI">🇮🇳 India UPI (₹999/₹1,499)</button>
+        </div>
       </div>
       <div class="btn-row" style="position:relative; z-index:1;">
         <button type="button" class="btn btn-gold" data-tab="manual">💬 Open Manual DM Queue</button>
@@ -257,14 +326,21 @@ export function renderQuickStartBar(state, ui) {
    TAB 1: MANUAL OUTREACH WINDOW + REPLY / AI NEGOTIATION COACH
    ============================================================================ */
 export function renderManualTab(state, ui) {
-  const leads = state.leads || [];
+  const rawLeads = state.leads || [];
+  // Always pin HOT LEADS at the top of the queue
+  const leads = [...rawLeads].sort((a, b) => Number(Boolean(b.isHotLead)) - Number(Boolean(a.isHotLead)));
   const filter = ui.leadFilter || 'All';
-  const filtered = filter === 'All' ? leads : leads.filter((l) => l.status === filter);
+  const filtered = filter === 'All'
+    ? leads
+    : filter === 'Hot'
+      ? leads.filter((l) => l.isHotLead)
+      : leads.filter((l) => l.status === filter);
   const cur = state.settings.activeCurrency || 'INR';
   const focusPlan = findPlanOrFocus(state.plans, null, cur);
 
   const sentOrBeyond = leads.filter((l) => l.status !== 'Pending').length;
   const closedCount = leads.filter((l) => l.status === 'Closed Won').length;
+  const hotCount = leads.filter((l) => l.isHotLead && l.status !== 'Closed Won').length;
 
   const planOptionsHtml = (selectedId) => (state.plans || [])
     .map((p) => {
@@ -274,15 +350,17 @@ export function renderManualTab(state, ui) {
     .join('');
 
   return `
+    ${renderHotLeadsBanner(state)}
+    ${renderLivePaymentWarning(state, ui)}
     ${renderQuickStartBar(state, ui)}
 
     <div class="section-head">
       <div>
-        <h2 class="section-title">Daily DM Outreach &amp; AI Reply Closer</h2>
-        <p class="section-sub">Simple 3-step kaam: ① Client ka ID aur Message copy karke DM bhejein → ② Client ka reply <strong>AI Coach</strong> mein paste karein → ③ Confirm hote hi <strong>Deal Won</strong> dabayein.</p>
+        <h2 class="section-title">Daily DM Outreach, Pain-Point Pitches &amp; AI Closer</h2>
+        <p class="section-sub">① Brand Observation &amp; Revenue Leaks dekhein → ② <strong>2-Page Preview PDF</strong> &amp; ultra-short DM copy karein → ③ Reply aate hi <strong>AI Coach</strong> ya <strong>🔥 Take Over</strong> se close karein!</p>
       </div>
       <div class="btn-row">
-        <button type="button" class="btn btn-outline" data-action="open-fulfillment" data-client-id="">🤖 Client ka Kaam Ready Karein</button>
+        <button type="button" class="btn btn-outline" data-action="open-fulfillment" data-client-id="">🤖 Build V2.2 Sales Pack</button>
         <button type="button" class="btn btn-gold" data-action="copy-pricing-menu">📋 Copy ${escapeHtml(cur)} Price List</button>
       </div>
     </div>
@@ -291,7 +369,7 @@ export function renderManualTab(state, ui) {
       <div class="kpi-tile">
         <div class="kpi-label">Total Leads</div>
         <div class="kpi-value">${leads.length}</div>
-        <div class="kpi-note">Safe manual DM queue</div>
+        <div class="kpi-note">${hotCount > 0 ? `🔥 ${hotCount} Hot Lead(s) pinned` : 'Safe manual DM queue'}</div>
       </div>
       <div class="kpi-tile">
         <div class="kpi-label">Messages Sent</div>
@@ -306,11 +384,11 @@ export function renderManualTab(state, ui) {
       <div class="kpi-tile">
         <div class="kpi-label">Main Plan (${escapeHtml(cur)})</div>
         <div class="kpi-value">${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}</div>
-        <div class="kpi-note">${escapeHtml(focusPlan?.name || 'Growth Pack')}</div>
+        <div class="kpi-note">${escapeHtml(focusPlan?.name || 'Instant Starter')}</div>
       </div>
     </div>
 
-    <!-- Clean Collapsible Add Lead Card (Open by default when queue empty or toggled) -->
+    <!-- Clean Collapsible Add Lead Card -->
     <details class="accordion-card mt-md" ${leads.length === 0 || ui.showAddLeadForm ? 'open' : ''}>
       <summary>
         <span>➕ Naya Client / Prospect Add Karein (Instagram · WhatsApp · LinkedIn · Facebook)</span>
@@ -367,9 +445,9 @@ export function renderManualTab(state, ui) {
 
     <!-- Status Filter Chips -->
     <div class="chip-row" role="group" aria-label="Filter leads by status">
-      ${['All', 'Pending', 'Sent', 'Negotiating', 'Closed Won'].map((st) => `
+      ${['All', 'Hot', 'Pending', 'Sent', 'Negotiating', 'Closed Won'].map((st) => `
         <button type="button" class="chip ${filter === st ? 'is-active' : ''}" data-action="filter-leads" data-filter="${escapeHtml(st)}">
-          ${escapeHtml(st)} (${st === 'All' ? leads.length : leads.filter((l) => l.status === st).length})
+          ${st === 'Hot' ? '🔥 Hot' : escapeHtml(st)} (${st === 'All' ? leads.length : st === 'Hot' ? leads.filter((l) => l.isHotLead).length : leads.filter((l) => l.status === st).length})
         </button>
       `).join('')}
     </div>
@@ -385,18 +463,22 @@ export function renderManualTab(state, ui) {
         const variantIdx = ui.pitchVariants[lead.id] || 0;
         const pitch = buildOutreachPitch({ lead, plan, variantIndex: variantIdx });
         const flag = MARKET_FLAGS[lead.market] || '🌍';
+        const brief = lead.painPointBrief || null;
+        const addons = Array.isArray(lead.customAddons) ? lead.customAddons : [];
         return `
-          <article class="lead-card" data-lead-id="${escapeHtml(lead.id)}">
+          <article class="lead-card ${lead.isHotLead ? 'is-hot-lead' : ''}" data-lead-id="${escapeHtml(lead.id)}">
             <div class="lead-top">
               <div class="lead-identity">
-                <h3>${flag} ${escapeHtml(lead.name)}</h3>
+                <h3>${lead.isHotLead ? '🔥 ' : ''}${flag} ${escapeHtml(lead.name)}</h3>
                 <div class="lead-meta">
+                  ${lead.isHotLead ? `<span class="badge badge-red">HOT LEAD · ${escapeHtml(lead.hotLeadReason || 'Active')}</span>` : ''}
                   <span class="badge">${escapeHtml(lead.niche)}</span>
                   <span class="badge badge-sky">${escapeHtml(lead.channel)}</span>
                   <span class="badge ${statusBadgeClass(lead.status)}">${escapeHtml(lead.status)}</span>
                   ${isDemoItem(lead) ? '<span class="badge badge-amber">DEMO</span>' : '<span class="badge badge-green">GENUINE</span>'}
                   ${lead.email ? `<span class="badge badge-gold mono">${escapeHtml(lead.email)}</span>` : ''}
                   ${lead.website ? `<a class="badge badge-sky" href="${escapeHtml(lead.website)}" target="_blank" rel="noopener noreferrer">🌐 Site</a>` : ''}
+                  ${addons.map((a) => `<span class="badge badge-gold">+ ${escapeHtml(a.label)}</span>`).join('')}
                 </div>
               </div>
               <div class="field" style="min-width: 165px;">
@@ -405,6 +487,15 @@ export function renderManualTab(state, ui) {
                 </select>
               </div>
             </div>
+
+            ${brief?.brand_observation ? `
+              <div class="pain-brief-box">
+                <div><strong>🔍 Brand Observation:</strong> ${escapeHtml(brief.brand_observation)}</div>
+                ${Array.isArray(brief.revenue_leaks) && brief.revenue_leaks.length > 0
+                  ? `<div class="muted mt-sm"><strong>⚠ Revenue Leaks:</strong> ${brief.revenue_leaks.slice(0, 2).map((lk) => escapeHtml(lk)).join(' · ')}</div>`
+                  : ''}
+              </div>
+            ` : ''}
 
             <div class="handle-bar">
               <span class="handle-code">${escapeHtml(lead.handle)}</span>
@@ -415,12 +506,13 @@ export function renderManualTab(state, ui) {
             <div class="pitch-box">${escapeHtml(pitch)}</div>
 
             <div class="btn-row">
-              <button type="button" class="btn btn-sm btn-outline" data-action="copy-text" data-copy="${escapeHtml(pitch)}" data-label="Pitch Message">📋 Copy Message</button>
-              <button type="button" class="btn btn-sm btn-ghost" data-action="quick-sample" data-lead-id="${escapeHtml(lead.id)}">✨ Copy Sample</button>
-              <button type="button" class="btn btn-sm btn-ghost" data-action="rotate-pitch" data-lead-id="${escapeHtml(lead.id)}">🎲 Change Text</button>
+              <button type="button" class="btn btn-sm btn-outline" data-action="copy-text" data-copy="${escapeHtml(pitch)}" data-label="DM Pitch Message">📋 Copy DM</button>
+              <a class="btn btn-sm btn-outline" href="/api/leads/${escapeHtml(lead.id)}/preview.pdf" target="_blank" rel="noopener noreferrer">📄 2-Page Preview PDF</a>
+              <button type="button" class="btn btn-sm btn-ghost" data-action="diagnose-lead" data-lead-id="${escapeHtml(lead.id)}">🔬 Diagnose Leaks</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-action="rotate-pitch" data-lead-id="${escapeHtml(lead.id)}">🎲 Swap Text</button>
               ${lead.status === 'Pending' ? `<button type="button" class="btn btn-sm btn-emerald" data-action="mark-sent" data-lead-id="${escapeHtml(lead.id)}">✓ Mark Sent</button>` : ''}
-              <button type="button" class="btn btn-sm btn-outline" data-action="lead-send-advance" data-lead-id="${escapeHtml(lead.id)}">💳 50% Adv Link</button>
-              ${lead.status !== 'Closed Won' ? `<button type="button" class="btn btn-sm btn-gold" data-action="deal-won" data-lead-id="${escapeHtml(lead.id)}">🏆 Deal Won</button>` : '<span class="badge badge-green">In CRM ✓</span>'}
+              <button type="button" class="btn btn-sm btn-gold" data-action="takeover-hot-lead" data-lead-id="${escapeHtml(lead.id)}">💳 Copy Pay Link</button>
+              ${lead.status !== 'Closed Won' ? `<button type="button" class="btn btn-sm btn-emerald" data-action="deal-won" data-lead-id="${escapeHtml(lead.id)}">🏆 Deal Won</button>` : '<span class="badge badge-green">In CRM ✓</span>'}
               <button type="button" class="btn btn-sm btn-danger" data-action="delete-lead" data-lead-id="${escapeHtml(lead.id)}" title="Delete lead">🗑</button>
             </div>
           </article>
@@ -455,6 +547,7 @@ export function renderCoachModalContent(state, ui) {
   const chips = [
     { label: 'Price zyada hai', text: 'Price zyada hai, thoda kam karo' },
     { label: 'Sample dikhao', text: 'Pehle sample dikhao, kaam kaisa hoga?' },
+    { label: '+20 SKUs & Hindi captions', text: 'Can you also add extra 20 product descriptions + Hindi captions in this pack?' },
     { label: `${formatMoney(starter.price, starter.currency)} wala chahiye`, text: `${formatMoney(starter.price, starter.currency)} ${starter.name} wala chahiye` },
     { label: 'Advance kyun?', text: 'Advance kyun? Delivery ke baad payment nahi ho sakta?' },
     { label: 'Done, UPI bhejo', text: 'Done, UPI bhejo start karte hain' },
@@ -467,7 +560,7 @@ export function renderCoachModalContent(state, ui) {
     .join('');
 
   return `
-    <div class="helper-hint">Client ne jo reply bheja hai use niche paste karein (ya kisi quick button par click karein) → AI turant clean jawab bana dega!</div>
+    <div class="helper-hint">Client ka reply paste karein (ya Custom Add-On / Quick Chip dabayein) → AI Closer kabhi mana nahi karta, tailored upgrade quote karta hai aur add-ons ko automatically PDF queue mein save kar deta hai!</div>
 
     <div class="stage-bar" role="list" aria-label="Negotiation stage">
       ${stages.map((s) => `
@@ -491,7 +584,7 @@ export function renderCoachModalContent(state, ui) {
     </div>
 
     <div class="mt-md">
-      <label class="muted">Common Client Replies (1-Click Test):</label>
+      <label class="muted">Common Client Replies &amp; Custom Add-On Upsells (1-Click Test):</label>
       <div class="chip-row mt-sm">
         ${chips.map((c) => `
           <button type="button" class="chip" data-action="coach-chip" data-chip-text="${escapeHtml(c.text)}">${escapeHtml(c.label)}</button>
@@ -508,10 +601,10 @@ export function renderCoachModalContent(state, ui) {
       <button type="button" class="btn btn-gold" id="btn-generate-coach" data-action="generate-coach" ${ui.coachLoading ? 'disabled' : ''}>
         ${ui.coachLoading ? 'Reply Ban Raha Hai…' : '⚡ Best Reply Banao'}
       </button>
-      <button type="button" class="btn btn-outline" data-action="quick-sample" data-lead-id="${escapeHtml(lead.id)}">✨ Free Sample Copy</button>
+      <a class="btn btn-outline" href="/api/leads/${escapeHtml(lead.id)}/preview.pdf" target="_blank" rel="noopener noreferrer">📄 2-Page Preview PDF</a>
       <button type="button" class="btn btn-emerald" id="btn-coach-deal-won" data-action="deal-won" data-lead-id="${escapeHtml(lead.id)}">🏆 Deal Won → Push to CRM</button>
     </div>
-    <p class="muted mt-sm">${hasGeminiKey ? '✨ Live Gemini API active hai.' : '⚡ Built-in Free AI active hai (Live Gemini key App → Setup & APIs mein daal sakte hain).'}</p>
+    <p class="muted mt-sm">${hasGeminiKey ? '✨ Live Gemini API active hai.' : '⚡ Built-in Free AI active hai (Live Gemini key Settings mein daal sakte hain).'}</p>
 
     ${ui.coachResult ? `
       <div class="coach-output-box" id="coach-output-box">
@@ -520,9 +613,17 @@ export function renderCoachModalContent(state, ui) {
             <span class="badge badge-gold">${ui.coachResult.source === 'live_gemini' ? '✨ Live Gemini' : '⚡ Built-In AI'}</span>
             <span class="badge badge-green">${safeNumber(ui.coachResult.wordCount, 0)} words (&lt;90 ✓)</span>
             <span class="badge badge-sky">Intent: ${escapeHtml(ui.coachResult.intent || 'closer')}</span>
+            ${ui.coachResult.isHotLead ? '<span class="badge badge-red">🔥 PINNED HOT LEAD</span>' : ''}
+            ${ui.coachResult.suggestedUpgradePrice ? `<span class="badge badge-gold">Upsell Quote: ${escapeHtml(formatMoney(ui.coachResult.suggestedUpgradePrice, plan.currency))}</span>` : ''}
           </div>
           <button type="button" class="btn btn-sm btn-gold" data-action="copy-text" data-copy="${escapeHtml(ui.coachResult.reply)}" data-label="AI Coach Reply">📋 Copy Reply</button>
         </div>
+        ${(ui.coachResult.customAddons || []).length > 0 ? `
+          <div class="btn-row mb-sm" style="margin-bottom:8px;">
+            <span class="muted">Saved to PDF Queue:</span>
+            ${ui.coachResult.customAddons.map((a) => `<span class="badge badge-gold">+ ${escapeHtml(a.label)}</span>`).join('')}
+          </div>
+        ` : ''}
         <div class="coach-reply-text" id="coach-reply-text">${escapeHtml(ui.coachResult.reply)}</div>
         <div class="muted"><strong>Next Step:</strong> ${escapeHtml(ui.coachResult.nextAction || '')}</div>
       </div>
@@ -531,7 +632,7 @@ export function renderCoachModalContent(state, ui) {
 }
 
 /* ============================================================================
-   MODAL: DEDICATED 7. SERVICE FULFILLMENT AI AGENT (Client Brief -> Services)
+   MODAL: DEDICATED 7. SERVICE FULFILLMENT AI AGENT (V2.2 Full-Funnel Suite + Luxury PDF)
    ============================================================================ */
 export function renderFulfillmentModalContent(state, ui) {
   const client = ui.fulfillmentClientId
@@ -546,13 +647,14 @@ export function renderFulfillmentModalContent(state, ui) {
   const planId = ui.fulfillmentDraft.planId ?? client?.planId ?? findPlanOrFocus(state.plans, null, state.settings.activeCurrency)?.id;
   const language = ui.fulfillmentDraft.language ?? (client?.market === 'UK' ? 'english_uk' : client?.currency === 'USD' ? 'english_us' : 'hinglish');
   const pkg = ui.fulfillmentResult?.package || client?.deliveryPackage || null;
+  const v = pkg?.v22 || null;
 
   const planOptions = (state.plans || [])
-    .map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === planId ? 'selected' : ''}>${escapeHtml(`${p.name} (${formatMoney(p.price, p.currency)}) — ${p.deliverables}`)}</option>`)
+    .map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === planId ? 'selected' : ''}>${escapeHtml(`${p.name} (${formatMoney(p.price, p.currency)})`)}</option>`)
     .join('');
 
   return `
-    <div class="helper-hint">Customer ne apne business ke baare mein jo description diya hai use niche paste karein — <strong>AI Agent #7</strong> unke plan ke hisaab se saare Descriptions, Hooks, WhatsApp Scripts aur Hashtags ready kar dega!</div>
+    <div class="helper-hint">100% Autonomous AI Fulfillment: Customer brief paste karein → <strong>AI Agent #7</strong> Reels Scripts, Captions, Carousels, Paid Ads, DM Playbook, CRO Copy, Flash Sale Flows &amp; Custom Add-Ons ready karke <strong>Luxury Copy-Paste PDF + 1-Click Copy View</strong> banata hai!</div>
 
     <form id="form-fulfill-services" class="form-grid" novalidate>
       <div class="field">
@@ -585,11 +687,11 @@ export function renderFulfillmentModalContent(state, ui) {
       </div>
       <div class="field" style="grid-column: 1 / -1;">
         <label for="fulfill-brief">Customer ka Description / Brief Yahan Paste Karein *</label>
-        <textarea class="textarea" id="fulfill-brief" name="clientBrief" rows="4" required placeholder="Client ke products, price range, special quality/USP, delivery speed, aur offers yahan likhein...">${escapeHtml(clientBrief)}</textarea>
+        <textarea class="textarea" id="fulfill-brief" name="clientBrief" rows="4" required placeholder="Client ke products, price range, USP, offers aur delivery details likhein...">${escapeHtml(clientBrief)}</textarea>
       </div>
       <div class="btn-row" style="grid-column: 1 / -1;">
         <button type="submit" class="btn btn-gold" id="btn-run-fulfillment" ${ui.fulfillmentLoading ? 'disabled' : ''}>
-          ${ui.fulfillmentLoading ? 'Services Ready Ho Rahi Hain…' : '🤖 Generate Ready-to-Deliver Services'}
+          ${ui.fulfillmentLoading ? 'V2.2 Full-Funnel Pack Ban Raha Hai…' : '🤖 Generate Full V2.2 Sales Pack'}
         </button>
         ${client && pkg ? `<button type="button" class="btn btn-emerald" data-action="mark-delivered-100" data-client-id="${escapeHtml(client.id)}">✓ Mark 100% Delivered</button>` : ''}
       </div>
@@ -599,43 +701,61 @@ export function renderFulfillmentModalContent(state, ui) {
       <div class="coach-output-box mt-md" id="fulfillment-output">
         <div class="card-header">
           <div class="btn-row">
-            <span class="badge badge-green">✓ Client Pack Ready</span>
-            <span class="badge badge-gold">${pkg.counts.descriptions} Desc · ${pkg.counts.captionsAndHooks} Hooks · ${pkg.counts.salesScripts} Scripts · ${pkg.counts.hashtags} Hashtags</span>
+            <span class="badge badge-green">✓ V2.2 Sales Pack Ready</span>
+            <span class="badge badge-gold">${pkg.counts.reelsScripts || pkg.counts.captionsAndHooks} Reels · ${pkg.counts.paidAds || 0} Ads · ${pkg.counts.dmScripts || pkg.counts.salesScripts} DM Scripts · ${pkg.counts.croDescriptions || pkg.counts.descriptions} CRO${pkg.counts.customAddonsCount ? ` · +${pkg.counts.customAddonsCount} Add-Ons` : ''}</span>
           </div>
           <div class="btn-row">
-            <button type="button" class="btn btn-sm btn-gold" data-action="copy-fulfillment-pack">📋 Copy Full Pack</button>
-            <button type="button" class="btn btn-sm btn-outline" data-action="download-fulfillment-pack">⬇ Download .md</button>
+            ${client ? `<a class="btn btn-sm btn-gold" href="/api/crm/${escapeHtml(client.id)}/pack.pdf" target="_blank" rel="noopener noreferrer">📄 Download Luxury PDF</a>` : ''}
+            ${client ? `<a class="btn btn-sm btn-emerald" href="/api/crm/${escapeHtml(client.id)}/copy-view" target="_blank" rel="noopener noreferrer">📋 Open 1-Click Copy View</a>` : ''}
+            <button type="button" class="btn btn-sm btn-outline" data-action="copy-fulfillment-pack">📋 Copy Text</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="download-fulfillment-pack">⬇ .md</button>
           </div>
         </div>
 
-        <details open class="mt-sm">
-          <summary style="cursor:pointer; font-weight:700; color:var(--gold-bright);">1. Product Descriptions (${pkg.deliverables.descriptions.length})</summary>
+        ${v?.reelsScripts?.length ? `
+          <details open class="mt-sm">
+            <summary style="cursor:pointer; font-weight:700; color:var(--gold-bright);">01. Viral Reels / Shorts Sales Scripts (${v.reelsScripts.length})</summary>
+            <ol class="mt-sm" style="padding-left:20px; font-size:13px; color:var(--text-secondary);">
+              ${v.reelsScripts.slice(0, 6).map((r) => `<li style="margin-bottom:8px;"><strong>${escapeHtml(r.id)} (${escapeHtml(r.angle)}):</strong> Hook: ${escapeHtml(r.hook0to3s)} | CTA: ${escapeHtml(r.cta)}</li>`).join('')}
+            </ol>
+          </details>
+        ` : ''}
+
+        ${v?.paidAds?.length ? `
+          <details class="mt-sm">
+            <summary style="cursor:pointer; font-weight:700; color:var(--gold-bright);">02. Direct-Response Paid Ads Vault (${v.paidAds.length})</summary>
+            <ol class="mt-sm" style="padding-left:20px; font-size:13px; color:var(--text-secondary);">
+              ${v.paidAds.slice(0, 5).map((ad) => `<li style="margin-bottom:8px;"><strong>${escapeHtml(ad.id)} [${escapeHtml(ad.framework)}]:</strong> ${escapeHtml(ad.headline)} — ${escapeHtml(ad.primaryText)}</li>`).join('')}
+            </ol>
+          </details>
+        ` : ''}
+
+        <details class="mt-sm">
+          <summary style="cursor:pointer; font-weight:700; color:var(--gold-bright);">03. WhatsApp / DM Sales-Closing Playbook (${pkg.deliverables.salesScripts.length})</summary>
           <ol class="mt-sm" style="padding-left:20px; font-size:13px; color:var(--text-secondary);">
-            ${pkg.deliverables.descriptions.map((d) => `<li style="margin-bottom:6px;">${escapeHtml(d)}</li>`).join('')}
+            ${pkg.deliverables.salesScripts.slice(0, 8).map((s) => `<li style="margin-bottom:6px;">${escapeHtml(s)}</li>`).join('')}
           </ol>
         </details>
 
         <details class="mt-sm">
-          <summary style="cursor:pointer; font-weight:700; color:var(--gold-bright);">2. Viral Captions &amp; 3-Second Hooks (${pkg.deliverables.captionsAndHooks.length})</summary>
+          <summary style="cursor:pointer; font-weight:700; color:var(--gold-bright);">04. CRO Product Descriptions (${pkg.deliverables.descriptions.length}) &amp; Hashtags (${pkg.deliverables.hashtags.length})</summary>
           <ol class="mt-sm" style="padding-left:20px; font-size:13px; color:var(--text-secondary);">
-            ${pkg.deliverables.captionsAndHooks.map((c) => `<li style="margin-bottom:6px;">${escapeHtml(c)}</li>`).join('')}
+            ${pkg.deliverables.descriptions.slice(0, 6).map((d) => `<li style="margin-bottom:6px;">${escapeHtml(d)}</li>`).join('')}
           </ol>
-        </details>
-
-        <details class="mt-sm">
-          <summary style="cursor:pointer; font-weight:700; color:var(--gold-bright);">3. WhatsApp / DM Sales Scripts (${pkg.deliverables.salesScripts.length})</summary>
-          <ol class="mt-sm" style="padding-left:20px; font-size:13px; color:var(--text-secondary);">
-            ${pkg.deliverables.salesScripts.map((s) => `<li style="margin-bottom:6px;">${escapeHtml(s)}</li>`).join('')}
-          </ol>
-        </details>
-
-        <details class="mt-sm">
-          <summary style="cursor:pointer; font-weight:700; color:var(--gold-bright);">4. FREE Bonus: Hashtags (${pkg.deliverables.hashtags.length}) &amp; CTA Sheet</summary>
           <div class="pitch-box mt-sm">${escapeHtml(pkg.deliverables.hashtags.join(' '))}</div>
-          <ul class="mt-sm" style="padding-left:20px; font-size:13px; color:var(--text-secondary);">
-            ${pkg.deliverables.ctaSheet.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}
-          </ul>
         </details>
+
+        ${v?.customAddonsSections?.length ? `
+          <details open class="mt-sm">
+            <summary style="cursor:pointer; font-weight:700; color:var(--emerald);">05. Custom Add-On Deliverables (${pkg.counts.customAddonsCount})</summary>
+            ${v.customAddonsSections.map((grp) => `
+              <div class="mt-sm">
+                <strong>${escapeHtml(grp.label)} (${grp.items.length})</strong>
+                <div class="pitch-box mt-sm">${escapeHtml(grp.items[0]?.copy || '')}</div>
+              </div>
+            `).join('')}
+          </details>
+        ` : ''}
       </div>
     ` : ''}
   `;
@@ -919,13 +1039,17 @@ export function renderApiTab(state, ui) {
     ? window.location.origin
     : 'https://your-content-studio.onrender.com';
 
+  const inboxErrors = inboxes.filter((ib) => ib.lastError);
+  const outboxErrors = outbox.filter((o) => o.lastError);
+  const latestRelayErr = inboxErrors[0]?.lastError || outboxErrors[0]?.lastError || '';
+
   return `
     ${renderQuickStartBar(state, ui)}
 
     <div class="section-head">
       <div>
-        <h2 class="section-title">Live Cold Email Engine &amp; 24/7 Auto-Pilot</h2>
-        <p class="section-sub">① Pehle 1 Real Test Email khud ko bhej kar verify karein → ② Real client emails queue mein paste karein → ③ <strong>Auto-Pilot ON</strong> karein!</p>
+        <h2 class="section-title">Live Pain-Point Cold Email Engine &amp; 24/7 Auto-Pilot</h2>
+        <p class="section-sub">Har cold email mein <strong>Pain-Point Diagnosis + Attached 2-Page Custom Brand Preview PDF</strong> jaata hai + <strong>+6h / +18h / +30h Value-Add Follow-Ups</strong>!</p>
       </div>
       <div class="btn-row">
         <button type="button" class="btn btn-gold" data-action="jump-setup" data-section="setup-emails-card">✏️ Bulk Replace Demo Emails</button>
@@ -936,13 +1060,24 @@ export function renderApiTab(state, ui) {
     <div class="policy-banner ${isLive ? 'is-unlocked' : ''}">
       <div>
         ${isLive
-          ? `<strong>● LIVE MODE ACTIVE:</strong> Real configured relays armed · <strong>${totalReadyToEmail}</strong> real prospect email(s) ready to send · Auto-Pilot: <strong>${ap.enabled ? 'ON ●' : 'PAUSED'}</strong>.`
+          ? `<strong>● LIVE MODE ACTIVE:</strong> Real configured relays armed · <strong>${totalReadyToEmail}</strong> real prospect email(s) ready · Auto-Pilot: <strong>${ap.enabled ? 'ON ●' : 'PAUSED'}</strong>${ui.marketWindow?.windowLabel ? ` · ${escapeHtml(ui.marketWindow.windowLabel)}` : ''}.`
           : '<strong>🧪 TRY / DEMO MODE (Safe Sandbox):</strong> All email batches and webhook tests run safely in local simulation — ZERO real outbound emails or live payments are triggered.'}
       </div>
       <button type="button" class="btn btn-sm ${isLive ? 'btn-ghost' : 'btn-emerald'}" data-action="toggle-app-mode">
         ${isLive ? 'Switch to Try / Demo' : 'Switch to ● LIVE Mode'}
       </button>
     </div>
+
+    ${(latestRelayErr || (isLive && totalReadyToEmail > 0 && safeNumber(ap.totalAutoSent, 0) === 0)) ? `
+      <div class="policy-banner" id="relay-diagnostic-banner" style="border-color:rgba(239,68,68,0.55); background:rgba(239,68,68,0.1);">
+        <div>
+          <strong>⚠️ Email Relay Diagnostic:</strong>
+          ${latestRelayErr
+            ? `<span>Last relay response: <code>${escapeHtml(latestRelayErr)}</code> — Brevo use karne par aapke sabhi <code>DEFAULT_SENDER_EMAILS</code> Brevo → Senders &amp; IP mein <strong>Verified</strong> hone chahiye (ya free Gmail Apps Script Relay URL add karein).</span>`
+            : `<span><strong>${totalReadyToEmail}</strong> real email(s) pending hain par abhi tak 0 send hue — niche <strong>"Send 1 Real Test Email"</strong> click karke exact Brevo/Relay status check karein!</span>`}
+        </div>
+      </div>
+    ` : ''}
 
     ${demoEmailsActive ? `
       <div class="policy-banner">
@@ -1332,6 +1467,7 @@ export function renderCrmTab(state, ui) {
       ` : clients.map((c) => {
         const fin = calculateClientFinancials(c);
         const hasPack = Boolean(c.deliveryPackage);
+        const addons = Array.isArray(c.customAddons) ? c.customAddons : [];
         const stageLabel = c.finalPaid
           ? '✅ 100% Unlocked & Handed Over'
           : (c.advancePaid && hasPack)
@@ -1348,6 +1484,7 @@ export function renderCrmTab(state, ui) {
                   <strong>${MARKET_FLAGS[c.market] || '🌍'} ${escapeHtml(c.name)}</strong>
                   ${c.isSample ? '<span class="badge badge-amber">DEMO</span>' : '<span class="badge badge-green">LIVE CLIENT</span>'}
                   <span class="badge ${stageBadgeCls}">${stageLabel}</span>
+                  ${addons.map((a) => `<span class="badge badge-gold">+ ${escapeHtml(a.label)}</span>`).join('')}
                 </div>
                 <div class="mono muted mt-sm">${escapeHtml(c.handle)}${c.clientEmail ? ` · 📧 ${escapeHtml(c.clientEmail)}` : ''}</div>
                 <div class="muted mt-sm">${escapeHtml(c.deliverables)}</div>
@@ -1381,7 +1518,9 @@ export function renderCrmTab(state, ui) {
                 ${!c.advancePaid ? `<button type="button" class="btn btn-sm btn-outline" data-action="crm-advance-link" data-crm-id="${escapeHtml(c.id)}">💳 50% Adv Link</button>` : ''}
                 ${!c.finalPaid ? `<button type="button" class="btn btn-sm btn-gold" data-action="crm-send-demo" data-crm-id="${escapeHtml(c.id)}">🎬 Build &amp; Send Demo</button>` : ''}
                 ${!c.finalPaid ? `<button type="button" class="btn btn-sm btn-emerald" data-action="crm-final-handover" data-crm-id="${escapeHtml(c.id)}">🎁 Final Paid → Handover</button>` : ''}
-                ${c.portalToken ? `<a class="btn btn-sm btn-outline" href="/portal/${escapeHtml(c.portalToken)}" target="_blank" rel="noopener noreferrer">🔗 Client Portal</a>` : ''}
+                <a class="btn btn-sm btn-gold" href="/api/crm/${escapeHtml(c.id)}/pack.pdf" target="_blank" rel="noopener noreferrer">📄 Luxury PDF</a>
+                <a class="btn btn-sm btn-outline" href="/api/crm/${escapeHtml(c.id)}/copy-view" target="_blank" rel="noopener noreferrer">📋 1-Click Copy View</a>
+                ${c.portalToken ? `<a class="btn btn-sm btn-ghost" href="/portal/${escapeHtml(c.portalToken)}" target="_blank" rel="noopener noreferrer">🔗 Portal</a>` : ''}
                 <button type="button" class="btn btn-sm ${hasPack ? 'btn-emerald' : 'btn-ghost'}" data-action="open-fulfillment" data-client-id="${escapeHtml(c.id)}">
                   ${hasPack ? '📦 Services ✓' : '🤖 AI #7'}
                 </button>
@@ -1704,16 +1843,24 @@ export function renderAppTab(state, ui) {
     </section>
 
     <!-- ======================================================================
-         SECTION C: AGENT & AUTOMATION RULES
+         SECTION C: AGENT, DUAL-MARKET IST SCHEDULER & AUTOMATION RULES
          ====================================================================== -->
     <section class="card mt-lg" id="settings-automation-card">
       <div class="card-header">
         <div>
-          <h3 class="card-title">🤖 Agent &amp; Automation Guardrails</h3>
-          <span class="muted">Configure safe email warm-up caps, default outreach language, and strict UK British-English spelling enforcement</span>
+          <h3 class="card-title">🤖 Dual-Market Scheduler &amp; Automation Guardrails</h3>
+          <span class="muted">IST 10 PM–6 AM automatically hunts Global USD ($99/$999) · IST 9 AM–6 PM targets India UPI (₹999/₹1,499)</span>
         </div>
       </div>
       <form id="form-automation-rules" class="form-grid form-grid-3 mt-sm" novalidate>
+        <div class="field">
+          <label for="auto-market-mode">Dual-Market Smart Schedule</label>
+          <select class="select" id="auto-market-mode" name="marketMode">
+            <option value="AUTO_TIMEZONE" ${(s.marketMode || 'AUTO_TIMEZONE') === 'AUTO_TIMEZONE' ? 'selected' : ''}>🕒 AUTO_TIMEZONE (IST Smart Split)</option>
+            <option value="GLOBAL_USD" ${s.marketMode === 'GLOBAL_USD' ? 'selected' : ''}>🌍 GLOBAL_USD Only ($99 / $999)</option>
+            <option value="INDIA_UPI" ${s.marketMode === 'INDIA_UPI' ? 'selected' : ''}>🇮🇳 INDIA_UPI Only (₹999 / ₹1,499)</option>
+          </select>
+        </div>
         <div class="field">
           <label for="auto-default-cap">Safe Daily Email Cap / Inbox (10–45)</label>
           <input class="input" id="auto-default-cap" name="defaultEmailCap" type="number" min="1" max="50" value="${safeNumber(s.defaultEmailCap, 15)}" />
@@ -1835,6 +1982,8 @@ export function renderAppTab(state, ui) {
         const hasSrvDb = Boolean(srv.persistence?.upstashRedisConfigured);
         const hasLocDb = Boolean(keys.UPSTASH_REDIS_REST_URL && keys.UPSTASH_REDIS_REST_TOKEN);
         const hasSrvRzp = Boolean(srv.razorpay?.apiConfigured);
+        const hasSrvGlobalPay = Boolean(srv.globalPayments?.stripeConfigured || srv.globalPayments?.wiseConfigured);
+        const hasLocGlobalPay = Boolean(keys.STRIPE_PAYMENT_LINK_URL || keys.WISE_PAYMENT_LINK_URL || s.stripeLinkBase || s.wiseLinkBase);
         const hasSrvMeta = Boolean(srv.meta?.instagramConfigured || srv.meta?.whatsappConfigured);
 
         return `
@@ -1844,8 +1993,8 @@ export function renderAppTab(state, ui) {
               <span class="badge ${srv.gemini?.configured ? 'badge-green' : 'badge-amber'}">Gemini AI: ${srv.gemini?.configured ? 'LIVE ✓' : 'Fallback'}</span>
               <span class="badge ${hasSrvSearch ? 'badge-green' : 'badge-amber'}">Lead Search: ${srv.leadSearch?.serperConfigured ? 'Serper ✓' : srv.leadSearch?.tavilyConfigured ? 'Tavily ✓' : 'Free OSM Only'}</span>
               <span class="badge ${hasSrvEmail ? 'badge-green' : 'badge-red'}">Email Relay: ${hasSrvEmail ? 'LIVE ✓' : 'MISSING ✗'}</span>
-              <span class="badge ${hasSrvRzp ? 'badge-green' : 'badge-amber'}">Razorpay API: ${hasSrvRzp ? 'LIVE ✓' : 'UPI Fallback'}</span>
-              <span class="badge ${srv.razorpay?.webhookSecured ? 'badge-green' : 'badge-amber'}">RZP Webhook: ${srv.razorpay?.webhookSecured ? 'Secured ✓' : 'Missing'}</span>
+              <span class="badge ${hasSrvRzp ? 'badge-green' : 'badge-amber'}">Razorpay INR: ${hasSrvRzp ? 'LIVE ✓' : 'UPI Fallback'}</span>
+              <span class="badge ${hasSrvGlobalPay ? 'badge-green' : 'badge-amber'}">Global USD: ${hasSrvGlobalPay ? 'Stripe/Wise ✓' : 'Link Missing'}</span>
               <span class="badge ${hasSrvMeta ? 'badge-green' : 'badge-amber'}">Meta IG/WA: ${hasSrvMeta ? 'LIVE ✓' : 'Manual Queue'}</span>
               <span class="badge ${hasSrvDb ? 'badge-green' : 'badge-amber'}">Cloud DB: ${hasSrvDb ? 'Upstash Redis ✓' : 'Ephemeral Disk'}</span>
             </div>
@@ -1858,7 +2007,7 @@ export function renderAppTab(state, ui) {
                 <strong>✨ 1. Gemini AI API Key (FREE)</strong>
                 ${badgeFor(srv.gemini?.configured, Boolean(keys.GEMINI_API_KEY))}
               </div>
-              <p class="muted">Market Research, AI Closer, Master Command Bar aur Agent #7 Deliverables ke liye. Free key: <strong>aistudio.google.com/apikey</strong></p>
+              <p class="muted">Pain-Point Diagnosis, AI Closer, Master Command Bar aur Agent #7 Full-Funnel Packs ke liye. Free key: <strong>aistudio.google.com/apikey</strong></p>
               <div class="field">
                 <label for="api-gemini-key">GEMINI_API_KEY</label>
                 <input class="input mono" id="api-gemini-key" name="GEMINI_API_KEY" type="password" value="${escapeHtml(keys.GEMINI_API_KEY || '')}" placeholder="AIzaSy..." autocomplete="off" />
@@ -1875,7 +2024,7 @@ export function renderAppTab(state, ui) {
                 <strong>🔍 2. Live Lead Hunting Search API (FREE)</strong>
                 ${badgeFor(hasSrvSearch, hasLocSearch)}
               </div>
-              <p class="muted">Google par live D2C/Shopify brands dhoondhne ke liye. <strong>serper.dev</strong> par 2,500 FREE Google searches milti hain (no card!). Bina key ke Free OpenStreetMap chalta hai.</p>
+              <p class="muted">Google par live D2C/Shopify/IG brands dhoondhne ke liye. <strong>serper.dev</strong> par 2,500 FREE Google searches milti hain (no card!). Bina key ke Free OpenStreetMap chalta hai.</p>
               <div class="form-grid">
                 <div class="field">
                   <label for="api-serper">SERPER_API_KEY (2,500 Free)</label>
@@ -1928,19 +2077,23 @@ export function renderAppTab(state, ui) {
               <button type="submit" class="btn btn-sm btn-gold mt-sm">💾 Save Email &amp; SMTP APIs</button>
             </form>
 
-            <!-- 2D: Razorpay Auto Payment Links & Demo/Handover Sync -->
+            <!-- 2D: Razorpay INR + Global USD Stripe / Wise Payment Links -->
             <form id="form-api-razorpay" class="inbox-card" novalidate>
               <div class="card-header" style="margin-bottom:2px;">
-                <strong>💳 4. Razorpay Auto Advance → Demo → Handover</strong>
-                ${badgeFor(hasSrvRzp, Boolean(keys.RAZORPAY_KEY_ID))}
+                <strong>💳 4. Payments: Razorpay (INR) + Stripe / Wise (USD)</strong>
+                ${badgeFor(hasSrvRzp || hasSrvGlobalPay, Boolean(keys.RAZORPAY_KEY_ID) || hasLocGlobalPay)}
               </div>
               <p class="muted">Webhook URL (Event: <code>payment_link.paid</code>): <code>${escapeHtml(origin)}/webhook/razorpay</code></p>
               <div class="form-grid">
-                <div class="field"><label for="api-rzp-id">RAZORPAY_KEY_ID</label><input class="input mono" id="api-rzp-id" name="RAZORPAY_KEY_ID" value="${escapeHtml(keys.RAZORPAY_KEY_ID || '')}" placeholder="rzp_live_..." /></div>
+                <div class="field"><label for="api-rzp-id">RAZORPAY_KEY_ID (India ₹)</label><input class="input mono" id="api-rzp-id" name="RAZORPAY_KEY_ID" value="${escapeHtml(keys.RAZORPAY_KEY_ID || '')}" placeholder="rzp_live_..." /></div>
                 <div class="field"><label for="api-rzp-sec">RAZORPAY_KEY_SECRET</label><input class="input mono" id="api-rzp-sec" name="RAZORPAY_KEY_SECRET" type="password" value="${escapeHtml(keys.RAZORPAY_KEY_SECRET || '')}" autocomplete="off" /></div>
               </div>
               <div class="field"><label for="api-rzp-wh">RAZORPAY_WEBHOOK_SECRET</label><input class="input mono" id="api-rzp-wh" name="RAZORPAY_WEBHOOK_SECRET" type="password" value="${escapeHtml(keys.RAZORPAY_WEBHOOK_SECRET || '')}" autocomplete="off" /></div>
-              <button type="submit" class="btn btn-sm btn-gold">💾 Save Razorpay Keys</button>
+              <div class="form-grid">
+                <div class="field"><label for="api-stripe-link">STRIPE_PAYMENT_LINK_URL ($99/$999)</label><input class="input mono" id="api-stripe-link" name="STRIPE_PAYMENT_LINK_URL" type="url" value="${escapeHtml(keys.STRIPE_PAYMENT_LINK_URL || s.stripeLinkBase || '')}" placeholder="https://buy.stripe.com/..." /></div>
+                <div class="field"><label for="api-wise-link">WISE_PAYMENT_LINK_URL (Global USD)</label><input class="input mono" id="api-wise-link" name="WISE_PAYMENT_LINK_URL" type="url" value="${escapeHtml(keys.WISE_PAYMENT_LINK_URL || s.wiseLinkBase || '')}" placeholder="https://wise.com/pay/..." /></div>
+              </div>
+              <button type="submit" class="btn btn-sm btn-gold mt-sm">💾 Save Payment Keys &amp; Links</button>
             </form>
 
             <!-- 2E: Meta Instagram & WhatsApp Keys -->
@@ -1983,23 +2136,25 @@ export function renderAppTab(state, ui) {
     </section>
 
     <!-- ======================================================================
-         STEP 3: APNI AGENCY, UPI ID, FX RATE & BACKUP / INSTALL
+         STEP 3: APNI AGENCY, UPI ID, STRIPE/WISE, FX RATE & BACKUP / INSTALL
          ====================================================================== -->
     <section class="card mt-lg" id="setup-agency-card">
       <div class="card-header">
         <div style="display:flex; align-items:center;">
           <span class="step-badge-circle">3</span>
           <div>
-            <h3 class="card-title">Agency Info, UPI ID, FX Rate &amp; Offline Backup</h3>
-            <span class="muted">Aapka Naam aur UPI ID sabhi AI replies, Client Portal aur WhatsApp Price Menu mein auto-fill ho jata hai</span>
+            <h3 class="card-title">Agency Info, India UPI, Global Stripe/Wise &amp; Offline Backup</h3>
+            <span class="muted">Aapka Naam, India UPI ID aur Global USD Link sabhi AI replies, Client Portal aur PDFs mein auto-fill ho jata hai</span>
           </div>
         </div>
       </div>
 
       <form id="form-settings" class="form-grid form-grid-3 mt-sm" novalidate>
         <div class="field"><label for="set-agency">Agency Name</label><input class="input" id="set-agency" name="agencyName" value="${escapeHtml(s.agencyName || 'Content Studio')}" required /></div>
-        <div class="field"><label for="set-upi">India UPI ID (50% Advance)</label><input class="input" id="set-upi" name="upiId" value="${escapeHtml(s.upiId || 'contentstudio@upi')}" required /></div>
-        <div class="field"><label for="set-rzp">Global / Razorpay Link</label><input class="input" id="set-rzp" name="razorpayLinkBase" value="${escapeHtml(s.razorpayLinkBase || '')}" /></div>
+        <div class="field"><label for="set-upi">India UPI ID (Instant Settlement)</label><input class="input" id="set-upi" name="upiId" value="${escapeHtml(s.upiId || 'contentstudio@upi')}" required /></div>
+        <div class="field"><label for="set-rzp">Razorpay Fallback Link</label><input class="input" id="set-rzp" name="razorpayLinkBase" value="${escapeHtml(s.razorpayLinkBase || '')}" /></div>
+        <div class="field"><label for="set-stripe">Global Stripe Link ($99/$999)</label><input class="input mono" id="set-stripe" name="stripeLinkBase" type="url" value="${escapeHtml(s.stripeLinkBase || '')}" placeholder="https://buy.stripe.com/..." /></div>
+        <div class="field"><label for="set-wise">Global Wise Link (USD)</label><input class="input mono" id="set-wise" name="wiseLinkBase" type="url" value="${escapeHtml(s.wiseLinkBase || '')}" placeholder="https://wise.com/pay/..." /></div>
         <div class="field"><label for="set-fx">1 USD → INR Rate</label><input class="input" id="set-fx" name="fxUsdToInr" type="number" min="1" max="500" step="0.5" value="${safeNumber(s.fxUsdToInr, 85)}" /></div>
         <div class="field"><label for="set-daily-goal">Daily Clients Goal</label><input class="input" id="set-daily-goal" name="dailyClientGoal" type="number" min="1" max="200" value="${safeNumber(s.dailyClientGoal, 20)}" /></div>
         <div class="field"><label for="set-sprint-goal">Weekly Sprint Target</label><input class="input" id="set-sprint-goal" name="weeklySprintGoal" type="number" min="1" max="100" value="${safeNumber(s.weeklySprintGoal, 10)}" /></div>
@@ -2014,11 +2169,11 @@ export function renderAppTab(state, ui) {
 
     <details class="accordion-card mt-md">
       <summary>
-        <span>📄 Free Gmail Apps Script Code (1. Outbound Relay + 2. Auto-Reply Closer Watcher)</span>
+        <span>📄 Free Gmail Apps Script Code (1. Outbound Relay + 2-Page PDF Attachment + 2. Auto-Reply Closer)</span>
         <span class="badge badge-green">100% Free Gmail Automation</span>
       </summary>
       <div class="accordion-body">
-        <p class="muted"><strong>script.google.com</strong> → New Project → ye code paste karein → Deploy → Web App (Execute as: Me, Who has access: <strong>Anyone</strong>). Optional: Triggers → Add Trigger → <code>watchClientReplies</code> every 5 minutes (taaki jab bhi koi client reply kare, AI Closer khud reply + 50% Advance link bhej de!):</p>
+        <p class="muted"><strong>script.google.com</strong> → New Project → ye code paste karein → Deploy → Web App (Execute as: Me, Who has access: <strong>Anyone</strong>). Optional: Triggers → Add Trigger → <code>watchClientReplies</code> every 5 minutes (taaki client reply aate hi AI Closer khud reply + Hot-Lead pin + 50% Advance link bhej de!):</p>
         <div class="code-snippet">var RELAY_SECRET = 'YOUR_RELAY_SECRET';
 var WEBHOOK_URL = '${escapeHtml(origin)}/webhook/email-reply';
 var WEBHOOK_SECRET = 'YOUR_WEBHOOK_SECRET';
@@ -2026,7 +2181,13 @@ var WEBHOOK_SECRET = 'YOUR_WEBHOOK_SECRET';
 function doPost(e) {
   var d = JSON.parse(e.postData.contents);
   if (d.secret !== RELAY_SECRET) return ContentService.createTextOutput('401');
-  GmailApp.sendEmail(d.to, d.subject, d.text, { name: d.fromName });
+  var opts = { name: d.fromName || 'Content Studio' };
+  if (d.attachments &amp;&amp; d.attachments.length) {
+    opts.attachments = d.attachments.map(function (a) {
+      return Utilities.newBlob(Utilities.base64Decode(a.contentBase64), a.mimeType || 'application/pdf', a.filename);
+    });
+  }
+  GmailApp.sendEmail(d.to, d.subject, d.text, opts);
   return ContentService.createTextOutput(JSON.stringify({ ok: true }));
 }
 

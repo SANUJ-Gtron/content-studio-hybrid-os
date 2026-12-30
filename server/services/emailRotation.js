@@ -1,8 +1,16 @@
 import crypto from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { isAutomatedSender, isValidEmail, safeNumber } from '../lib/security.js';
-import { enforceBritishEnglish } from './aiCoach.js';
+import {
+  buildPainPointColdEmail,
+  buildValueAddFollowUpEmail,
+  enforceBritishEnglish,
+  findPlanOrFocus
+} from './aiCoach.js';
+import { buildTwoPagePreviewPack } from './fulfillmentAgent.js';
 import { runLiveLeadHunt } from './leadHunter.js';
+import { resolveActiveMarketWindow } from './marketScheduler.js';
+import { generateLuxuryVectorPdfBuffer } from './pdfGenerator.js';
 
 export const RECOMMENDED_MAX_DAILY_CAP = 50;
 export const CIRCUIT_BREAKER_THRESHOLD = 3;
@@ -63,6 +71,7 @@ async function safeReadResponsePayload(res) {
 
 /**
  * Delivers an email using HTTPS port-443 relays FIRST (bypassing Render Free SMTP port blocks):
+ * Supports optional PDF attachments (`attachments: [{ filename, contentBase64, contentType }]`).
  * Respects `preferredTransport` first (when configured), then automatically fails over across:
  * 1. Gmail Apps Script HTTPS Relay (verifies real JSON `{ ok: true }` — catches Google HTML login/401 traps!)
  * 2. Brevo Transactional HTTPS API (returns detailed error reason if sender is unverified)
@@ -75,6 +84,7 @@ export async function deliverEmailWithRelayFailover({
   toEmail,
   subject,
   body,
+  attachments = [],
   preferredTransport = '',
   env = {},
   simulate = false,
@@ -91,6 +101,10 @@ export async function deliverEmailWithRelayFailover({
   if (simulateFailure) {
     return { ok: false, transport: 'simulated_error', error: 'Simulated provider timeout / 429 rate limit' };
   }
+
+  const validAttachments = Array.isArray(attachments)
+    ? attachments.filter((a) => a?.filename && a?.contentBase64)
+    : [];
 
   const hasLiveProvider = Boolean(
     env?.GAS_EMAIL_RELAY_URL ||
@@ -112,6 +126,7 @@ export async function deliverEmailWithRelayFailover({
       ok: true,
       mode: 'safe_simulation',
       transport: hasLiveProvider ? 'simulation_override' : 'local_safe_simulator',
+      attachedFiles: validAttachments.map((a) => a.filename),
       messageId: `sim-${crypto.randomBytes(6).toString('hex')}`
     };
   }
@@ -126,28 +141,41 @@ export async function deliverEmailWithRelayFailover({
     // 1. Gmail Apps Script HTTPS Port-443 Relay
     if (transport === 'https_gas_relay' && env.GAS_EMAIL_RELAY_URL && typeof fetchFn === 'function') {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 12000);
+      const timer = setTimeout(() => controller.abort(), 14000);
       try {
+        const gasPayload = {
+          secret: env.GAS_EMAIL_RELAY_SECRET || '',
+          from: fromEmail,
+          fromName,
+          to: toEmail,
+          subject,
+          text: body
+        };
+        if (validAttachments.length > 0) {
+          gasPayload.attachments = validAttachments.map((a) => ({
+            filename: a.filename,
+            mimeType: a.contentType || 'application/pdf',
+            contentBase64: a.contentBase64
+          }));
+        }
         const res = await fetchFn(env.GAS_EMAIL_RELAY_URL, {
           method: 'POST',
           redirect: 'follow',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            secret: env.GAS_EMAIL_RELAY_SECRET || '',
-            from: fromEmail,
-            fromName,
-            to: toEmail,
-            subject,
-            text: body
-          }),
+          body: JSON.stringify(gasPayload),
           signal: controller.signal
         });
         const { text, json } = await safeReadResponsePayload(res);
-        // Google Apps Script often returns HTTP 200 HTML Sign-In page or plain text "401" when misconfigured!
         const isHtmlTrap = /<!doctype|<html|accounts\.google\.com|ServiceLogin/i.test(text);
         const isAuthRejected = text === '401' || json?.ok === false || json?.error;
         if (res.ok && !isHtmlTrap && !isAuthRejected && (json?.ok === true || json?.sent === true || text === '')) {
-          return { ok: true, mode: 'live', transport: 'https_gas_relay', messageId: json?.messageId || `gas-${Date.now()}` };
+          return {
+            ok: true,
+            mode: 'live',
+            transport: 'https_gas_relay',
+            attachedFiles: validAttachments.map((a) => a.filename),
+            messageId: json?.messageId || `gas-${Date.now()}`
+          };
         }
         if (isHtmlTrap) {
           errors.push('GAS Relay returned Google Login/HTML page (redeploy Apps Script Web App with "Who has access: Anyone")');
@@ -166,25 +194,38 @@ export async function deliverEmailWithRelayFailover({
     // 2. Brevo Transactional HTTPS API (Port 443)
     if (transport === 'brevo_api' && env.BREVO_API_KEY && typeof fetchFn === 'function') {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 12000);
+      const timer = setTimeout(() => controller.abort(), 14000);
       try {
+        const brevoPayload = {
+          sender: { name: fromName, email: fromEmail },
+          to: [{ email: toEmail }],
+          subject,
+          textContent: body
+        };
+        if (validAttachments.length > 0) {
+          brevoPayload.attachment = validAttachments.map((a) => ({
+            name: a.filename,
+            content: a.contentBase64
+          }));
+        }
         const res = await fetchFn('https://api.brevo.com/v3/smtp/email', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'api-key': env.BREVO_API_KEY
           },
-          body: JSON.stringify({
-            sender: { name: fromName, email: fromEmail },
-            to: [{ email: toEmail }],
-            subject,
-            textContent: body
-          }),
+          body: JSON.stringify(brevoPayload),
           signal: controller.signal
         });
         const { text, json } = await safeReadResponsePayload(res);
         if (res.ok) {
-          return { ok: true, mode: 'live', transport: 'brevo_api', messageId: json?.messageId || `brevo-${Date.now()}` };
+          return {
+            ok: true,
+            mode: 'live',
+            transport: 'brevo_api',
+            attachedFiles: validAttachments.map((a) => a.filename),
+            messageId: json?.messageId || `brevo-${Date.now()}`
+          };
         }
         const detail = json?.message || json?.code || text.slice(0, 140);
         errors.push(`Brevo HTTP ${res.status}${detail ? ` (${detail})` : ''}`);
@@ -198,25 +239,38 @@ export async function deliverEmailWithRelayFailover({
     // 3. Resend HTTPS API (Port 443)
     if (transport === 'resend_api' && env.RESEND_API_KEY && typeof fetchFn === 'function') {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 12000);
+      const timer = setTimeout(() => controller.abort(), 14000);
       try {
+        const resendPayload = {
+          from: `${fromName} <${fromEmail}>`,
+          to: [toEmail],
+          subject,
+          text: body
+        };
+        if (validAttachments.length > 0) {
+          resendPayload.attachments = validAttachments.map((a) => ({
+            filename: a.filename,
+            content: a.contentBase64
+          }));
+        }
         const res = await fetchFn('https://api.resend.com/emails', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${env.RESEND_API_KEY}`
           },
-          body: JSON.stringify({
-            from: `${fromName} <${fromEmail}>`,
-            to: [toEmail],
-            subject,
-            text: body
-          }),
+          body: JSON.stringify(resendPayload),
           signal: controller.signal
         });
         const { text, json } = await safeReadResponsePayload(res);
         if (res.ok) {
-          return { ok: true, mode: 'live', transport: 'resend_api', messageId: json?.id || `resend-${Date.now()}` };
+          return {
+            ok: true,
+            mode: 'live',
+            transport: 'resend_api',
+            attachedFiles: validAttachments.map((a) => a.filename),
+            messageId: json?.id || `resend-${Date.now()}`
+          };
         }
         const detail = json?.message || json?.name || text.slice(0, 140);
         errors.push(`Resend HTTP ${res.status}${detail ? ` (${detail})` : ''}`);
@@ -235,9 +289,20 @@ export async function deliverEmailWithRelayFailover({
           from: `"${fromName}" <${fromEmail}>`,
           to: toEmail,
           subject,
-          text: body
+          text: body,
+          attachments: validAttachments.map((a) => ({
+            filename: a.filename,
+            content: Buffer.from(a.contentBase64, 'base64'),
+            contentType: a.contentType || 'application/pdf'
+          }))
         });
-        return { ok: true, mode: 'live', transport: 'smtp_ipv4', messageId: info.messageId || `smtp-${Date.now()}` };
+        return {
+          ok: true,
+          mode: 'live',
+          transport: 'smtp_ipv4',
+          attachedFiles: validAttachments.map((a) => a.filename),
+          messageId: info.messageId || `smtp-${Date.now()}`
+        };
       } catch (err) {
         errors.push(`SMTP error: ${err.message}`);
       }
@@ -281,7 +346,7 @@ export function normalizeInboxStatuses(inboxes) {
 
 /**
  * Collects real, unsent prospect email targets from `state.emailOutboxQueue` and `state.leads`.
- * Never returns fake `@branddemo-outreach.com` addresses.
+ * Never returns fake `@branddemo-outreach.com` addresses. Carries `painPointBrief` for hyper-personalized outreach.
  */
 export function collectPendingRealRecipients(state, maxCount = 50) {
   const seen = new Set();
@@ -292,14 +357,17 @@ export function collectPendingRealRecipients(state, maxCount = 50) {
     const email = String(item.email || '').trim().toLowerCase();
     if (!isValidEmail(email) || /@branddemo-outreach\.com$/i.test(email) || seen.has(email)) continue;
     seen.add(email);
+    const linkedLead = (state.leads || []).find((l) => String(l.email || '').toLowerCase() === email);
     list.push({
       source: 'outbox',
       sourceId: item.id,
-      name: item.name || email.split('@')[0],
-      niche: item.niche || 'D2C Brand',
+      name: item.name || linkedLead?.name || email.split('@')[0],
+      niche: item.niche || linkedLead?.niche || 'D2C Brand',
       email,
-      market: item.market || 'IN',
-      britishEnglish: item.market === 'UK'
+      market: item.market || linkedLead?.market || 'IN',
+      britishEnglish: (item.market || linkedLead?.market) === 'UK',
+      businessSummary: item.businessSummary || linkedLead?.businessSummary || '',
+      painPointBrief: item.painPointBrief || linkedLead?.painPointBrief || null
     });
     if (list.length >= maxCount) return list;
   }
@@ -316,7 +384,9 @@ export function collectPendingRealRecipients(state, maxCount = 50) {
       niche: lead.niche || 'D2C Brand',
       email,
       market: lead.market || 'IN',
-      britishEnglish: Boolean(lead.britishEnglish || lead.market === 'UK')
+      britishEnglish: Boolean(lead.britishEnglish || lead.market === 'UK'),
+      businessSummary: lead.businessSummary || '',
+      painPointBrief: lead.painPointBrief || null
     });
     if (list.length >= maxCount) return list;
   }
@@ -325,12 +395,12 @@ export function collectPendingRealRecipients(state, maxCount = 50) {
 }
 
 /**
- * Mandatory AI Auto-Failover Batch Dispatcher:
+ * Mandatory AI Auto-Failover Batch Dispatcher (V2.2 Pain-Point-First + 2-Page Preview PDF Attached):
  * - In LIVE MODE (`simulate: false`), STRICTLY sends only to real queued/explicit recipients
  *   (NEVER invents fake `@branddemo-outreach.com` bounce addresses!).
- * - Never bypasses an inbox's safe daily cap or cooldown state.
- * - Immediately marks Inbox #1 `CAP HIT · COOLDOWN` when cap is reached and switches to #2 -> #3 -> ...
- * - Enforces spintax personalization so no two emails in a batch have identical bodies.
+ * - Generates a hyper-personalized 110–160 word founder-to-founder email referencing `painPointBrief`,
+ *   attaches a real 2-Page Custom Brand Preview PDF (1 Reel Script + 1 Ad + 2 DM Closers),
+ *   and enforces unique bodies + safe daily inbox caps with instant failover.
  */
 export async function dispatchEmailBatch({
   state,
@@ -339,6 +409,7 @@ export async function dispatchEmailBatch({
   plan = null,
   env = {},
   simulate = true,
+  attachPreviewPdf = true,
   simulateFailureOnFirstInbox = false,
   fetchFn = globalThis.fetch
 }) {
@@ -346,20 +417,17 @@ export async function dispatchEmailBatch({
   normalizeInboxStatuses(state.inboxes);
 
   const directive = state.strategyDirective;
-  const activePlan = plan || state.plans.find((p) => p.isFocus && p.currency === state.settings.activeCurrency) || state.plans[0];
-  const priceLabel = activePlan.currency === 'USD' ? `$${activePlan.price}` : `₹${activePlan.price}`;
 
   let targetRecipients = [];
   if (Array.isArray(recipients) && recipients.length > 0) {
     targetRecipients = recipients.slice(0, count).filter((r) => isValidEmail(r?.email));
   } else if (!simulate) {
-    // LIVE MODE: strictly pull real unsent prospect emails from queue/leads
     targetRecipients = collectPendingRealRecipients(state, count);
     if (targetRecipients.length === 0) {
       return {
         ok: false,
         code: 'NO_REAL_RECIPIENTS',
-        error: 'LIVE MODE mein koi real recipient email queued nahi hai! API Auto tab mein real prospect emails paste karke "+ Queue Real Emails" karein (ya pehle "Send Real Test Email" try karein).',
+        error: 'LIVE MODE mein koi real recipient email queued nahi hai! API Auto tab mein real prospect emails paste karke "+ Queue Real Emails" karein (ya Live Lead Hunt run karein).',
         requested: count,
         sentCount: 0,
         failedCount: 0,
@@ -373,26 +441,18 @@ export async function dispatchEmailBatch({
       };
     }
   } else {
-    // SAFE TRY/DEMO SIMULATION MODE: generate safe simulated targets
     for (let i = 0; i < count; i += 1) {
       const idx = i + 1;
       const market = idx % 3 === 0 ? 'UK' : idx % 2 === 0 ? 'US' : 'IN';
       targetRecipients.push({
         name: `Prospect Studio ${idx}`,
-        niche: idx % 2 === 0 ? 'Shopify D2C Brand' : 'Instagram Boutique',
+        niche: idx % 2 === 0 ? 'Shopify Skincare' : 'Artisan Ethnic Boutique',
         email: `founder${Date.now().toString().slice(-4)}_${idx}@branddemo-outreach.com`,
         market,
         britishEnglish: market === 'UK'
       });
     }
   }
-
-  const spintaxSubject = '{Quick copy idea|48h copy boost|Free sample idea} for {{name}} ({{niche}})';
-  const spintaxBody =
-    '{Hi|Hello|Hey} {{name}} team — {noticed|loved seeing} your {{niche}} catalog. ' +
-    'We help brands optimize product descriptions, viral hooks, and DM sales scripts in 48h. ' +
-    'Our {{planName}} ({{price}}) includes {{deliverables}} (+10% extra copy vs market) + {{bonus}}. ' +
-    '{Open to|Would you like} a quick FREE sample for 1 product?';
 
   const sentItems = [];
   const failedItems = [];
@@ -406,6 +466,32 @@ export async function dispatchEmailBatch({
     let delivered = false;
     let attempts = 0;
     let lastAttemptError = '';
+
+    const recMarket = String(recipient.market || 'IN').toUpperCase();
+    const recCurrency = recMarket === 'IN' ? 'INR' : 'USD';
+    const recPlan = plan || findPlanOrFocus(state.plans, null, recCurrency);
+
+    // Pre-build 2-page Custom Preview PDF once per recipient (only if needed)
+    let emailAttachments = [];
+    if (attachPreviewPdf) {
+      try {
+        const previewPack = buildTwoPagePreviewPack({ lead: recipient, plan: recPlan, directive });
+        const pdfBuf = await generateLuxuryVectorPdfBuffer({
+          pkg: previewPack,
+          mode: 'preview',
+          settings: state.settings
+        });
+        const safeSlug = String(recipient.name || 'brand').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'brand';
+        emailAttachments = [{
+          filename: `${safeSlug}-2page-sales-preview.pdf`,
+          contentType: 'application/pdf',
+          contentBase64: pdfBuf.toString('base64')
+        }];
+      } catch {
+        // Never block email delivery if PDF creation encounters unexpected font/env issue
+        emailAttachments = [];
+      }
+    }
 
     while (!delivered && attempts < state.inboxes.length) {
       normalizeInboxStatuses(state.inboxes);
@@ -422,27 +508,24 @@ export async function dispatchEmailBatch({
       }
 
       attempts += 1;
-      const vars = {
-        name: recipient.name || `Brand ${i + 1}`,
-        niche: recipient.niche || 'D2C Store',
-        planName: activePlan.name,
-        price: priceLabel,
-        deliverables: activePlan.deliverables,
-        bonus: activePlan.bonus,
-        directiveId: directive?.id || 'DIR-001',
-        seq: `${i + 1}-${crypto.randomBytes(2).toString('hex')}`
-      };
+      const pitch = buildPainPointColdEmail({
+        lead: recipient,
+        plan: recPlan,
+        plans: state.plans,
+        settings: state.settings,
+        variantIndex: i
+      });
 
-      let subject = expandSpintax(spintaxSubject, { variables: vars, seed: i + 1 });
-      let body = expandSpintax(spintaxBody, { variables: vars, seed: i + 3 });
-      if (recipient.britishEnglish || recipient.market === 'UK') {
+      let subject = pitch.subject;
+      let body = pitch.body;
+      if (recipient.britishEnglish || recMarket === 'UK') {
         subject = enforceBritishEnglish(subject);
         body = enforceBritishEnglish(body);
       }
 
       const hash = crypto.createHash('sha256').update(body).digest('hex');
       if (bodyHashes.has(hash)) {
-        body += `\n\n— ${state.settings.agencyName || 'Content Studio'} (#${i + 1})`;
+        body += `\n\nP.S. Built specifically for ${recipient.name} (#${i + 1}).`;
       }
       bodyHashes.add(crypto.createHash('sha256').update(body).digest('hex'));
 
@@ -455,6 +538,7 @@ export async function dispatchEmailBatch({
         toEmail: recipient.email,
         subject,
         body,
+        attachments: emailAttachments,
         preferredTransport: currentInbox.transport || '',
         env,
         simulate,
@@ -500,6 +584,7 @@ export async function dispatchEmailBatch({
           entry.transport = delivery.transport;
           entry.messageId = delivery.messageId;
           entry.lastError = '';
+          entry.previewPdfAttached = emailAttachments.length > 0;
         }
       } else if (recipient.source === 'lead') {
         const lead = (state.leads || []).find((x) => x.id === recipient.sourceId);
@@ -517,6 +602,8 @@ export async function dispatchEmailBatch({
         toEmail: recipient.email,
         subject,
         bodyPreview: body,
+        wordCount: body.split(/\s+/).filter(Boolean).length,
+        attachedPdf: emailAttachments[0]?.filename || '',
         mode: delivery.mode || (simulate ? 'safe_simulation' : 'live'),
         transport: delivery.transport,
         messageId: delivery.messageId
@@ -556,7 +643,7 @@ export async function dispatchEmailBatch({
     senderAgent.runsToday += sentItems.length;
     senderAgent.lastRunAt = new Date().toISOString();
     senderAgent.syncedDirectiveId = state.strategyDirective?.id || senderAgent.syncedDirectiveId;
-    senderAgent.outputSummary = `Sent ${sentItems.length} unique ${simulate ? 'simulated' : 'LIVE'} emails across rotated inboxes (${failoverEvents.length} failovers).`;
+    senderAgent.outputSummary = `Sent ${sentItems.length} pain-point ${simulate ? 'simulated' : 'LIVE'} email(s) with 2-page Preview PDFs (${failoverEvents.length} failovers).`;
   }
 
   return {
@@ -575,12 +662,16 @@ export async function dispatchEmailBatch({
   };
 }
 
-const FOLLOWUP_DAYS = [2, 4, 7];
+// V2.2 High-Velocity Value-Add Follow-Up Cadence (hours after initial send):
+// Stage 1: +6–8h (DM Price-Objection Reply Script)
+// Stage 2: +18–20h (Competitor Hook Insight)
+// Stage 3: +30–36h (Polite 24h Express Slot Urgency Close)
+export const FOLLOWUP_HOURS = [6, 18, 30];
 
 /**
- * Automated Day 2 / Day 4 / Day 7 Follow-Up Engine:
- * Finds `Sent` real outbox prospects who have NOT replied, opted out, or closed won,
- * and dispatches up to 3 polite, high-value follow-up nudges via safe multi-inbox rotation.
+ * V2.2 Automated 3-Step Value-Add Follow-Up Engine (+6h / +18h / +30h):
+ * NEVER sends "Just checking in" or "Following up" — strictly delivers concrete value per touch
+ * and stops immediately when a prospect replies, opts out, or closes won.
  */
 export async function dispatchFollowUpEmails({
   state,
@@ -598,12 +689,16 @@ export async function dispatchFollowUpEmails({
     if (item.replied || item.optedOut || item.closedWon) continue;
     const stage = safeNumber(item.followUpStage, 0, { min: 0, max: 3 });
     if (stage >= 3) continue;
-    const anchorIso = item.lastFollowUpAt || item.sentAt;
+    const anchorIso = item.sentAt;
     if (!anchorIso) continue;
-    const daysRequired = FOLLOWUP_DAYS[stage] - (stage > 0 ? FOLLOWUP_DAYS[stage - 1] : 0);
-    const elapsedDays = (nowMs - new Date(anchorIso).getTime()) / (86400 * 1000);
-    if (elapsedDays >= daysRequired) {
-      due.push({ item, nextStage: stage + 1, dayMark: FOLLOWUP_DAYS[stage] });
+    const hoursRequired = FOLLOWUP_HOURS[stage];
+    const elapsedHours = (nowMs - new Date(anchorIso).getTime()) / (3600 * 1000);
+    // Also require at least 6h spacing since previous follow-up so multiple stages never burst at once
+    const sinceLastFuHours = item.lastFollowUpAt
+      ? (nowMs - new Date(item.lastFollowUpAt).getTime()) / (3600 * 1000)
+      : Infinity;
+    if (elapsedHours >= hoursRequired && sinceLastFuHours >= 6) {
+      due.push({ item, nextStage: stage + 1, hourMark: hoursRequired });
       if (due.length >= limit) break;
     }
   }
@@ -620,42 +715,22 @@ export async function dispatchFollowUpEmails({
     const inbox = (state.inboxes || []).find((i) => i.status === 'SENDING NOW');
     if (!inbox) break;
 
-    const { item, nextStage, dayMark } = entry;
-    const isUk = item.market === 'UK';
-    const isIn = item.market === 'IN';
-    const plan = state.plans.find((p) => p.isFocus && p.currency === (isIn ? 'INR' : 'USD')) || state.plans[0];
-    const priceLabel = plan.currency === 'USD' ? `$${plan.price}` : `₹${plan.price}`;
-
-    let subject = '';
-    let body = '';
-    if (nextStage === 1) {
-      subject = `Quick free sample for ${item.name}? (Day 2 follow-up)`;
-      body = isIn
-        ? `Hi ${item.name} team — bas quick check-in! Agar aap chahein toh aaj aapke 1 product ka FREE description + viral hook sample bana kar bhej dun? Pasand aaye toh hi ${plan.name} (${priceLabel}, 48h delivery) start karein — warna zero obligation.`
-        : `Hi ${item.name} team — quick follow-up! Happy to write 1 tailored FREE product description + viral hook sample for your ${item.niche} catalog today. Zero obligation — reply "SAMPLE" and I will send it right over.`;
-    } else if (nextStage === 2) {
-      subject = `+10% extra copy & 48h turnaround for ${item.name}`;
-      body = isIn
-        ? `Hello ${item.name} — hamare ${plan.name} (${priceLabel}) mein ${plan.deliverables} (+10% extra copy) + ${plan.bonus} sirf 48h mein ready hota hai, aur pehle live Demo Preview dekhne ke baad hi final 50% pay karna hota hai. Kya details share karun?`
-        : `Hello ${item.name} — our ${plan.name} (${priceLabel}) includes ${plan.deliverables} (+10% extra volume) + ${plan.bonus} in 48 hours, with a live Demo Preview before final payment. Would you like to see a quick sample for your store?`;
-    } else {
-      subject = `Closing the loop — ${item.name}`;
-      body = isIn
-        ? `Hi ${item.name} team — agar abhi copy/content priority nahi hai toh bilkul no problem! Aage kabhi 48h mein descriptions, hooks ya WhatsApp sales scripts chahiye hon toh bas reply kar dijiyega. Wishing your brand great sales!`
-        : `Hi ${item.name} team — looks like copy updates aren't a priority right now, so I'll close the loop here. Anytime you want fast 48h product copy, hooks, or DM scripts, feel free to reply. Wishing you strong sales ahead!`;
-    }
-
-    if (isUk) {
-      subject = enforceBritishEnglish(subject);
-      body = enforceBritishEnglish(body);
-    }
+    const { item, nextStage, hourMark } = entry;
+    const linkedLead = (state.leads || []).find((l) => String(l.email || '').toLowerCase() === String(item.email || '').toLowerCase());
+    const fu = buildValueAddFollowUpEmail({
+      item,
+      lead: linkedLead,
+      stage: nextStage,
+      plans: state.plans,
+      settings: state.settings
+    });
 
     const delivery = await deliverEmailWithRelayFailover({
       fromEmail: inbox.email,
       fromName: agencyName,
       toEmail: item.email,
-      subject,
-      body,
+      subject: fu.subject,
+      body: fu.body,
       preferredTransport: inbox.transport || '',
       env,
       simulate,
@@ -667,7 +742,14 @@ export async function dispatchFollowUpEmails({
       inbox.sentToday += 1;
       item.followUpStage = nextStage;
       item.lastFollowUpAt = nowIso;
-      sentFollowUps.push({ email: item.email, dayMark, stage: nextStage, transport: delivery.transport });
+      sentFollowUps.push({
+        email: item.email,
+        hourMark,
+        stage: nextStage,
+        subject: fu.subject,
+        bodyPreview: fu.body,
+        transport: delivery.transport
+      });
       normalizeInboxStatuses(state.inboxes || []);
     }
   }
@@ -677,7 +759,7 @@ export async function dispatchFollowUpEmails({
     if (fuAgent) {
       fuAgent.runsToday = safeNumber(fuAgent.runsToday, 0) + sentFollowUps.length;
       fuAgent.lastRunAt = new Date(nowMs).toISOString();
-      fuAgent.outputSummary = `[${state.strategyDirective?.id}] Dispatched ${sentFollowUps.length} automated Day 2/4/7 follow-up(s) to non-replied prospects.`;
+      fuAgent.outputSummary = `[${state.strategyDirective?.id}] Dispatched ${sentFollowUps.length} value-add follow-up(s) (+6h/+18h/+30h sequence).`;
     }
   }
 
@@ -685,14 +767,12 @@ export async function dispatchFollowUpEmails({
 }
 
 /**
- * Runs one full Autonomous Auto-Pilot cycle (used by BOTH the background timer in server/index.js
- * and external free cron pings to GET/POST /api/cron/tick):
- * 1. Auto-resets daily inbox caps when a new calendar date begins (or forceResetCaps === true).
+ * Runs one full Autonomous Auto-Pilot cycle (background timer + external cron pings):
+ * 1. Auto-resets daily inbox caps when a new calendar date begins.
  * 2. Auto-heals transient transport circuits.
- * 3. If LIVE MODE + Auto-Pilot ON:
- *    a) Auto-Hunts fresh real businesses online if pending email queue is empty & autoHuntEnabled is ON.
- *    b) Sends staggered cold email batch across rotated inboxes with failover.
- *    c) Dispatches due Day 2 / Day 4 / Day 7 follow-up emails when autoFollowUpEnabled is ON.
+ * 3. Resolves Dual-Market Smart Schedule (`AUTO_TIMEZONE` -> IST 10 PM–6 AM Global USD; IST 9 AM–6 PM India UPI).
+ * 4. Auto-Hunts fresh real businesses in the active market window when pending queue is empty.
+ * 5. Dispatches due +6h / +18h / +30h value-add follow-ups AND pain-point cold emails with 2-page Preview PDFs.
  */
 export async function runAutoPilotCycle({
   state,
@@ -707,6 +787,7 @@ export async function runAutoPilotCycle({
   const now = new Date(nowMs);
   const nowIso = now.toISOString();
   const todayDate = nowIso.slice(0, 10);
+  const marketWindow = resolveActiveMarketWindow({ marketMode: state.settings?.marketMode || 'AUTO_TIMEZONE', now });
 
   if (!state.autoPilot) {
     state.autoPilot = {
@@ -716,6 +797,7 @@ export async function runAutoPilotCycle({
       autoReplyEnabled: true,
       intervalMinutes: 15,
       batchSizePerRun: 3,
+      huntCursor: 0,
       lastRunAt: null,
       lastHuntAt: null,
       lastCapResetDate: todayDate,
@@ -736,10 +818,10 @@ export async function runAutoPilotCycle({
   const heal = autoHealEmailSystem(state);
 
   if (state.settings?.appMode !== 'live') {
-    return { skipped: true, reason: 'TRY_DEMO_MODE', capsReset, heal, sentCount: 0, followUpsSent: 0, huntedCount: 0 };
+    return { skipped: true, reason: 'TRY_DEMO_MODE', marketWindow, capsReset, heal, sentCount: 0, followUpsSent: 0, huntedCount: 0 };
   }
   if (!state.autoPilot.enabled) {
-    return { skipped: true, reason: 'AUTOPILOT_PAUSED', capsReset, heal, sentCount: 0, followUpsSent: 0, huntedCount: 0 };
+    return { skipped: true, reason: 'AUTOPILOT_PAUSED', marketWindow, capsReset, heal, sentCount: 0, followUpsSent: 0, huntedCount: 0 };
   }
 
   const intervalMs = safeNumber(state.autoPilot.intervalMinutes, 15, { min: 5, max: 180 }) * 60 * 1000;
@@ -750,6 +832,7 @@ export async function runAutoPilotCycle({
         skipped: true,
         reason: 'INTERVAL_COOLDOWN',
         nextRunInSec: Math.ceil((intervalMs - elapsed) / 1000),
+        marketWindow,
         capsReset,
         heal,
         sentCount: 0,
@@ -763,18 +846,22 @@ export async function runAutoPilotCycle({
   let pending = collectPendingRealRecipients(state, batchCap);
   let huntedCount = 0;
 
-  // Step A: Auto-Hunt fresh real businesses when queue is empty and cooldown (30m) elapsed
+  // Step A: Dual-Market Smart Auto-Hunt matching active IST window (`GLOBAL_USD` vs `INDIA_UPI`)
   const huntCooldownElapsed = !state.autoPilot.lastHuntAt
     || (nowMs - new Date(state.autoPilot.lastHuntAt).getTime()) >= 30 * 60 * 1000;
   if (pending.length === 0 && state.autoPilot.autoHuntEnabled !== false && (forceHunt || huntCooldownElapsed)) {
+    const preferredCountries = new Set(marketWindow.targetCountries);
     const activeHunts = (state.parallelHunts || []).filter((h) => h.status === 'RUNNING');
-    const chosenHunt = activeHunts.length > 0
-      ? activeHunts[safeNumber(state.autoPilot.totalAutoHunted, 0) % activeHunts.length]
+    const windowHunts = activeHunts.filter((h) => preferredCountries.has(String(h.country || '').toUpperCase()));
+    const pool = windowHunts.length > 0 ? windowHunts : activeHunts;
+    const chosenHunt = pool.length > 0
+      ? pool[safeNumber(state.autoPilot.huntCursor, 0) % pool.length]
       : null;
     try {
       const huntRes = await runLiveLeadHunt({
         state,
         huntId: chosenHunt?.id || 'ALL',
+        country: chosenHunt?.country || marketWindow.targetCountries[0],
         maxLeads: 6,
         env,
         fetchFn,
@@ -787,7 +874,7 @@ export async function runAutoPilotCycle({
     }
   }
 
-  // Step B: Dispatch Due Day 2 / 4 / 7 Follow-Ups
+  // Step B: Dispatch Due +6h / +18h / +30h Value-Add Follow-Ups
   let followUpRes = { sentCount: 0, items: [] };
   if (state.autoPilot.autoFollowUpEnabled !== false) {
     followUpRes = await dispatchFollowUpEmails({
@@ -805,12 +892,14 @@ export async function runAutoPilotCycle({
 
   if (pending.length === 0 && followUpRes.sentCount === 0) {
     state.autoPilot.lastRunAt = nowIso;
+    const hasSearch = Boolean(env?.SERPER_API_KEY || env?.TAVILY_API_KEY);
     state.autoPilot.lastRunSummary = huntedCount > 0
-      ? `Auto-Hunted ${huntedCount} real business(es) into Manual DM Queue; waiting for new email targets.`
-      : 'Auto-Pilot active — waiting for new real prospect emails (or add SERPER_API_KEY for high-volume auto lead hunting).';
+      ? `[${marketWindow.activeMarket}] Auto-Hunted ${huntedCount} real brand(s) into Manual DM Queue; waiting for new email targets.`
+      : `[${marketWindow.activeMarket}] Auto-Pilot active (${hasSearch ? 'Serper/Tavily LIVE' : 'Directory mode'}) — click Run Live Hunt or paste emails to feed next batch.`;
     return {
       skipped: true,
       reason: 'NO_PENDING_RECIPIENTS',
+      marketWindow,
       capsReset,
       heal,
       sentCount: 0,
@@ -835,14 +924,15 @@ export async function runAutoPilotCycle({
   state.autoPilot.totalAutoSent = safeNumber(state.autoPilot.totalAutoSent, 0) + report.sentCount;
   const parts = [];
   if (huntedCount > 0) parts.push(`hunted ${huntedCount} real lead(s)`);
-  if (report.sentCount > 0) parts.push(`sent ${report.sentCount} live email(s)`);
-  if (followUpRes.sentCount > 0) parts.push(`sent ${followUpRes.sentCount} Day 2/4/7 follow-up(s)`);
+  if (report.sentCount > 0) parts.push(`sent ${report.sentCount} live email(s) + Preview PDF`);
+  if (followUpRes.sentCount > 0) parts.push(`sent ${followUpRes.sentCount} value follow-up(s)`);
   state.autoPilot.lastRunSummary = parts.length > 0
-    ? `Auto-Pilot (${nowIso.slice(11, 16)} UTC): ${parts.join(' · ')}.`
-    : `Auto-Pilot attempted ${pending.length} email(s) — ${report.error || 'all inboxes capped or relay error'}.`;
+    ? `Auto-Pilot [${marketWindow.activeMarket}] (${nowIso.slice(11, 16)} UTC): ${parts.join(' · ')}.`
+    : `Auto-Pilot [${marketWindow.activeMarket}] attempted ${pending.length} email(s) — ${report.error || 'all inboxes capped or relay error'}.`;
 
   return {
     skipped: false,
+    marketWindow,
     capsReset,
     heal,
     report,

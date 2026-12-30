@@ -78,6 +78,12 @@ export function loadEnv(source = process.env) {
     RAZORPAY_KEY_SECRET: parseNonEmptyString(source.RAZORPAY_KEY_SECRET, ''),
     RAZORPAY_WEBHOOK_SECRET: parseNonEmptyString(source.RAZORPAY_WEBHOOK_SECRET, ''),
 
+    STRIPE_PAYMENT_LINK_URL: parseNonEmptyString(source.STRIPE_PAYMENT_LINK_URL, ''),
+    WISE_PAYMENT_LINK_URL: parseNonEmptyString(source.WISE_PAYMENT_LINK_URL, ''),
+    DEFAULT_MARKET_MODE: ['AUTO_TIMEZONE', 'GLOBAL_USD', 'INDIA_UPI'].includes(parseNonEmptyString(source.DEFAULT_MARKET_MODE, 'AUTO_TIMEZONE').toUpperCase())
+      ? parseNonEmptyString(source.DEFAULT_MARKET_MODE, 'AUTO_TIMEZONE').toUpperCase()
+      : 'AUTO_TIMEZONE',
+
     META_VERIFY_TOKEN: parseNonEmptyString(source.META_VERIFY_TOKEN, ''),
     META_APP_SECRET: parseNonEmptyString(source.META_APP_SECRET, ''),
     META_IG_ACCESS_TOKEN: parseNonEmptyString(source.META_IG_ACCESS_TOKEN, ''),
@@ -138,6 +144,10 @@ export function getIntegrationStatus(env = loadEnv()) {
       apiConfigured: Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET),
       webhookSecured: Boolean(env.RAZORPAY_WEBHOOK_SECRET)
     },
+    globalPayments: {
+      stripeConfigured: Boolean(env.STRIPE_PAYMENT_LINK_URL),
+      wiseConfigured: Boolean(env.WISE_PAYMENT_LINK_URL)
+    },
     meta: {
       instagramConfigured: Boolean(env.META_IG_ACCESS_TOKEN),
       whatsappConfigured: Boolean(env.META_WA_ACCESS_TOKEN && env.META_WA_PHONE_NUMBER_ID),
@@ -151,6 +161,7 @@ export function getIntegrationStatus(env = loadEnv()) {
     },
     startup: {
       defaultAppMode: env.DEFAULT_APP_MODE,
+      defaultMarketMode: env.DEFAULT_MARKET_MODE,
       startClean: env.START_CLEAN,
       defaultSenderEmailsSet: Boolean(env.DEFAULT_SENDER_EMAILS),
       autoPilotBootEnabled: env.AUTOPILOT_ENABLED,

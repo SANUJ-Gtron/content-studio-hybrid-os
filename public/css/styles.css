@@ -416,6 +416,20 @@ button { cursor: pointer; }
 
 .ribbon-pill { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .ribbon-pill strong { color: var(--gold-light); font-family: var(--font-mono); font-size: 11.5px; }
+button.ribbon-pill {
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-border);
+  border-radius: var(--radius-pill);
+  padding: 2px 9px;
+  color: var(--text-primary);
+  font-size: 11.5px;
+  line-height: 1.4;
+  transition: border-color 0.18s var(--ease-luxury), background 0.18s var(--ease-luxury);
+}
+button.ribbon-pill:hover {
+  background: rgba(212, 175, 55, 0.22);
+  border-color: var(--gold-primary);
+}
 
 /* --- Main Content (Generous bottom padding so Floating AI Command Bar NEVER covers UI!) --- */
 .main-content {
@@ -1113,3 +1127,51 @@ button { cursor: pointer; }
 @media (min-width: 1400px) {
   .hide-xl { display: inline; }
 }
+
+/* --- V2.2 Hot-Lead Pinning & Pain-Point Brief Box --- */
+.hot-lead-banner {
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.12), rgba(212, 175, 55, 0.08));
+  box-shadow: 0 0 24px rgba(239, 68, 68, 0.16);
+  animation: hotBannerGlow 2.8s ease-in-out infinite;
+}
+
+@keyframes hotBannerGlow {
+  0%, 100% { border-color: rgba(239, 68, 68, 0.5); }
+  50% { border-color: rgba(245, 208, 97, 0.72); }
+}
+
+.lead-card.is-hot-lead {
+  border-color: rgba(239, 68, 68, 0.6);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.25), 0 8px 26px rgba(239, 68, 68, 0.14);
+}
+
+.pain-brief-box {
+  background: rgba(14, 18, 26, 0.85);
+  border: 1px solid rgba(212, 175, 55, 0.34);
+  border-left: 3px solid var(--gold-primary);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  font-size: 12.2px;
+  line-height: 1.48;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.pain-brief-box strong {
+  color: var(--gold-light);
+}
+
+.pain-brief-box ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+
+.pain-brief-box li {
+  margin-bottom: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hot-lead-banner { animation: none; }
+}
+

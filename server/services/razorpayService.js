@@ -1,5 +1,6 @@
 import { isValidEmail, safeNumber } from '../lib/security.js';
 import { formatMoney } from './aiCoach.js';
+import { resolvePaymentConfigForMarket } from './marketScheduler.js';
 
 /**
  * Builds a clean India UPI deep link as zero-fee fallback alongside Razorpay.
@@ -16,10 +17,12 @@ export function buildUpiDeepLink({ upiId = 'contentstudio@upi', agencyName = 'Co
 }
 
 /**
- * Creates a real 50% Advance or 50% Final Balance Razorpay Payment Link via HTTPS REST API
- * (`POST https://api.razorpay.com/v1/payment_links`), attaching exact CRM metadata in `notes`
- * so Razorpay's `payment_link.paid` webhook automatically advances the client to Demo or Full Handover.
- * Falls back cleanly to UPI / configured payment link when Razorpay keys are not yet configured.
+ * Creates a real 50% Advance or 50% Final Balance payment link:
+ * - For Global USD: prioritizes configured Stripe / Wise International Payment Link (`STRIPE_PAYMENT_LINK_URL` / `WISE_PAYMENT_LINK_URL`),
+ *   or Razorpay International if configured.
+ * - For India INR: creates a real Razorpay Payment Link via HTTPS REST API (`POST https://api.razorpay.com/v1/payment_links`),
+ *   attaching exact CRM metadata in `notes` so `payment_link.paid` automatically advances Demo -> Full Handover.
+ * - In LIVE mode, NEVER substitutes dummy hardcoded links — surfaces an explicit configuration warning if missing.
  */
 export async function createRazorpayPaymentLink({
   client = {},
@@ -32,33 +35,55 @@ export async function createRazorpayPaymentLink({
 }) {
   const cleanStage = stage === 'final' ? 'final' : 'advance';
   const currency = (plan?.currency || client?.currency || 'INR') === 'USD' ? 'USD' : 'INR';
-  const totalPrice = safeNumber(plan?.price || client?.price, currency === 'USD' ? 99 : 999, { min: 1 });
+  const totalPrice = safeNumber(client?.price || plan?.price, currency === 'USD' ? 99 : 999, { min: 1 });
   const halfAmount = Math.max(1, Math.round(totalPrice * 0.5 * 100) / 100);
   const amountSubunits = Math.round(halfAmount * 100);
   const agencyName = settings?.agencyName || env?.AGENCY_NAME || 'Content Studio';
-  const planName = plan?.name || client?.planName || 'Growth Pack';
+  const planName = plan?.name || client?.planName || 'AI Sales Pack';
   const stageLabel = cleanStage === 'final' ? '50% Final Balance (Full Handover)' : '50% Advance Start';
   const description = `${agencyName} — ${planName} (${stageLabel})`.slice(0, 200);
-  const upiUri = currency === 'INR'
-    ? buildUpiDeepLink({ upiId: settings?.upiId || env?.DEFAULT_UPI_ID, agencyName, amount: halfAmount, note: `${planName} ${cleanStage}` })
+
+  const marketPay = resolvePaymentConfigForMarket({ settings, env, currency });
+  const upiId = marketPay.upiId || (settings?.appMode === 'live' ? '' : (settings?.upiId || env?.DEFAULT_UPI_ID || 'contentstudio@upi'));
+  const upiUri = currency === 'INR' && upiId
+    ? buildUpiDeepLink({ upiId, agencyName, amount: halfAmount, note: `${planName} ${cleanStage}` })
     : '';
 
-  const fallbackUrl = String(settings?.razorpayLinkBase || 'https://rzp.io/l/content-studio').trim();
+  // For Global USD, prefer real configured Stripe or Wise International Payment Link directly
+  if (currency === 'USD' && (marketPay.stripeLink || marketPay.wiseLink)) {
+    const intlUrl = marketPay.stripeLink || marketPay.wiseLink;
+    return {
+      ok: true,
+      mode: marketPay.stripeLink ? 'live_stripe_link' : 'live_wise_link',
+      stage: cleanStage,
+      amount: halfAmount,
+      currency,
+      formattedAmount: formatMoney(halfAmount, currency),
+      paymentLinkId: '',
+      shortUrl: intlUrl,
+      upiId: '',
+      upiUri: '',
+      warning: ''
+    };
+  }
+
+  const fallbackUrl = marketPay.primaryUrl || (settings?.appMode === 'live' ? '' : String(settings?.razorpayLinkBase || 'https://rzp.io/l/content-studio').trim());
   const hasRazorpayKeys = Boolean(env?.RAZORPAY_KEY_ID && env?.RAZORPAY_KEY_SECRET && typeof fetchFn === 'function');
 
   if (!hasRazorpayKeys) {
     return {
       ok: true,
-      mode: 'upi_fallback',
+      mode: currency === 'USD' ? 'intl_fallback' : 'upi_fallback',
       stage: cleanStage,
       amount: halfAmount,
       currency,
       formattedAmount: formatMoney(halfAmount, currency),
       paymentLinkId: '',
       shortUrl: fallbackUrl,
-      upiId: settings?.upiId || env?.DEFAULT_UPI_ID || 'contentstudio@upi',
+      upiId,
       upiUri,
-      note: 'Razorpay API keys not configured on server yet — using configured UPI / fallback link.'
+      warning: marketPay.warning || '',
+      note: marketPay.warning || 'Razorpay API keys not configured on server yet — using configured UPI / payment link.'
     };
   }
 

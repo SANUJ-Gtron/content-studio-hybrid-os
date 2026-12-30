@@ -14,21 +14,27 @@ import { broadcastCollectiveDirective, extractPublicEmailsFromHtml } from './age
 
 const SKIPPED_DOMAINS = new Set([
   'google.com', 'google.co.in', 'google.co.uk', 'youtube.com', 'youtu.be',
-  'facebook.com', 'instagram.com', 'linkedin.com', 'twitter.com', 'x.com', 'tiktok.com',
-  'pinterest.com', 'reddit.com', 'quora.com', 'wikipedia.org', 'medium.com',
-  'amazon.com', 'amazon.in', 'amazon.co.uk', 'flipkart.com', 'myntra.com', 'nykaa.com',
-  'meesho.com', 'etsy.com', 'ebay.com', 'shopify.com', 'wix.com', 'wordpress.org',
-  'justdial.com', 'indiamart.com', 'sulekha.com', 'yelp.com', 'tripadvisor.com',
-  'trustpilot.com', 'crunchbase.com', 'bloomberg.com', 'forbes.com', 'techcrunch.com',
-  'duckduckgo.com', 'bing.com', 'yahoo.com', 'apple.com', 'play.google.com',
-  'canva.com', 'behance.net', 'dribbble.com', 'github.com', 'archive.org'
+  'twitter.com', 'x.com', 'tiktok.com', 'pinterest.com', 'reddit.com', 'quora.com',
+  'wikipedia.org', 'medium.com', 'amazon.com', 'amazon.in', 'amazon.co.uk',
+  'flipkart.com', 'myntra.com', 'nykaa.com', 'meesho.com', 'etsy.com', 'ebay.com',
+  'shopify.com', 'wix.com', 'wordpress.org', 'justdial.com', 'indiamart.com',
+  'sulekha.com', 'yelp.com', 'tripadvisor.com', 'trustpilot.com', 'crunchbase.com',
+  'bloomberg.com', 'forbes.com', 'techcrunch.com', 'duckduckgo.com', 'bing.com',
+  'yahoo.com', 'apple.com', 'play.google.com', 'canva.com', 'behance.net',
+  'dribbble.com', 'github.com', 'archive.org', 'statista.com', 'clutch.co'
 ]);
 
 const JUNK_EMAIL_DOMAINS = [
   'example.com', 'example.org', 'sentry.io', 'wixpress.com', 'shopify.com',
   'cloudflare.com', 'googleapis.com', 'w3.org', 'schema.org', 'duckduckgo.com',
-  'gravatar.com', 'wordpress.org', 'squarespace.com', 'godaddy.com', 'domain.com'
+  'gravatar.com', 'wordpress.org', 'squarespace.com', 'godaddy.com', 'domain.com',
+  'yoursite.com', 'email.com', 'test.com'
 ];
+
+const IG_IGNORE_SEGMENTS = new Set([
+  'p', 'reel', 'reels', 'explore', 'stories', 'tv', 'accounts', 'share',
+  'sharer', 'about', 'legal', 'developer', 'direct', 'tags', 'directory', 'web'
+]);
 
 const MARKET_SEARCH_PRESETS = {
   IN: {
@@ -36,17 +42,12 @@ const MARKET_SEARCH_PRESETS = {
     countryName: 'India',
     currency: 'INR',
     language: 'hinglish',
-    queries: [
-      '"skincare" OR "ayurvedic" d2c brand India "shop" "contact"',
-      '"ethnic wear" OR "saree" boutique India online store "contact"',
-      '"silver jewellery" OR "handmade jewellery" India store "whatsapp" OR "instagram"',
-      'site:.in "add to cart" skincare OR fashion OR candles "contact"'
-    ],
+    defaultNiches: ['skincare', 'ethnic wear saree', 'silver jewellery', 'ayurvedic beauty', 'home decor candles', 'dental skin clinic'],
     osmBboxes: [
-      '19.01,72.81,19.16,72.92', // Mumbai commercial belt
-      '28.52,77.15,28.66,77.28', // South/Central Delhi
-      '12.91,77.57,13.02,77.67', // Bengaluru Indiranagar/Koramangala
-      '26.86,75.76,26.94,75.84'  // Jaipur boutiques & jewellery
+      '19.01,72.81,19.16,72.92',
+      '28.52,77.15,28.66,77.28',
+      '12.91,77.57,13.02,77.67',
+      '26.86,75.76,26.94,75.84'
     ]
   },
   US: {
@@ -54,14 +55,10 @@ const MARKET_SEARCH_PRESETS = {
     countryName: 'USA',
     currency: 'USD',
     language: 'english_us',
-    queries: [
-      '"small batch" candles OR skincare shop USA "contact us"',
-      '"boutique" clothing OR jewelry online store USA "contact"',
-      '"dtc" OR "shopify" home decor brand USA "hello@" OR "support@"'
-    ],
+    defaultNiches: ['natural skincare', 'soy candles', 'boutique jewelry', 'specialty coffee', 'fitness apparel', 'home decor'],
     osmBboxes: [
-      '40.71,-74.01,40.76,-73.97', // NYC SoHo/Manhattan
-      '30.25,-97.76,30.30,-97.72'  // Austin boutiques
+      '40.71,-74.01,40.76,-73.97',
+      '30.25,-97.76,30.30,-97.72'
     ]
   },
   UK: {
@@ -69,14 +66,10 @@ const MARKET_SEARCH_PRESETS = {
     countryName: 'UK',
     currency: 'USD',
     language: 'english_uk',
-    queries: [
-      '"boutique" clothing OR jewellery UK online shop "contact"',
-      '"natural skincare" OR "artisan candles" UK shop "hello@"',
-      'site:.co.uk "boutique" OR "apothecary" "contact"'
-    ],
+    defaultNiches: ['boutique clothing', 'artisan candles', 'british jewellery', 'organic skincare', 'linen bedding'],
     osmBboxes: [
-      '51.50,-0.16,51.53,-0.11', // Central London Mayfair/Soho
-      '53.47,-2.26,53.49,-2.22'  // Manchester Northern Quarter
+      '51.50,-0.16,51.53,-0.11',
+      '53.47,-2.26,53.49,-2.22'
     ]
   },
   UAE: {
@@ -84,13 +77,9 @@ const MARKET_SEARCH_PRESETS = {
     countryName: 'UAE',
     currency: 'USD',
     language: 'english_global',
-    queries: [
-      '"abaya" OR "luxury perfume" OR "oud" Dubai online store "contact"',
-      '"aesthetics clinic" OR "skincare" Dubai "whatsapp" OR "instagram"',
-      'site:.ae "boutique" OR "perfume" OR "jewellery" "contact"'
-    ],
+    defaultNiches: ['oud perfume', 'luxury abaya', 'dubai aesthetics clinic', 'boutique jewellery', 'skincare dubai'],
     osmBboxes: [
-      '25.18,55.24,25.23,55.30' // Dubai Downtown/Jumeirah
+      '25.18,55.24,25.23,55.30'
     ]
   }
 };
@@ -101,12 +90,39 @@ function isUsableBusinessUrl(rawUrl) {
     if (!['http:', 'https:'].includes(parsed.protocol)) return false;
     const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
     if (!host || !host.includes('.')) return false;
+    // Allow public instagram.com/<brand> profiles as Manual DM candidates (handled safely without scraping IG)
+    if (host === 'instagram.com') {
+      const seg = parsed.pathname.split('/').filter(Boolean)[0] || '';
+      return Boolean(seg && seg.length >= 2 && !IG_IGNORE_SEGMENTS.has(seg.toLowerCase()));
+    }
+    if (host === 'facebook.com' || host === 'linkedin.com') return false;
     for (const blocked of SKIPPED_DOMAINS) {
       if (host === blocked || host.endsWith(`.${blocked}`)) return false;
     }
     return true;
   } catch {
     return false;
+  }
+}
+
+function isInstagramProfileUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.hostname.toLowerCase().replace(/^www\./, '') === 'instagram.com';
+  } catch {
+    return false;
+  }
+}
+
+function extractIgHandleFromUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.hostname.toLowerCase().replace(/^www\./, '') !== 'instagram.com') return '';
+    const seg = parsed.pathname.split('/').filter(Boolean)[0] || '';
+    if (!seg || IG_IGNORE_SEGMENTS.has(seg.toLowerCase())) return '';
+    return `@${seg.replace(/^@+/, '')}`;
+  } catch {
+    return '';
   }
 }
 
@@ -133,6 +149,57 @@ function decodeHtmlEntities(str = '') {
 }
 
 /**
+ * Splits a user's compound niche (e.g. "D2C Skincare & Ethnic Boutiques") into clean unquoted
+ * search queries that ACTUALLY return rich organic Google/Serper results!
+ */
+export function buildSmartSearchQueries({ market = 'IN', niche = '', customQuery = '', cursor = 0 } = {}) {
+  const preset = MARKET_SEARCH_PRESETS[market] || MARKET_SEARCH_PRESETS.IN;
+  if (String(customQuery || '').trim()) {
+    return [String(customQuery).trim()];
+  }
+
+  const rawParts = String(niche || '')
+    .split(/[&,|/]+|\band\b/i)
+    .map((p) => p.replace(/\b(d2c|brands?|stores?|shops?|boutiques?)\b/gi, '').trim())
+    .filter((p) => p.length >= 3);
+
+  const topics = rawParts.length > 0 ? rawParts : preset.defaultNiches;
+  const pickTopic = (idx) => topics[Math.abs(cursor + idx) % topics.length];
+  const t0 = pickTopic(0);
+  const t1 = pickTopic(1);
+  const tldHint = market === 'IN' ? '.in' : market === 'UK' ? '.co.uk' : market === 'UAE' ? '.ae' : '.com';
+
+  return [
+    `${t0} brand ${preset.countryName} online store contact email`,
+    `${t1} boutique ${preset.countryName} shop whatsapp OR email`,
+    `site:${tldHint} ${t0} shop "contact" -amazon -flipkart -myntra`,
+    `site:instagram.com ${t0} ${preset.countryName} "DM" OR "order" OR "shop"`
+  ];
+}
+
+/**
+ * Extracts public emails, WhatsApp/phone numbers, and @instagram handles directly from
+ * search snippets + result URLs so Cloudflare-protected sites still yield genuine public contacts.
+ */
+export function parseContactsFromSnippet(text = '', link = '') {
+  const raw = String(text || '');
+  const emails = cleanPublicBusinessEmails(extractPublicEmailsFromHtml(raw, ''));
+  let instagram = extractIgHandleFromUrl(link);
+  if (!instagram) {
+    const igm = raw.match(/(?:instagram\.com\/|@)([a-zA-Z0-9._]{3,30})/i);
+    if (igm?.[1] && !IG_IGNORE_SEGMENTS.has(igm[1].toLowerCase()) && !raw.includes(`${igm[1]}@`)) {
+      instagram = `@${igm[1]}`;
+    }
+  }
+  let whatsapp = '';
+  const phoneMatch = raw.match(/(?:\+91[\s-]?\d{5}[\s-]?\d{5}|\+91[\s-]?\d{10}|\+44[\s-]?\d[\d\s-]{8,12}|\+971[\s-]?\d[\d\s-]{7,10}|\+1[\s-]?\(?\d{3}\)?[\s-]?\d{3}[\s-]?\d{4})/);
+  if (phoneMatch?.[0]) {
+    whatsapp = phoneMatch[0].replace(/[^\d+]/g, '');
+  }
+  return { emails, instagram, whatsapp };
+}
+
+/**
  * Extracts public business contacts (email, Instagram, WhatsApp/phone, LinkedIn, Facebook, title & description)
  * strictly from the business's own public website HTML (never scraping social networks).
  */
@@ -143,27 +210,24 @@ export function parseBusinessContactsFromHtml(html = '', siteUrl = '') {
   const rawHtml = String(html || '');
   const emails = cleanPublicBusinessEmails(extractPublicEmailsFromHtml(rawHtml, hostname));
 
-  // Extract page title & meta description for genuinely tailored outreach pitches
   const titleMatch = rawHtml.match(/<title[^>]*>([^<]{2,140})<\/title>/i);
   const title = titleMatch ? decodeHtmlEntities(titleMatch[1]).split(/[|–—-]/)[0].trim().slice(0, 75) : '';
 
   const metaDescMatch = rawHtml.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']{8,280})["']/i)
-    || rawHtml.match(/<meta[^>]+content=["']([^"']{8,280})["'][^>]+name=["']description["']/i);
+    || rawHtml.match(/<meta[^>]+content=["']([^"']{8,280})["'][^>]+name=["']description["']/i)
+    || rawHtml.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']{8,280})["']/i);
   const description = metaDescMatch ? decodeHtmlEntities(metaDescMatch[1]).slice(0, 220) : '';
 
-  // Public Instagram handle linked from the business's own website footer/header
   let instagram = '';
   const igMatches = rawHtml.matchAll(/https?:\/\/(?:www\.)?instagram\.com\/([a-zA-Z0-9._]{2,35})\/?/gi);
-  const igIgnore = new Set(['p', 'reel', 'reels', 'explore', 'stories', 'tv', 'accounts', 'share', 'sharer', 'about', 'legal', 'developer', 'direct']);
   for (const m of igMatches) {
     const candidate = String(m[1] || '').replace(/\/+$/, '');
-    if (candidate && !igIgnore.has(candidate.toLowerCase())) {
+    if (candidate && !IG_IGNORE_SEGMENTS.has(candidate.toLowerCase())) {
       instagram = `@${candidate}`;
       break;
     }
   }
 
-  // Public WhatsApp / phone linked from the business's own website
   let whatsapp = '';
   const waMatch = rawHtml.match(/https?:\/\/(?:wa\.me\/|api\.whatsapp\.com\/send\?[^"']*phone=)\+?(\d{9,15})/i);
   if (waMatch?.[1]) {
@@ -178,14 +242,12 @@ export function parseBusinessContactsFromHtml(html = '', siteUrl = '') {
     }
   }
 
-  // Public LinkedIn company/profile linked from website
   let linkedin = '';
   const liMatch = rawHtml.match(/https?:\/\/(?:www\.)?linkedin\.com\/((?:company|in)\/[a-zA-Z0-9._%-]{2,60})/i);
   if (liMatch?.[1]) {
     linkedin = `linkedin.com/${liMatch[1].replace(/\/+$/, '')}`;
   }
 
-  // Public Facebook page linked from website
   let facebook = '';
   const fbMatch = rawHtml.match(/https?:\/\/(?:www\.)?facebook\.com\/([a-zA-Z0-9._-]{3,50})/i);
   if (fbMatch?.[1] && !['sharer', 'share', 'sharer.php', 'tr', 'plugins', 'dialog', 'profile.php'].includes(fbMatch[1].toLowerCase())) {
@@ -205,58 +267,82 @@ export function parseBusinessContactsFromHtml(html = '', siteUrl = '') {
 }
 
 /**
- * SSRF-guarded website contact inspector (homepage + optional same-origin /contact page).
+ * SSRF-guarded HTTP fetcher that safely follows up to 3 public 301/302/307/308 redirects
+ * (re-validating every redirect target through assertSafePublicUrl so www/https redirects never drop leads!).
  */
-export async function extractBusinessContactsFromUrl(rawUrl, { fetchFn = globalThis.fetch, lookupFn } = {}) {
-  const safeUrl = await assertSafePublicUrl(rawUrl, lookupFn ? { lookupFn } : {});
-  const parsed = new URL(safeUrl);
-
-  const fetchHtml = async (targetUrl) => {
+async function fetchPublicHtmlSafe(rawUrl, { fetchFn = globalThis.fetch, lookupFn, maxRedirects = 3 } = {}) {
+  let currentUrl = await assertSafePublicUrl(rawUrl, lookupFn ? { lookupFn } : {});
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6500);
     try {
-      const res = await fetchFn(targetUrl, {
+      const res = await fetchFn(currentUrl, {
         headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; ContentStudioLeadResearch/2.0)',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36',
           Accept: 'text/html,application/xhtml+xml'
         },
         redirect: 'manual',
         signal: controller.signal
       });
-      if (!res.ok) return '';
+      if ([301, 302, 303, 307, 308].includes(res.status)) {
+        const loc = typeof res.headers?.get === 'function' ? res.headers.get('location') : '';
+        if (!loc || hop === maxRedirects) return { url: currentUrl, html: '' };
+        const nextResolved = new URL(loc, currentUrl).toString();
+        currentUrl = await assertSafePublicUrl(nextResolved, lookupFn ? { lookupFn } : {});
+        continue;
+      }
+      if (!res.ok) return { url: currentUrl, html: '' };
       const ct = typeof res.headers?.get === 'function' ? String(res.headers.get('content-type') || '') : '';
-      if (ct && !/html|xml|text/i.test(ct)) return '';
+      if (ct && !/html|xml|text/i.test(ct)) return { url: currentUrl, html: '' };
       const body = await res.text();
-      return body.slice(0, 260000);
+      return { url: currentUrl, html: body.slice(0, 280000) };
     } catch {
-      return '';
+      return { url: currentUrl, html: '' };
     } finally {
       clearTimeout(timer);
     }
-  };
+  }
+  return { url: currentUrl, html: '' };
+}
 
-  const homeHtml = await fetchHtml(safeUrl);
+/**
+ * SSRF-guarded website contact inspector (homepage + same-origin /contact, /pages/contact, /about).
+ */
+export async function extractBusinessContactsFromUrl(rawUrl, { fetchFn = globalThis.fetch, lookupFn } = {}) {
+  const { url: safeUrl, html: homeHtml } = await fetchPublicHtmlSafe(rawUrl, { fetchFn, lookupFn });
+  const parsed = new URL(safeUrl);
   const contacts = parseBusinessContactsFromHtml(homeHtml, safeUrl);
 
-  if ((contacts.emails.length === 0 || (!contacts.instagram && !contacts.whatsapp)) && homeHtml) {
-    const contactMatch = homeHtml.match(/href=["']([^"']*(?:contact|about)[^"']*)["']/i);
-    if (contactMatch?.[1]) {
+  if (contacts.emails.length === 0 || (!contacts.instagram && !contacts.whatsapp)) {
+    const candidateLinks = [];
+    if (homeHtml) {
+      const contactMatch = homeHtml.match(/href=["']([^"']*(?:contact|about)[^"']*)["']/i);
+      if (contactMatch?.[1]) candidateLinks.push(contactMatch[1]);
+    }
+    // Shopify / D2C standard contact pages
+    candidateLinks.push('/pages/contact', '/contact');
+
+    const triedOrigins = new Set([safeUrl]);
+    let secondaryFetches = 0;
+    for (const rel of candidateLinks) {
+      if (secondaryFetches >= 2) break;
+      if (contacts.emails.length > 0 && (contacts.instagram || contacts.whatsapp)) break;
       try {
-        const contactUrl = new URL(contactMatch[1], parsed.origin);
-        if (contactUrl.origin === parsed.origin) {
-          const safeContactUrl = await assertSafePublicUrl(contactUrl.toString(), lookupFn ? { lookupFn } : {});
-          const contactHtml = await fetchHtml(safeContactUrl);
-          if (contactHtml) {
-            const extra = parseBusinessContactsFromHtml(contactHtml, safeContactUrl);
-            contacts.emails = [...new Set([...contacts.emails, ...extra.emails])];
-            if (!contacts.instagram && extra.instagram) contacts.instagram = extra.instagram;
-            if (!contacts.whatsapp && extra.whatsapp) contacts.whatsapp = extra.whatsapp;
-            if (!contacts.linkedin && extra.linkedin) contacts.linkedin = extra.linkedin;
-            if (!contacts.facebook && extra.facebook) contacts.facebook = extra.facebook;
-          }
+        const contactUrl = new URL(rel, parsed.origin);
+        if (contactUrl.origin !== parsed.origin || triedOrigins.has(contactUrl.toString())) continue;
+        triedOrigins.add(contactUrl.toString());
+        secondaryFetches += 1;
+        const { url: cUrl, html: contactHtml } = await fetchPublicHtmlSafe(contactUrl.toString(), { fetchFn, lookupFn });
+        if (contactHtml) {
+          const extra = parseBusinessContactsFromHtml(contactHtml, cUrl);
+          contacts.emails = [...new Set([...contacts.emails, ...extra.emails])];
+          if (!contacts.instagram && extra.instagram) contacts.instagram = extra.instagram;
+          if (!contacts.whatsapp && extra.whatsapp) contacts.whatsapp = extra.whatsapp;
+          if (!contacts.linkedin && extra.linkedin) contacts.linkedin = extra.linkedin;
+          if (!contacts.facebook && extra.facebook) contacts.facebook = extra.facebook;
         }
       } catch {
-        // Skip invalid or blocked contact link
+        // Ignore blocked/broken secondary page
       }
     }
   }
@@ -265,78 +351,136 @@ export async function extractBusinessContactsFromUrl(rawUrl, { fetchFn = globalT
 }
 
 /**
- * Layer 1 Live Market Research: uses Gemini (when configured) or real structured country/niche
- * intelligence to generate fresh search queries & broadcast a new Strategy Directive.
+ * V2.2 MANDATORY PRE-PITCH REVENUE-LEAK DIAGNOSIS (Competitor Spy + Hunter):
+ * Extracts and returns a structured `pain_point_brief` JSON:
+ *   - `brand_observation`: 1 genuine specific detail about their product/page/catalog
+ *   - `revenue_leaks`: 2–3 exact conversion leaks costing daily orders right now
+ *   - `tailored_angle`: fastest 24h revenue win Content Studio unlocks for them
+ *   - `competitor_hook_insight`: winning hook pattern top competitors in this niche use
  */
-export async function runLiveMarketResearch({ state, country = 'IN', niche = '', env = {}, fetchFn = globalThis.fetch }) {
-  const market = ['IN', 'US', 'UK', 'UAE'].includes(String(country).toUpperCase()) ? String(country).toUpperCase() : 'IN';
-  const preset = MARKET_SEARCH_PRESETS[market] || MARKET_SEARCH_PRESETS.IN;
-  const cleanNiche = String(niche || '').trim();
+export async function diagnoseLeadPainPoints({
+  name = 'Brand',
+  niche = 'D2C Brand',
+  website = '',
+  description = '',
+  snippet = '',
+  market = 'IN',
+  hasInstagram = false,
+  hasWhatsapp = false,
+  env = {},
+  fetchFn = globalThis.fetch
+} = {}) {
+  const cleanName = String(name || 'Brand').trim();
+  const cleanNiche = String(niche || 'D2C Store').trim();
+  const contextText = String(description || snippet || '').replace(/\s+/g, ' ').trim();
+  const isUk = String(market || '').toUpperCase() === 'UK';
+  const isIn = String(market || '').toUpperCase() === 'IN';
 
-  const defaultQueries = cleanNiche
+  const observationFallback = contextText.length >= 18
+    ? `Noticed ${cleanName}'s focus on "${contextText.slice(0, 95).replace(/["]+/g, '')}" — strong product positioning in ${cleanNiche}.`
+    : `Checked out ${cleanName}'s ${cleanNiche} catalog${website ? ` (${website.replace(/^https?:\/\/(www\.)?/, '').split('/')[0]})` : ''} — clear product appeal with room to tighten conversion copy.`;
+
+  const leaksFallback = isIn
     ? [
-        `"${cleanNiche}" brand ${preset.countryName} online store "contact"`,
-        `"${cleanNiche}" ${preset.countryName} "instagram" OR "whatsapp" shop`,
-        ...preset.queries.slice(0, 2)
+        `Strong ${cleanNiche} product visuals, but without a 3-second scroll-stopper Reel hook most Instagram viewers swipe past before seeing the offer.`,
+        `Prospects comment "Price?" or ping on ${hasWhatsapp ? 'WhatsApp' : 'Instagram DM'} and go cold when replies lack instant trust-building + objection scripts.`,
+        `No 5-to-7 day WhatsApp broadcast / flash-sale story push or retargeting ad copy to recover warm shoppers who didn't buy on visit #1.`
       ]
-    : preset.queries;
+    : [
+        `Solid ${cleanNiche} product aesthetics, but weak 3-second hooks on Reels/Shorts cause high early scroll drop-off.`,
+        `Product captions describe features instead of triggering buyer urgency, proof, and a clear 1-tap CTA.`,
+        `Warm commenters and DM inquiries asking "Price?" or "Details?" often vanish without structured objection-handling & 3-step follow-up replies.`
+      ];
 
-  let researchSource = 'structured_market_intel';
-  let queries = defaultQueries;
-  let marketNeed = '';
-  let trendingFormat = '';
+  const tailoredAngleFallback = isIn
+    ? `Turn ${cleanName}'s existing product photos/clips into 20 high-retention Hinglish/English Reel scripts, 10 Meta ad copies, and a 20-script WhatsApp/DM closing playbook delivered in 24 hours.`
+    : `Unlock immediate conversions for ${cleanName} in 24 hours with 15 scroll-stopping Reel scripts, 5 PAS/AIDA paid ads, 10 DM objection closers, and a 7-day flash sale kit.`;
+
+  const competitorInsightFallback = isIn
+    ? `Top ${cleanNiche} brands in India are opening Reels with a 3-second "before/after mistake" hook + "Comment PRICE for instant catalogue" trigger to pull 3x more DM leads.`
+    : `Top-performing ${cleanNiche} brands are pairing a 3-second myth-buster hook with problem-agitate-solve retargeting ads and instant DM reply scripts to recover 30%+ warm inquiries.`;
+
+  const fallbackBrief = {
+    brand_observation: isUk ? enforceBritishEnglish(observationFallback) : observationFallback,
+    revenue_leaks: leaksFallback.map((l) => (isUk ? enforceBritishEnglish(l) : l)),
+    tailored_angle: isUk ? enforceBritishEnglish(tailoredAngleFallback) : tailoredAngleFallback,
+    competitor_hook_insight: isUk ? enforceBritishEnglish(competitorInsightFallback) : competitorInsightFallback,
+    diagnosed_at: new Date().toISOString(),
+    source: 'deterministic_cro_diagnoser'
+  };
 
   const apiKey = String(env?.GEMINI_API_KEY || '').trim();
-  if (apiKey && typeof fetchFn === 'function') {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), safeNumber(env.GEMINI_TIMEOUT_MS, 9000, { min: 2000, max: 20000 }));
-    try {
-      const prompt = [
-        `You are the Global Market Analyst Agent for Content Studio (product descriptions, viral hooks, WhatsApp/DM sales scripts).`,
-        `Target Country: ${preset.countryName} (${market}). Niche focus: ${cleanNiche || 'D2C Skincare, Ethnic Wear, Jewellery, Boutiques, Shopify Brands'}.`,
-        `Return ONLY valid JSON: {"marketNeed":"1 concise sentence","trendingFormat":"1 concise sentence","searchQueries":["3 real Google queries that find independent small/medium brand websites with contact pages in this country"]}`
-      ].join('\n');
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_MODEL || 'gemini-2.5-flash')}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const res = await fetchFn(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.4, responseMimeType: 'application/json' }
-        }),
-        signal: controller.signal
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const raw = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
-        const parsed = JSON.parse(raw.replace(/^```json\s*|\s*```$/g, ''));
-        if (Array.isArray(parsed?.searchQueries) && parsed.searchQueries.length > 0) {
-          queries = parsed.searchQueries.map((q) => String(q || '').trim()).filter(Boolean).slice(0, 4);
-          marketNeed = String(parsed.marketNeed || '').trim();
-          trendingFormat = String(parsed.trendingFormat || '').trim();
-          researchSource = 'live_gemini_market_analyst';
-        }
-      }
-    } catch {
-      // Clean fallback to structured market queries
-    } finally {
-      clearTimeout(timer);
-    }
+  if (!apiKey || typeof fetchFn !== 'function' || !contextText) {
+    return fallbackBrief;
   }
 
-  const directive = broadcastCollectiveDirective(state, {
-    focusMarket: market,
-    customMarketNeed: marketNeed,
-    customFormat: trendingFormat
-  });
-
-  return { ok: true, market, source: researchSource, queries, directive };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), safeNumber(env.GEMINI_TIMEOUT_MS, 7000, { min: 2000, max: 15000 }));
+  try {
+    const prompt = [
+      `You are the Competitor Spy & CRO Analyst for Content Studio.`,
+      `Analyze this real brand and produce a sharp, honest, human revenue-leak diagnosis (NO fake revenue guarantees, NO generic fluff):`,
+      `Brand: ${cleanName} | Niche: ${cleanNiche} | Market: ${market} | Website: ${website || 'N/A'}`,
+      `Observed public bio/meta text: "${contextText.slice(0, 260)}"`,
+      `Return ONLY valid JSON:`,
+      `{"brand_observation":"1 genuine specific sentence referencing their actual product/catalog","revenue_leaks":["2 to 3 concrete conversion leaks costing daily orders right now"],"tailored_angle":"fastest 24h copy/script win we can unlock","competitor_hook_insight":"1 sharp 2-line hook pattern top brands in this niche use right now"}`
+    ].join('\n');
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_MODEL || 'gemini-2.5-flash')}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetchFn(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.4, responseMimeType: 'application/json' }
+      }),
+      signal: controller.signal
+    });
+    if (!res.ok) return fallbackBrief;
+    const data = await res.json();
+    const raw = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
+    const parsed = JSON.parse(raw.replace(/^```json\s*|\s*```$/g, ''));
+    if (!parsed?.brand_observation || !Array.isArray(parsed?.revenue_leaks) || parsed.revenue_leaks.length === 0) {
+      return fallbackBrief;
+    }
+    const fmt = (t) => (isUk ? enforceBritishEnglish(String(t || '').trim()) : String(t || '').trim());
+    return {
+      brand_observation: fmt(parsed.brand_observation).slice(0, 220),
+      revenue_leaks: parsed.revenue_leaks.slice(0, 3).map((x) => fmt(x).slice(0, 180)).filter(Boolean),
+      tailored_angle: fmt(parsed.tailored_angle || fallbackBrief.tailored_angle).slice(0, 200),
+      competitor_hook_insight: fmt(parsed.competitor_hook_insight || fallbackBrief.competitor_hook_insight).slice(0, 200),
+      diagnosed_at: new Date().toISOString(),
+      source: 'live_gemini_cro_diagnoser'
+    };
+  } catch {
+    return fallbackBrief;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
- * Provider 1: Serper.dev Google Search API (2,500 FREE real Google searches on signup).
+ * Layer 1 Live Market Research: uses smart unquoted query generation + optional Gemini research
+ * to generate fresh search queries & broadcast a new Strategy Directive.
  */
-async function searchViaSerper({ query, gl = 'in', num = 10, apiKey, fetchFn }) {
+export async function runLiveMarketResearch({ state, country = 'IN', niche = '', customQuery = '', env = {}, fetchFn = globalThis.fetch }) {
+  const market = ['IN', 'US', 'UK', 'UAE'].includes(String(country).toUpperCase()) ? String(country).toUpperCase() : 'IN';
+  const preset = MARKET_SEARCH_PRESETS[market] || MARKET_SEARCH_PRESETS.IN;
+  const cursor = safeNumber(state?.autoPilot?.huntCursor, 0, { min: 0 });
+  const queries = buildSmartSearchQueries({ market, niche, customQuery, cursor });
+
+  const directive = broadcastCollectiveDirective(state, {
+    focusMarket: market,
+    customMarketNeed: '',
+    customFormat: ''
+  });
+
+  return { ok: true, market, source: 'smart_market_intel', queries, directive };
+}
+
+/**
+ * Provider 1: Serper.dev Google Search API (2,500 FREE real Google searches).
+ */
+async function searchViaSerper({ query, gl = 'in', num = 15, apiKey, fetchFn }) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 9000);
   try {
@@ -346,17 +490,28 @@ async function searchViaSerper({ query, gl = 'in', num = 10, apiKey, fetchFn }) 
       body: JSON.stringify({ q: query, gl, num }),
       signal: controller.signal
     });
-    if (!res.ok) return { ok: false, error: `Serper HTTP ${res.status}`, candidates: [] };
+    if (!res.ok) {
+      const errTxt = typeof res.text === 'function' ? (await res.text().catch(() => '')).slice(0, 120) : '';
+      return { ok: false, error: `Serper HTTP ${res.status}${errTxt ? `: ${errTxt}` : ''}`, candidates: [] };
+    }
     const data = await res.json();
-    const candidates = (data?.organic || [])
+    const organic = Array.isArray(data?.organic) ? data.organic : [];
+    const candidates = organic
       .filter((item) => item?.link && isUsableBusinessUrl(item.link))
-      .map((item) => ({
-        name: String(item.title || '').split(/[|–—-]/)[0].trim(),
-        website: item.link,
-        snippet: String(item.snippet || '').trim(),
-        source: 'live_hunter_serper'
-      }));
-    return { ok: true, candidates };
+      .map((item) => {
+        const snippetContacts = parseContactsFromSnippet(`${item.title || ''} ${item.snippet || ''}`, item.link);
+        const isIg = isInstagramProfileUrl(item.link);
+        return {
+          name: String(item.title || '').replace(/\(@[^)]+\).*/i, '').split(/[|–—•-]/)[0].trim() || (snippetContacts.instagram || 'Brand'),
+          website: isIg ? '' : item.link,
+          directEmail: snippetContacts.emails[0] || '',
+          directInstagram: snippetContacts.instagram || '',
+          directWhatsapp: snippetContacts.whatsapp || '',
+          snippet: String(item.snippet || '').trim(),
+          source: 'live_hunter_serper'
+        };
+      });
+    return { ok: true, rawCount: organic.length, candidates };
   } catch (err) {
     return { ok: false, error: err?.message || 'Serper request failed', candidates: [] };
   } finally {
@@ -374,20 +529,28 @@ async function searchViaTavily({ query, apiKey, fetchFn }) {
     const res = await fetchFn('https://api.tavily.com/search', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ api_key: apiKey, query, max_results: 10, search_depth: 'basic' }),
+      body: JSON.stringify({ api_key: apiKey, query, max_results: 12, search_depth: 'basic' }),
       signal: controller.signal
     });
     if (!res.ok) return { ok: false, error: `Tavily HTTP ${res.status}`, candidates: [] };
     const data = await res.json();
-    const candidates = (data?.results || [])
+    const results = Array.isArray(data?.results) ? data.results : [];
+    const candidates = results
       .filter((item) => item?.url && isUsableBusinessUrl(item.url))
-      .map((item) => ({
-        name: String(item.title || '').split(/[|–—-]/)[0].trim(),
-        website: item.url,
-        snippet: String(item.content || '').slice(0, 200).trim(),
-        source: 'live_hunter_tavily'
-      }));
-    return { ok: true, candidates };
+      .map((item) => {
+        const snippetContacts = parseContactsFromSnippet(`${item.title || ''} ${item.content || ''}`, item.url);
+        const isIg = isInstagramProfileUrl(item.url);
+        return {
+          name: String(item.title || '').split(/[|–—•-]/)[0].trim() || 'Brand',
+          website: isIg ? '' : item.url,
+          directEmail: snippetContacts.emails[0] || '',
+          directInstagram: snippetContacts.instagram || '',
+          directWhatsapp: snippetContacts.whatsapp || '',
+          snippet: String(item.content || '').slice(0, 220).trim(),
+          source: 'live_hunter_tavily'
+        };
+      });
+    return { ok: true, rawCount: results.length, candidates };
   } catch (err) {
     return { ok: false, error: err?.message || 'Tavily request failed', candidates: [] };
   } finally {
@@ -396,12 +559,11 @@ async function searchViaTavily({ query, apiKey, fetchFn }) {
 }
 
 /**
- * Provider 3 (ZERO-KEY FREE): OpenStreetMap Overpass API — real registered boutiques,
- * cosmetics, jewellery, fashion & clinic businesses that publish a website/email/IG/WA/phone!
+ * Provider 3 (ZERO-KEY FREE): OpenStreetMap Overpass API.
  */
-async function searchViaOpenStreetMap({ market = 'IN', limit = 12, fetchFn }) {
+async function searchViaOpenStreetMap({ market = 'IN', limit = 12, cursor = 0, fetchFn }) {
   const preset = MARKET_SEARCH_PRESETS[market] || MARKET_SEARCH_PRESETS.IN;
-  const bbox = preset.osmBboxes[Math.floor(Date.now() / 60000) % preset.osmBboxes.length];
+  const bbox = preset.osmBboxes[Math.abs(cursor) % preset.osmBboxes.length];
   const overpassQuery = [
     '[out:json][timeout:12];',
     '(',
@@ -416,13 +578,13 @@ async function searchViaOpenStreetMap({ market = 'IN', limit = 12, fetchFn }) {
   ].join('\n');
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 11000);
+  const timer = setTimeout(() => controller.abort(), 10000);
   try {
     const res = await fetchFn('https://overpass-api.de/api/interpreter', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-        'User-Agent': 'ContentStudioLeadResearch/2.0'
+        'User-Agent': 'ContentStudioLeadResearch/2.2'
       },
       body: `data=${encodeURIComponent(overpassQuery)}`,
       signal: controller.signal
@@ -450,7 +612,7 @@ async function searchViaOpenStreetMap({ market = 'IN', limit = 12, fetchFn }) {
       candidates.push({
         name,
         niche: tags.shop ? `${tags.shop.replace(/_/g, ' ')} boutique` : 'Local D2C Brand',
-        website: website && isUsableBusinessUrl(website) ? website : '',
+        website: website && isUsableBusinessUrl(website) && !isInstagramProfileUrl(website) ? website : '',
         directEmail: isValidEmail(rawEmail) && !isAutomatedSender(rawEmail) ? rawEmail : '',
         directInstagram: igHandle,
         directWhatsapp: rawPhone,
@@ -467,7 +629,7 @@ async function searchViaOpenStreetMap({ market = 'IN', limit = 12, fetchFn }) {
 }
 
 /**
- * Provider 4 (ZERO-KEY FALLBACK): DuckDuckGo HTML organic search for brand websites.
+ * Provider 4 (ZERO-KEY FALLBACK): DuckDuckGo HTML organic search.
  */
 async function searchViaDuckDuckGo({ query, fetchFn }) {
   const controller = new AbortController();
@@ -475,7 +637,7 @@ async function searchViaDuckDuckGo({ query, fetchFn }) {
   try {
     const res = await fetchFn(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {
       method: 'GET',
-      headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) ContentStudioResearch/2.0' },
+      headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) ContentStudioResearch/2.2' },
       signal: controller.signal
     });
     if (!res.ok) return { ok: false, error: `DuckDuckGo HTTP ${res.status}`, candidates: [] };
@@ -489,8 +651,15 @@ async function searchViaDuckDuckGo({ query, fetchFn }) {
         try { href = decodeURIComponent(uddg[1]); } catch { /* keep */ }
       }
       if (!isUsableBusinessUrl(href)) continue;
+      const isIg = isInstagramProfileUrl(href);
       const title = decodeHtmlEntities(m[2].replace(/<[^>]+>/g, '')).split(/[|–—-]/)[0].trim();
-      candidates.push({ name: title || new URL(href).hostname, website: href, snippet: '', source: 'live_hunter_ddg' });
+      candidates.push({
+        name: title || new URL(href).hostname,
+        website: isIg ? '' : href,
+        directInstagram: isIg ? extractIgHandleFromUrl(href) : '',
+        snippet: '',
+        source: 'live_hunter_ddg'
+      });
       if (candidates.length >= 10) break;
     }
     return { ok: true, candidates };
@@ -502,13 +671,12 @@ async function searchViaDuckDuckGo({ query, fetchFn }) {
 }
 
 /**
- * REAL End-to-End Live Lead Hunter & Policy-Compliant Dual Channel Router:
- * 1. Runs Live Market Research -> updates Strategy Directive.
- * 2. Searches live public sources (Serper -> Tavily -> OpenStreetMap Overpass -> DuckDuckGo).
- * 3. Inspects each real business website (SSRF-guarded) to extract real public emails + IG/WA/LinkedIn handles.
- * 4. Automatically routes:
- *    - Public Emails -> state.emailOutboxQueue (Auto Cold Email + Day 2/4/7 Follow-Ups!)
- *    - IG / WhatsApp / LinkedIn / FB Handles -> state.leads (Manual Outreach Queue with ready-to-copy pitch!)
+ * REAL End-to-End V2.2 Live Lead Hunter, Pre-Pitch Pain-Point Diagnoser & Dual Channel Router:
+ * 1. Generates smart unquoted search queries (rotating per hunt so repeat clicks always find NEW brands!).
+ * 2. Searches Serper Google -> Tavily -> OpenStreetMap -> DuckDuckGo (trying 2 queries if needed).
+ * 3. Follows safe SSRF-checked redirects on brand websites + extracts snippet contacts & website emails/IG/WA.
+ * 4. Runs Pre-Pitch Revenue-Leak Diagnosis (`pain_point_brief`) on every discovered business.
+ * 5. Dual-routes: Public Emails -> Auto Cold Email Queue; IG/WA/LinkedIn/FB -> Manual DM Queue (0 duplicates!).
  */
 export async function runLiveLeadHunt({
   state,
@@ -534,20 +702,29 @@ export async function runLiveLeadHunt({
   const plan = findPlanOrFocus(state.plans, chosenHunt?.targetPlanId, preset.currency);
   const britishEnglish = market === 'UK' || Boolean(chosenHunt?.britishEnglish);
 
-  // Step 1: Market research & query generation
-  const research = await runLiveMarketResearch({ state, country: market, niche: targetNiche, env, fetchFn });
-  const primaryQuery = String(customQuery || '').trim() || research.queries[0];
+  if (state.autoPilot) {
+    state.autoPilot.huntCursor = safeNumber(state.autoPilot.huntCursor, 0, { min: 0 }) + 1;
+  }
+  const cursor = safeNumber(state?.autoPilot?.huntCursor, 1, { min: 0 });
 
-  // Step 2: Gather real business candidates from live providers
+  // Step 1: Market research & smart unquoted search queries
+  const research = await runLiveMarketResearch({ state, country: market, niche: targetNiche, customQuery, env, fetchFn });
+  const queries = research.queries;
+  const primaryQuery = queries[0];
+
+  // Step 2: Gather real business candidates across queries & live providers
   let rawCandidates = [];
   const providersTried = [];
   const providerErrors = [];
 
   if (env?.SERPER_API_KEY) {
     providersTried.push('serper_google');
-    const r = await searchViaSerper({ query: primaryQuery, gl: preset.gl, num: 12, apiKey: env.SERPER_API_KEY, fetchFn });
-    if (r.ok && r.candidates.length > 0) rawCandidates.push(...r.candidates);
-    else if (r.error) providerErrors.push(r.error);
+    for (let qi = 0; qi < Math.min(2, queries.length); qi += 1) {
+      const r = await searchViaSerper({ query: queries[qi], gl: preset.gl, num: 15, apiKey: env.SERPER_API_KEY, fetchFn });
+      if (r.ok && r.candidates.length > 0) rawCandidates.push(...r.candidates);
+      else if (r.error) providerErrors.push(r.error);
+      if (rawCandidates.length >= cap * 2) break;
+    }
   }
 
   if (rawCandidates.length < cap && env?.TAVILY_API_KEY) {
@@ -559,7 +736,7 @@ export async function runLiveLeadHunt({
 
   if (rawCandidates.length < cap) {
     providersTried.push('openstreetmap_overpass');
-    const r = await searchViaOpenStreetMap({ market, limit: cap + 4, fetchFn });
+    const r = await searchViaOpenStreetMap({ market, limit: cap + 4, cursor, fetchFn });
     if (r.ok && r.candidates.length > 0) rawCandidates.push(...r.candidates);
     else if (r.error) providerErrors.push(r.error);
   }
@@ -571,20 +748,20 @@ export async function runLiveLeadHunt({
     else if (r.error) providerErrors.push(r.error);
   }
 
-  // Deduplicate candidate domains
+  // Deduplicate candidate domains/handles
   const uniqueCandidates = [];
-  const seenDomains = new Set();
+  const seenKeys = new Set();
   for (const c of rawCandidates) {
     let key = '';
     if (c.website) {
       try { key = new URL(c.website).hostname.toLowerCase().replace(/^www\./, ''); } catch { key = c.website; }
     } else {
-      key = normalizeHandle(c.directEmail || c.directInstagram || c.directWhatsapp || c.name);
+      key = normalizeHandle(c.directInstagram || c.directEmail || c.directWhatsapp || c.name);
     }
-    if (!key || seenDomains.has(key)) continue;
-    seenDomains.add(key);
+    if (!key || seenKeys.has(key)) continue;
+    seenKeys.add(key);
     uniqueCandidates.push(c);
-    if (uniqueCandidates.length >= cap + 4) break;
+    if (uniqueCandidates.length >= Math.max(cap * 2, 14)) break;
   }
 
   if (!Array.isArray(state.emailOutboxQueue)) state.emailOutboxQueue = [];
@@ -599,11 +776,13 @@ export async function runLiveLeadHunt({
   const addedEmailOutbox = [];
   const addedManualLeads = [];
   const discoveredBusinesses = [];
+  let skippedDuplicates = 0;
+  let skippedNoContact = 0;
   const nowIso = new Date().toISOString();
 
-  // Step 3: Enrich each candidate website (SSRF-guarded) & route automatically
+  // Step 3: Enrich websites (with safe redirect following), run Pain-Point Diagnosis, and dual-route!
   for (const cand of uniqueCandidates) {
-    if (addedEmailOutbox.length + addedManualLeads.length >= cap * 2) break;
+    if (discoveredBusinesses.length >= cap) break;
 
     let siteContacts = {
       title: '',
@@ -619,7 +798,7 @@ export async function runLiveLeadHunt({
       try {
         siteContacts = await extractBusinessContactsFromUrl(cand.website, { fetchFn, lookupFn });
       } catch {
-        // Website unreachable or SSRF-blocked; keep any direct OSM contacts if present
+        // Keep snippet/direct contacts cleanly if website fails or blocks bots
       }
     }
 
@@ -633,8 +812,33 @@ export async function runLiveLeadHunt({
     const linkedin = siteContacts.linkedin || '';
     const facebook = siteContacts.facebook || '';
 
-    // Skip businesses where ZERO public contact channels were found (never fabricate fake contacts!)
     if (emails.length === 0 && !instagram && !whatsapp && !linkedin && !facebook) {
+      skippedNoContact += 1;
+      continue;
+    }
+
+    const primaryEmail = emails[0] || '';
+    let dmChannel = '';
+    let dmHandle = '';
+    if (instagram) {
+      dmChannel = 'Instagram Cold DM';
+      dmHandle = instagram;
+    } else if (whatsapp) {
+      dmChannel = 'Non-Opt-In WhatsApp';
+      dmHandle = whatsapp;
+    } else if (linkedin) {
+      dmChannel = 'LinkedIn Cold DM';
+      dmHandle = linkedin;
+    } else if (facebook) {
+      dmChannel = 'Facebook Page DM';
+      dmHandle = facebook;
+    }
+
+    const isEmailNew = Boolean(primaryEmail && !existingEmails.has(primaryEmail));
+    const isDmNew = Boolean(dmHandle && !existingHandles.has(normalizeHandle(dmHandle)));
+
+    if (!isEmailNew && !isDmNew) {
+      skippedDuplicates += 1;
       continue;
     }
 
@@ -643,22 +847,36 @@ export async function runLiveLeadHunt({
     const bizNiche = (britishEnglish ? enforceBritishEnglish(bizNicheRaw) : bizNicheRaw).slice(0, 80);
     const bizNotes = (siteContacts.description || cand.snippet || '').slice(0, 220);
 
+    // Mandatory Pre-Pitch Revenue-Leak Diagnosis (`pain_point_brief`)
+    const painPointBrief = await diagnoseLeadPainPoints({
+      name: brandName,
+      niche: bizNiche,
+      website: cand.website || '',
+      description: siteContacts.description || '',
+      snippet: cand.snippet || '',
+      market,
+      hasInstagram: Boolean(instagram),
+      hasWhatsapp: Boolean(whatsapp),
+      env,
+      fetchFn
+    });
+
     const recordSummary = {
       name: brandName,
       niche: bizNiche,
       website: cand.website || '',
-      email: emails[0] || '',
+      email: primaryEmail,
       instagram,
       whatsapp,
       linkedin,
       facebook,
+      painPointBrief,
       source: cand.source,
       routedTo: []
     };
 
-    // ROUTE A: Valid Public Business Email -> Automated Cold Email Queue (Auto-Pilot + Day 2/4/7 Follow-Up)
-    const primaryEmail = emails[0] || '';
-    if (primaryEmail && !existingEmails.has(primaryEmail)) {
+    // ROUTE A: Valid Public Business Email -> Automated Cold Email Queue
+    if (isEmailNew) {
       existingEmails.add(primaryEmail);
       const outboxEntry = {
         id: `outbox-hunt-${Date.now()}-${addedEmailOutbox.length + 1}`,
@@ -668,6 +886,8 @@ export async function runLiveLeadHunt({
         market,
         website: cand.website || '',
         notes: bizNotes,
+        painPointBrief,
+        pain_point_brief: painPointBrief,
         source: cand.source,
         status: 'Pending',
         followUpStage: 0,
@@ -688,24 +908,8 @@ export async function runLiveLeadHunt({
       recordSummary.routedTo.push('auto_cold_email');
     }
 
-    // ROUTE B: Cold Social/WA Handle (IG/WA/LinkedIn/FB) -> Manual Outreach Queue with 1-Click Copy ID & Pitch!
-    let dmChannel = '';
-    let dmHandle = '';
-    if (instagram) {
-      dmChannel = 'Instagram Cold DM';
-      dmHandle = instagram;
-    } else if (whatsapp) {
-      dmChannel = 'Non-Opt-In WhatsApp';
-      dmHandle = whatsapp;
-    } else if (linkedin) {
-      dmChannel = 'LinkedIn Cold DM';
-      dmHandle = linkedin;
-    } else if (facebook) {
-      dmChannel = 'Facebook Page DM';
-      dmHandle = facebook;
-    }
-
-    if (dmHandle && !existingHandles.has(normalizeHandle(dmHandle))) {
+    // ROUTE B: Cold Social/WA Handle -> Manual Outreach Queue with Pain-Point Diagnosis & 1-Click Copy!
+    if (isDmNew) {
       existingHandles.add(normalizeHandle(dmHandle));
       const lead = {
         id: `lead-live-${Date.now()}-${addedManualLeads.length + 1}`,
@@ -716,6 +920,8 @@ export async function runLiveLeadHunt({
         email: primaryEmail,
         website: cand.website || '',
         businessSummary: bizNotes,
+        painPointBrief,
+        pain_point_brief: painPointBrief,
         source: cand.source,
         market,
         currency: preset.currency,
@@ -724,6 +930,9 @@ export async function runLiveLeadHunt({
         planId: plan.id,
         status: 'Pending',
         stage: 1,
+        isHotLead: false,
+        hotLeadReason: '',
+        customAddons: [],
         lastClientReply: '',
         lastAiReply: '',
         pitchPreview: '',
@@ -744,9 +953,7 @@ export async function runLiveLeadHunt({
       recordSummary.routedTo.push('manual_dm_queue');
     }
 
-    if (recordSummary.routedTo.length > 0) {
-      discoveredBusinesses.push(recordSummary);
-    }
+    discoveredBusinesses.push(recordSummary);
   }
 
   const totalDiscovered = discoveredBusinesses.length;
@@ -760,8 +967,8 @@ export async function runLiveLeadHunt({
     hunterAgent.syncedDirectiveId = state.strategyDirective?.id || hunterAgent.syncedDirectiveId;
     hunterAgent.lastRunAt = nowIso;
     hunterAgent.outputSummary = totalDiscovered > 0
-      ? `[${state.strategyDirective?.id}] Live Hunter found ${totalDiscovered} real ${market} business(es): ${addedEmailOutbox.length} queued for Auto Cold Email + ${addedManualLeads.length} added to Manual DM Queue.`
-      : `[${state.strategyDirective?.id}] Live Hunt scanned ${market} (${providersTried.join(', ')}) — add SERPER_API_KEY (2,500 free Google searches) for high-volume brand discovery.`;
+      ? `[${state.strategyDirective?.id}] Live Hunter diagnosed ${totalDiscovered} real ${market} business(es): ${addedEmailOutbox.length} Auto Cold Email + ${addedManualLeads.length} Manual DM Queue.`
+      : `[${state.strategyDirective?.id}] Scanned ${uniqueCandidates.length} ${market} site(s) (${skippedDuplicates} duplicates, ${skippedNoContact} without public contact).`;
   }
 
   if (state.autoPilot) {
@@ -769,21 +976,34 @@ export async function runLiveLeadHunt({
     state.autoPilot.totalAutoHunted = safeNumber(state.autoPilot.totalAutoHunted, 0) + totalDiscovered;
   }
 
+  // Honest, accurate diagnostic hint (NEVER asks to add Serper if SERPER_API_KEY is already configured!)
+  let hint = '';
+  if (totalDiscovered > 0) {
+    hint = `Found & diagnosed ${totalDiscovered} real business(es): ${addedEmailOutbox.length} queued for Auto Cold Email + ${addedManualLeads.length} added to Manual DM Queue!`;
+  } else if (env?.SERPER_API_KEY || env?.TAVILY_API_KEY) {
+    const errPart = providerErrors.length > 0 ? ` Provider error: ${providerErrors.join('; ')}.` : '';
+    hint = `Serper/Tavily is LIVE ✓ — scanned ${uniqueCandidates.length} candidate(s) for "${primaryQuery}" (${skippedDuplicates} already in queue, ${skippedNoContact} had no public email/IG/WA).${errPart} Try clicking Hunt again (auto-rotates niche) or enter a simpler niche like "jaipur jewellery" or "skincare Mumbai".`;
+  } else {
+    hint = `No new public business contacts returned from free directories on "${primaryQuery}". Add your FREE SERPER_API_KEY (2,500 Google searches free at serper.dev) in Render Environment for high-volume discovery.`;
+  }
+
   return {
     ok: totalDiscovered > 0,
     market,
     query: primaryQuery,
+    queriesTried: queries.slice(0, 2),
     researchSource: research.source,
     providersTried,
     providerErrors,
+    scannedCandidates: uniqueCandidates.length,
+    skippedDuplicates,
+    skippedNoContact,
     totalDiscovered,
     addedEmailCount: addedEmailOutbox.length,
     addedManualCount: addedManualLeads.length,
     discoveredBusinesses,
     addedEmailOutbox,
     addedManualLeads,
-    hint: totalDiscovered === 0
-      ? 'No new public business contacts returned from free directories on this query. Add your FREE SERPER_API_KEY (2,500 Google searches free at serper.dev) in Settings/Render for instant high-volume real lead hunting!'
-      : `Found ${totalDiscovered} real business(es): ${addedEmailOutbox.length} auto-queued for Cold Email + ${addedManualLeads.length} added to Manual DM Queue.`
+    hint
   };
 }

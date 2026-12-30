@@ -2,7 +2,15 @@ import express from 'express';
 import { escapeHtml, safeNumber } from '../lib/security.js';
 import { findPlanOrFocus, formatMoney } from '../services/aiCoach.js';
 import { calculateClientFinancials } from '../services/crmService.js';
-import { formatDeliveryPackAsMarkdown, runServiceFulfillmentAgent } from '../services/fulfillmentAgent.js';
+import {
+  buildTwoPagePreviewPack,
+  formatDeliveryPackAsMarkdown,
+  runServiceFulfillmentAgent
+} from '../services/fulfillmentAgent.js';
+import {
+  generateLuxuryVectorPdfBuffer,
+  renderLuxuryCopyViewHtml
+} from '../services/pdfGenerator.js';
 
 function findClientByToken(state, token) {
   const clean = String(token || '').trim();
@@ -137,11 +145,15 @@ function renderPortalHtml({ client, state, message = '', error = '' }) {
       ${!isUnlocked ? `
         <div class="btn-row">
           ${payUrl ? `<a class="btn btn-gold" href="${escapeHtml(payUrl)}" target="_blank" rel="noopener noreferrer">💳 ${!client.advancePaid ? `Pay 50% Advance (${escapeHtml(payAmountLabel)})` : `Pay Final 50% (${escapeHtml(payAmountLabel)}) & Unlock 100%`}</a>` : ''}
+          ${pkg ? `<a class="btn btn-outline" href="/portal/${escapeHtml(client.portalToken)}/copy-view">📋 1-Click Copy Preview</a>` : ''}
+          <a class="btn btn-outline" href="/portal/${escapeHtml(client.portalToken)}/preview.pdf">📄 2-Page Preview PDF</a>
           ${client.currency === 'INR' ? `<span class="badge gold">India UPI ID: ${escapeHtml(state.settings?.upiId || 'contentstudio@upi')}</span>` : ''}
         </div>
       ` : `
         <div class="btn-row">
-          <a class="btn btn-gold" href="/portal/${escapeHtml(client.portalToken)}/download">⬇ Download Complete Package (.md)</a>
+          <a class="btn btn-gold" href="/portal/${escapeHtml(client.portalToken)}/pack.pdf">⬇ Download Luxury Copy-Paste PDF</a>
+          <a class="btn btn-outline" href="/portal/${escapeHtml(client.portalToken)}/copy-view">📋 Open 1-Click Copy Web View</a>
+          <a class="btn btn-outline" href="/portal/${escapeHtml(client.portalToken)}/download">⬇ Download Markdown (.md)</a>
         </div>
       `}
     </header>
@@ -284,6 +296,81 @@ export function createPortalRouter({ store, env, fetchFn = globalThis.fetch }) {
     res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${safeFile}-full-handover.md"`);
     return res.status(200).send(md);
+  });
+
+  // 2-Page Custom Brand Preview PDF (Available anytime during demo stage)
+  router.get('/:token/preview.pdf', async (req, res) => {
+    const state = store.getState();
+    const client = findClientByToken(state, req.params.token);
+    if (!client) {
+      return res.status(404).json({ ok: false, error: 'Portal link not found.' });
+    }
+    try {
+      const plan = findPlanOrFocus(state.plans, client.planId, client.currency);
+      const previewPack = buildTwoPagePreviewPack({ lead: client, plan, directive: state.strategyDirective });
+      const pdfBuf = await generateLuxuryVectorPdfBuffer({ pkg: previewPack, client, mode: 'preview', settings: state.settings });
+      const safeFile = String(client.name || 'client').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'client';
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `inline; filename="${safeFile}-2page-preview.pdf"`);
+      return res.status(200).send(pdfBuf);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err?.message || 'Failed to render preview PDF.' });
+    }
+  });
+
+  // 100% Unlocked Luxury Copy-Paste PDF (Strictly blocked until Final 50% Payment is settled!)
+  router.get('/:token/pack.pdf', async (req, res) => {
+    const state = store.getState();
+    const client = findClientByToken(state, req.params.token);
+    if (!client) {
+      return res.status(404).json({ ok: false, error: 'Portal link not found.' });
+    }
+    if (!client.finalPaid) {
+      return res.status(402).json({
+        ok: false,
+        code: 'FINAL_PAYMENT_REQUIRED',
+        error: 'Full Luxury Copy-Paste PDF unlocks automatically once the final 50% balance is paid.'
+      });
+    }
+    if (!client.deliveryPackage) {
+      return res.status(404).json({ ok: false, error: 'Delivery package not generated yet.' });
+    }
+    try {
+      const pdfBuf = await generateLuxuryVectorPdfBuffer({
+        pkg: client.deliveryPackage,
+        client,
+        mode: 'full',
+        settings: state.settings
+      });
+      const safeFile = String(client.name || 'client').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'client';
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeFile}-sales-booster-pack.pdf"`);
+      return res.status(200).send(pdfBuf);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err?.message || 'Failed to generate Luxury PDF.' });
+    }
+  });
+
+  // Companion 1-Click Copy Web View (25% Demo Preview when advancePaid, 100% Unlocked when finalPaid)
+  router.get('/:token/copy-view', (req, res) => {
+    const state = store.getState();
+    const client = findClientByToken(state, req.params.token);
+    if (!client) {
+      return res.status(404).send('<h1>Portal link not found</h1>');
+    }
+    const plan = findPlanOrFocus(state.plans, client.planId, client.currency);
+    const pkg = client.deliveryPackage || buildTwoPagePreviewPack({ lead: client, plan, directive: state.strategyDirective });
+    const isUnlocked = Boolean(client.finalPaid);
+    const html = renderLuxuryCopyViewHtml({
+      pkg,
+      client,
+      pdfUrl: isUnlocked ? `/portal/${encodeURIComponent(client.portalToken)}/pack.pdf` : `/portal/${encodeURIComponent(client.portalToken)}/preview.pdf`,
+      isUnlocked,
+      finalPaymentUrl: client.finalPaymentUrl || '',
+      settings: state.settings
+    });
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.status(200).send(html);
   });
 
   // Client Verified 5-Star Review Submission (saves genuine isDemo: false review directly into agency state!)

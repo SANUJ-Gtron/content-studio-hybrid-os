@@ -409,6 +409,8 @@ export async function triggerFinalPaidHandoverFlow({
 
   const portalUrl = buildClientPortalUrl(client, env);
   const downloadUrl = `${portalUrl}/download`;
+  const pdfUrl = `${portalUrl}/pack.pdf`;
+  const copyViewUrl = `${portalUrl}/copy-view`;
 
   let emailDelivery = { skipped: true };
   const toEmail = resolveClientRecipientEmail(client, state);
@@ -423,13 +425,16 @@ export async function triggerFinalPaidHandoverFlow({
       '',
       `Thank you! Your final 50% payment is confirmed and your complete ${plan.name} package is now 100% UNLOCKED!`,
       '',
-      `View & Copy Complete Package:`,
-      `${portalUrl}`,
+      `1-Click Copy Web View (mobile & desktop friendly):`,
+      `${copyViewUrl}`,
       '',
-      `Direct Download (.md file):`,
-      `${downloadUrl}`,
+      `Download Luxury Copy-Paste PDF:`,
+      `${pdfUrl}`,
       '',
-      `If you loved the quality and 48h delivery speed, please leave a quick 1-tap 5-star review right at the bottom of your portal page — it means the world to us!`,
+      `Client Portal & Markdown Export:`,
+      `${portalUrl}  |  ${downloadUrl}`,
+      '',
+      `If you loved the quality and turnaround speed, please leave a quick 1-tap 5-star review right at the bottom of your portal page — it means the world to us!`,
       '',
       `— ${agencyName}`
     ].join('\n');
@@ -451,7 +456,7 @@ export async function triggerFinalPaidHandoverFlow({
   if (reviewAgent) {
     reviewAgent.runsToday = safeNumber(reviewAgent.runsToday, 0) + 1;
     reviewAgent.lastRunAt = nowIso;
-    reviewAgent.outputSummary = `[${state.strategyDirective?.id}] Unlocked 100% Full Handover & sent verified 5★ review link to ${client.name}.`;
+    reviewAgent.outputSummary = `[${state.strategyDirective?.id}] Unlocked 100% Full Handover (Luxury PDF + 1-Click Copy View) & sent 5★ review link to ${client.name}.`;
   }
 
   state.webhookEvents.unshift({
@@ -461,7 +466,7 @@ export async function triggerFinalPaidHandoverFlow({
     status: 'FULL_HANDOVER_UNLOCKED',
     ip: 'pipeline',
     isDemo: Boolean(client.isDemo),
-    summary: `Final 50% settled for ${client.name} -> 100% Full Handover portal unlocked & delivered.`
+    summary: `Final 50% settled for ${client.name} -> 100% Full Handover Luxury PDF & 1-Click Copy View unlocked.`
   });
   state.webhookEvents = state.webhookEvents.slice(0, 60);
 
@@ -470,6 +475,8 @@ export async function triggerFinalPaidHandoverFlow({
     client,
     portalUrl,
     downloadUrl,
+    pdfUrl,
+    copyViewUrl,
     emailDelivery
   };
 }
@@ -479,9 +486,9 @@ export async function triggerFinalPaidHandoverFlow({
  * Triggered by Gmail Apps Script Reply Watcher or Brevo Inbound Parse when a prospect replies!
  * 1. Blocks automated/noreply/own senders (zero reply loops!).
  * 2. Stops cold follow-up sequence immediately (`replied = true`).
- * 3. Runs AI Closer (`generateCoachReply`) to answer objections or close the deal.
- * 4. If prospect is ready to start (`ready_to_close`), AUTOMATICALLY generates a real 50% Advance Payment Link!
- * 5. Sends the AI Closer reply automatically in LIVE MODE when `autoReplyEnabled` is ON!
+ * 3. Runs AI Closer (`generateCoachReply`) with Custom Add-On Upsell detection + Hot-Lead pinning.
+ * 4. Pins `HOT_LEAD` to the top of the dashboard & persists any requested `customAddons`.
+ * 5. If prospect is ready to start (`ready_to_close`), AUTOMATICALLY generates a real 50% Advance Payment Link!
  */
 export async function processInboundEmailReply({ state, payload = {}, meta = {}, env = {}, fetchFn = globalThis.fetch }) {
   const fromEmail = String(payload.fromEmail || payload.from || payload.sender || '').trim().toLowerCase();
@@ -500,7 +507,7 @@ export async function processInboundEmailReply({ state, payload = {}, meta = {},
 
   const nowIso = new Date().toISOString();
 
-  // 1. Mark outbox prospect as replied so Day 2/4/7 follow-ups stop immediately!
+  // 1. Mark outbox prospect as replied so follow-ups stop immediately!
   const outboxEntry = (state.emailOutboxQueue || []).find((x) => String(x.email || '').toLowerCase() === fromEmail);
   if (outboxEntry) {
     outboxEntry.replied = true;
@@ -530,6 +537,10 @@ export async function processInboundEmailReply({ state, payload = {}, meta = {},
       planId: focus.id,
       status: 'Negotiating',
       stage: 3,
+      isHotLead: false,
+      hotLeadReason: '',
+      customAddons: [],
+      painPointBrief: outboxEntry?.painPointBrief || null,
       lastClientReply: replyText,
       lastAiReply: '',
       isDemo: Boolean(meta.isDemo),
@@ -540,12 +551,13 @@ export async function processInboundEmailReply({ state, payload = {}, meta = {},
     state.leads.unshift(lead);
   }
 
-  // 3. Run AI Negotiation Closer
+  // 3. Run AI Negotiation Closer (with Dynamic Custom Add-On Upsell Engine + Hot-Lead tagging)
   const coach = await generateCoachReply({
     lead,
     clientReply: replyText,
     plans: state.plans,
     settings: state.settings,
+    env,
     directive: state.strategyDirective,
     apiKey: env?.GEMINI_API_KEY || '',
     model: env?.GEMINI_MODEL || 'gemini-2.5-flash',
@@ -557,6 +569,35 @@ export async function processInboundEmailReply({ state, payload = {}, meta = {},
   lead.stage = coach.stage;
   lead.status = coach.intent === 'not_interested' ? 'Opted Out' : 'Negotiating';
   lead.updatedAt = nowIso;
+
+  // Persist any requested Custom Add-Ons & upgrade price onto lead + linked CRM client
+  if (Array.isArray(coach.customAddons) && coach.customAddons.length > 0) {
+    const map = new Map((lead.customAddons || []).map((a) => [a.key, a]));
+    for (const a of coach.customAddons) map.set(a.key, a);
+    lead.customAddons = [...map.values()];
+    if (coach.suggestedUpgradePrice) {
+      lead.customUpgradePrice = coach.suggestedUpgradePrice;
+    }
+    const existingCrm = (state.crmClients || []).find((c) => normalizeHandle(c.handle) === normalizeHandle(lead.handle));
+    if (existingCrm) {
+      existingCrm.customAddons = [...lead.customAddons];
+      if (coach.suggestedUpgradePrice) existingCrm.price = coach.suggestedUpgradePrice;
+    }
+  }
+
+  // Pin HOT_LEAD to the top of dashboard on positive reply, price inquiry, or add-on request!
+  if (coach.isHotLead) {
+    lead.isHotLead = true;
+    lead.hotLeadReason = coach.hotLeadReason || 'Inbound Prospect Reply';
+    lead.hotLeadAt = nowIso;
+    const idx = state.leads.indexOf(lead);
+    if (idx > 0) {
+      state.leads.splice(idx, 1);
+      state.leads.unshift(lead);
+    }
+  } else if (coach.intent === 'not_interested') {
+    lead.isHotLead = false;
+  }
 
   if (coach.intent === 'not_interested' && outboxEntry) {
     outboxEntry.optedOut = true;
@@ -575,7 +616,7 @@ export async function processInboundEmailReply({ state, payload = {}, meta = {},
       clientEmail: fromEmail,
       market: lead.market,
       planId: lead.planId,
-      sendEmail: false, // We attach it cleanly into this single cohesive AI Closer reply below!
+      sendEmail: false,
       env,
       fetchFn
     });
@@ -584,7 +625,9 @@ export async function processInboundEmailReply({ state, payload = {}, meta = {},
       replyBody = [
         coach.reply,
         '',
-        `50% Advance Payment Link (${advanceFlow.paymentLink.formattedAmount}): ${advanceFlow.paymentLink.shortUrl}`,
+        advanceFlow.paymentLink.shortUrl
+          ? `50% Advance Payment Link (${advanceFlow.paymentLink.formattedAmount}): ${advanceFlow.paymentLink.shortUrl}`
+          : `50% Advance (${advanceFlow.paymentLink.formattedAmount}) — Reply for instant invoice / UPI details.`,
         `Share Your Brand Brief / Track Demo Preview: ${advanceFlow.portalUrl}`
       ].join('\n');
     }
@@ -617,17 +660,17 @@ export async function processInboundEmailReply({ state, payload = {}, meta = {},
   if (closerAgent) {
     closerAgent.runsToday = safeNumber(closerAgent.runsToday, 0) + 1;
     closerAgent.lastRunAt = nowIso;
-    closerAgent.outputSummary = `[${state.strategyDirective?.id}] Auto-replied to ${lead.name} (intent: ${coach.intent}${advanceFlow?.ok ? ' + 50% Advance Link generated' : ''}).`;
+    closerAgent.outputSummary = `[${state.strategyDirective?.id}] Auto-replied to ${lead.name} (intent: ${coach.intent}${lead.isHotLead ? ' 🔥 HOT LEAD' : ''}${advanceFlow?.ok ? ' + 50% Advance Link' : ''}).`;
   }
 
   state.webhookEvents.unshift({
     id: `wh-reply-${Date.now()}`,
     at: nowIso,
     channel: 'Inbound Email AI Closer',
-    status: advanceFlow?.ok ? 'ADVANCE_LINK_SENT' : `REPLIED:${coach.intent.toUpperCase()}`,
+    status: advanceFlow?.ok ? 'ADVANCE_LINK_SENT' : (lead.isHotLead ? `HOT_LEAD:${coach.intent.toUpperCase()}` : `REPLIED:${coach.intent.toUpperCase()}`),
     ip: meta.ip || 'webhook',
     isDemo: Boolean(meta.isDemo),
-    summary: `${lead.name} (${fromEmail}) replied -> AI Closer (${coach.intent})${advanceFlow?.ok ? ` + 50% Advance link (${advanceFlow.paymentLink.shortUrl})` : ''}.`
+    summary: `${lead.name} (${fromEmail}) replied -> AI Closer (${coach.intent})${lead.isHotLead ? ' [PINNED HOT LEAD]' : ''}${advanceFlow?.ok ? ` + 50% Advance link (${advanceFlow.paymentLink.shortUrl})` : ''}.`
   });
   state.webhookEvents = state.webhookEvents.slice(0, 60);
 

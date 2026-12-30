@@ -5,85 +5,119 @@ export function createInitialState(env = {}) {
   const daysAgo = (d) => new Date(Date.now() - d * 86400 * 1000).toISOString();
 
   const plans = [
-    // --- INDIA (INR) — +10% extra volume vs competitors + FREE Hashtag & CTA Bonus ---
-    {
-      id: 'in-starter',
-      currency: 'INR',
-      name: 'Starter Pack',
-      price: 499,
-      assetCount: 18,
-      deliverables: '6 Desc · 6 Captions · 6 WA Replies',
-      bonus: 'FREE 15 Niche Hashtags',
-      deliveryHours: 48,
-      edgeNote: '+10% more copy than ₹500 market packs',
-      isFocus: false,
-      isRetainer: false
-    },
+    // --- INDIA INSTANT-UPI OFFERS (INR — Razorpay UPI / Direct UPI Same-Day Settlement) ---
     {
       id: 'in-growth',
+      tierKey: 'india_starter_999',
       currency: 'INR',
-      name: 'Growth Pack',
+      name: 'Instant Sales Starter Pack',
       price: 999,
-      assetCount: 48,
-      deliverables: '17 Desc · 14 Captions/Hooks · 17 WA Scripts',
-      bonus: 'FREE 30 Hashtags + High-Convert CTA Sheet',
-      deliveryHours: 48,
-      edgeNote: '+10% extra volume vs competitors + CTA Bonus',
+      assetCount: 43,
+      deliverables: '10 Viral Reels Scripts · 10 Captions + 3 Carousels · 5 Meta/IG Ad Copies · 10 WA & IG DM Closing Scripts · 5-Day Sale Story & WA Broadcast',
+      bonus: 'FREE Niche Hashtags + Luxury Copy-Paste PDF + 1-Click Copy Web View',
+      deliveryHours: 24,
+      edgeNote: '24-Hour Express Delivery | No-Brainer Impulse Buy via Instant UPI',
       isFocus: true,
-      isRetainer: false
+      isRetainer: false,
+      matrix: {
+        reelsScripts: 10,
+        captions: 10,
+        carousels: 3,
+        paidAds: 5,
+        dmScripts: 10,
+        croDescriptions: 5,
+        flashSaleDays: 5,
+        emailWaFlows: 0,
+        hashtags: 30,
+        competitorBreakdown: false,
+        calendar30Day: false,
+        reviewScripts: false
+      }
     },
     {
       id: 'in-scale',
+      tierKey: 'india_pro_1499',
       currency: 'INR',
-      name: 'Scale Pack',
+      name: 'Complete AI Sales-Booster Pro Pack',
       price: 1499,
-      assetCount: 78,
-      deliverables: '28 Desc · 22 Captions · 28 WA Scripts',
-      bonus: 'FREE 50 Hashtags + Brand Voice Guide',
-      deliveryHours: 48,
-      edgeNote: '+10% extra deliverables + full brand voice playbook',
+      assetCount: 95,
+      deliverables: '20 Viral Reels Scripts · 20 Captions · 7 Carousels · 10 Meta/IG Ad Copies + Overlays · 20 WA & IG DM Closing Playbook · 15 CRO Product Desc + IG Bio/Landing Rewrite · 7-Day Flash Sale Kit',
+      bonus: 'FREE Competitor Hook Breakdown + 30-Day Revenue Calendar + Review/Referral Scripts + Luxury PDF',
+      deliveryHours: 24,
+      edgeNote: '2x scripts, ads, CRO copy & 30-day calendar for just ₹500 extra | 24h Express',
       isFocus: false,
-      isRetainer: false
+      isRetainer: false,
+      matrix: {
+        reelsScripts: 20,
+        captions: 20,
+        carousels: 7,
+        paidAds: 10,
+        dmScripts: 20,
+        croDescriptions: 15,
+        flashSaleDays: 7,
+        emailWaFlows: 4,
+        hashtags: 50,
+        competitorBreakdown: true,
+        calendar30Day: true,
+        reviewScripts: true
+      }
     },
-    // --- GLOBAL (USD) — +10% extra volume vs competitors + FREE Hashtag & CTA Bonus ---
-    {
-      id: 'gl-starter',
-      currency: 'USD',
-      name: 'Global Starter',
-      price: 49,
-      assetCount: 20,
-      deliverables: '11 SEO Desc · 9 Hooks',
-      bonus: 'FREE 25 Niche Hashtags',
-      deliveryHours: 48,
-      edgeNote: '+10% extra SEO assets vs $50 US/UK freelancers',
-      isFocus: false,
-      isRetainer: false
-    },
+    // --- GLOBAL MARKET OFFERS (USD — Stripe / Wise / International Payment Link) ---
     {
       id: 'gl-growth',
+      tierKey: 'global_accelerator_99',
       currency: 'USD',
-      name: 'Global Growth',
+      name: 'AI Sales Accelerator Pack',
       price: 99,
-      assetCount: 61,
-      deliverables: '28 SEO Desc · 22 Viral Hooks · 11 DM Scripts',
-      bonus: 'FREE 50 Hashtags + CTA Playbook',
-      deliveryHours: 48,
-      edgeNote: '+10% extra volume + conversion-tested DM scripts',
+      assetCount: 57,
+      deliverables: '15 Viral Reels/Shorts/TikTok Scripts · 15 Captions + 5 Carousels · 5 Direct-Response Paid Ads (PAS/AIDA) · 10 DM & WA Sales-Closing Scripts · 5 CRO Product Desc · 7-Day Flash Sale Kit',
+      bonus: 'FREE Niche Hashtag Clusters + Luxury Copy-Paste PDF + 1-Click Copy Web View',
+      deliveryHours: 24,
+      edgeNote: '24-Hour Express Delivery | High-Velocity Impulse Offer',
       isFocus: true,
-      isRetainer: false
+      isRetainer: false,
+      matrix: {
+        reelsScripts: 15,
+        captions: 15,
+        carousels: 5,
+        paidAds: 5,
+        dmScripts: 10,
+        croDescriptions: 5,
+        flashSaleDays: 7,
+        emailWaFlows: 0,
+        hashtags: 40,
+        competitorBreakdown: false,
+        calendar30Day: false,
+        reviewScripts: false
+      }
     },
     {
       id: 'gl-scale',
+      tierKey: 'global_revenue_os_999',
       currency: 'USD',
-      name: 'Global Scale',
-      price: 199,
-      assetCount: 84,
-      deliverables: '44 Assets · 28 Hooks · Full Funnel',
-      bonus: 'FREE 75 Hashtags + Conversion Copy Audit',
+      name: 'Complete AI Revenue & Growth OS',
+      price: 999,
+      assetCount: 185,
+      deliverables: '30 Viral Reels Scripts · 30 Captions · 15 Carousels · Competitor Spy Teardown · 20 Paid Ads Vault · Full Website/Shopify CRO + 30 Product Desc + FAQs · 14 Email/WA Automated Flows · 25 DM Closing Playbook',
+      bonus: 'FREE Offer Psychology Blueprint + 30-Day Posting & Sales Calendar + UGC/Review Templates + Luxury PDF',
       deliveryHours: 48,
-      edgeNote: '+10% extra funnel assets + full conversion audit',
+      edgeNote: '48-Hour Full Brand Overhaul | Flagship High-Ticket Revenue Operating System',
       isFocus: false,
-      isRetainer: false
+      isRetainer: false,
+      matrix: {
+        reelsScripts: 30,
+        captions: 30,
+        carousels: 15,
+        paidAds: 20,
+        dmScripts: 25,
+        croDescriptions: 30,
+        flashSaleDays: 7,
+        emailWaFlows: 14,
+        hashtags: 75,
+        competitorBreakdown: true,
+        calendar30Day: true,
+        reviewScripts: true
+      }
     }
   ];
 
@@ -92,25 +126,25 @@ export function createInitialState(env = {}) {
     version: 1,
     updatedAt: nowIso,
     targetMarkets: ['IN', 'US', 'UK', 'UAE'],
-    marketNeed: 'D2C brands, Shopify stores, and Instagram boutiques losing 60%+ buyer clicks due to weak product descriptions, generic captions, and slow WhatsApp/DM replies.',
-    trendingFormat: '3-second curiosity hook + benefit-led product story + frictionless WhatsApp/DM keyword CTA.',
-    qualitySpec: 'Under 90 words per pitch/reply, zero robotic AI clichés, crisp deliverables + 48h turnaround, strict British English spelling for UK clients (colour, optimise, catalogue, organisation), natural Hinglish for India.',
-    pricingAnchor: 'Lead with Growth Focus Plan (₹999 INR / $99 USD) highlighting +10% extra copy volume + FREE Hashtags & CTA Bonus Pack + simple 50% advance start.',
+    marketNeed: 'D2C brands, Shopify stores, and Instagram boutiques losing daily orders to weak 3-second Reel hooks, feature-only captions, and ghosted "Price?" DMs.',
+    trendingFormat: 'Pain-point-first personal opener + 2-page Custom Brand Preview PDF (1 Reel Script + 1 Ad/Caption + 2 DM Objection Replies) + 24h express delivery.',
+    qualitySpec: 'Zero robotic spam or fake guarantees. Cold emails strictly 110–160 words; IG/WA DMs under 70 words; replies under 90 words; strict British English for UK; natural Hinglish/Indian English for India.',
+    pricingAnchor: 'Global: $99 AI Sales Accelerator (24h) + $999 Complete AI Revenue OS (48h). India: ₹999 Instant Starter + ₹1,499 Complete Sales-Booster Pro (2x volume for +₹500) via instant UPI.',
     contributors: [
       {
         agent: 'Global Market Analyst Agent',
         status: 'ACTIVE',
-        insight: 'India D2C skincare/ethnic wear & US/UK Shopify stores convert fastest on 48h turnkey copy bundles.'
+        insight: 'IST 10 PM–6 AM targets US/UK/UAE ($99/$999 via Stripe/Wise); IST 9 AM–6 PM targets India D2C/local brands (₹999/₹1,499 via Instant UPI).'
       },
       {
         agent: 'Competitor Spy Agent',
         status: 'ACTIVE',
-        insight: 'Market averages 15 desc at ₹1,000 / 25 desc at $100 with no WA scripts. Our +10% volume + FREE hashtag/CTA pack wins price comparisons.'
+        insight: 'Diagnoses each lead\'s exact brand observation + 2–3 conversion leaks before outreach so every pitch feels founder-to-founder.'
       },
       {
         agent: 'Quality Director Agent',
         status: 'ACTIVE',
-        insight: 'Enforcing <90-word zero-confusion replies, UK British spelling guard, and 1 clear CTA per message.'
+        insight: 'Enforces 100% AI-generated full-funnel scripts/copy packaged into Luxury Copy-Paste-Friendly PDFs + 1-Click Copy Web View.'
       }
     ]
   };
@@ -120,56 +154,56 @@ export function createInitialState(env = {}) {
       id: 'exec-hunter',
       order: 1,
       name: '1. Hunter Agent',
-      channel: 'Multi-Country Lead Discovery + Website Contact Extractor',
+      channel: 'Multi-Country Lead Discovery + Pre-Pitch Pain-Point Diagnosis',
       status: 'ACTIVE',
       syncedDirectiveId: initialDirective.id,
       runsToday: 14,
       lastRunAt: nowIso,
-      outputSummary: 'Qualified 14 high-intent D2C & boutique leads across IN, US, UK, UAE.'
+      outputSummary: 'Qualified 14 high-intent brands with structured brand observations & revenue-leak briefs.'
     },
     {
       id: 'exec-sample',
       order: 2,
       name: '2. Sample Maker',
-      channel: 'Instant Niche Mini-Sample Generator (Hinglish / US / UK)',
+      channel: '2-Page Custom Preview PDF + Mini-Sample Generator (Hinglish / US / UK)',
       status: 'ACTIVE',
       syncedDirectiveId: initialDirective.id,
       runsToday: 11,
       lastRunAt: nowIso,
-      outputSummary: 'Generated 11 tailored 2-desc + 2-hook micro-samples enforcing UK/Hinglish tone.'
+      outputSummary: 'Generated 11 tailored 2-page Custom Preview PDFs (1 Reel Script + 1 Ad + 2 DM Replies).'
     },
     {
       id: 'exec-sender',
       order: 3,
       name: '3. Auto-Sender',
-      channel: 'Multi-Inbox Safe Cold Email Rotation (Spintax + HTTPS Relay)',
+      channel: 'Multi-Inbox Pain-Point Cold Email Rotation (2-Page PDF Attached + HTTPS Relay)',
       status: 'ACTIVE',
       syncedDirectiveId: initialDirective.id,
       runsToday: 28,
       lastRunAt: nowIso,
-      outputSummary: 'Dispatched 28 unique spintax emails; routed Meta cold leads strictly to Manual Queue.'
+      outputSummary: 'Dispatched 28 pain-point-first emails (110–160 words) with attached 2-page Custom Preview PDFs.'
     },
     {
       id: 'exec-followup',
       order: 4,
-      name: '4. Follow-Up Bot (Day 2 / 4 / 7)',
-      channel: 'Non-Spammy Value Follow-Ups & Stalled Lead Auto-Heal',
+      name: '4. Follow-Up Bot (+6h / +18h / +30h)',
+      channel: '3-Step Value-Add Follow-Ups (DM Script -> Competitor Hook -> Polite Urgency)',
       status: 'ACTIVE',
       syncedDirectiveId: initialDirective.id,
       runsToday: 9,
       lastRunAt: nowIso,
-      outputSummary: 'Queued Day 2 & Day 4 value nudges; skipped opted-out and closed leads.'
+      outputSummary: 'Dispatched value-add DM scripts & competitor hook insights; zero robotic "just checking in".'
     },
     {
       id: 'exec-closer',
       order: 5,
       name: '5. AI Closer',
-      channel: 'Live Hinglish/English Negotiation + 50% Advance UPI/Razorpay',
+      channel: 'Live Hinglish/English Negotiation + Dynamic Custom Add-On Upsell + Hot-Lead Pinning',
       status: 'ACTIVE',
       syncedDirectiveId: initialDirective.id,
       runsToday: 7,
       lastRunAt: nowIso,
-      outputSummary: 'Handled price & sample objections under 90 words with clear 50% advance step.'
+      outputSummary: 'Closed deals & auto-quoted custom add-on upgrades (extra SKUs, bilingual Hindi, funnels).'
     },
     {
       id: 'exec-review',
@@ -266,9 +300,22 @@ export function createInitialState(env = {}) {
       currency: 'INR',
       language: 'hinglish',
       britishEnglish: false,
-      planId: 'in-growth',
+      planId: 'in-scale',
       status: 'Pending',
       stage: 1,
+      isHotLead: false,
+      hotLeadReason: '',
+      customAddons: [],
+      painPointBrief: {
+        brand_observation: 'Loved Aarav Botanicals clean saffron serum & Kumkumadi reels — strong studio visuals.',
+        revenue_leaks: [
+          'Reels open with slow product pans instead of a 3-second scroll-stopper hook causing early swipe-aways.',
+          'Comments asking "Price?" go unanswered or get a plain price without trust/COD objection handling.',
+          'No 7-day WhatsApp broadcast / flash-sale story push to convert warm followers.'
+        ],
+        tailored_angle: 'Turn their existing product clips into 20 high-retention Hinglish Reel scripts + 20 WhatsApp DM closers in 24h.',
+        competitor_hook_insight: 'Top Indian Ayurvedic D2C brands open with "90% log skincare mein ye 1 galti karte hain" + Comment PRICE trigger.'
+      },
       lastClientReply: '',
       lastAiReply: '',
       createdAt: nowIso,
@@ -285,10 +332,22 @@ export function createInitialState(env = {}) {
       currency: 'INR',
       language: 'hinglish',
       britishEnglish: false,
-      planId: 'in-growth',
+      planId: 'in-scale',
       status: 'Negotiating',
       stage: 4,
-      lastClientReply: 'Price zyada hai, ₹499 wala chahiye ya pehle sample dikhao.',
+      isHotLead: true,
+      hotLeadReason: 'Active price/sample inquiry on WhatsApp',
+      customAddons: [],
+      painPointBrief: {
+        brand_observation: 'Saw Kora Loom Jaipur festive handblock cotton suits — super crisp drape photography.',
+        revenue_leaks: [
+          'Captions list fabric specs instead of festive urgency & buyer scarcity triggers.',
+          'Buyers asking "Price?" or "Mehnga hai" drop off without structured objection-handling replies.'
+        ],
+        tailored_angle: '24-hour Complete AI Sales-Booster Pro Pack (₹1,499) with 20 Reel scripts, 10 Meta ads & 20 WhatsApp closing replies.',
+        competitor_hook_insight: 'Leading Jaipur ethnic boutiques pair 3-second styling transition hooks with instant WhatsApp COD scripts.'
+      },
+      lastClientReply: 'Price zyada hai, ₹999 wala chahiye ya pehle sample dikhao.',
       lastAiReply: '',
       createdAt: nowIso,
       updatedAt: nowIso
@@ -307,6 +366,18 @@ export function createInitialState(env = {}) {
       planId: 'gl-growth',
       status: 'Pending',
       stage: 1,
+      isHotLead: false,
+      hotLeadReason: '',
+      customAddons: [],
+      painPointBrief: {
+        brand_observation: 'Admired Mayfair Linen Co. coastal-colour organic bedding showcase — refined British aesthetic.',
+        revenue_leaks: [
+          'Product captions highlight thread count rather than sleep transformation and clear urgency CTAs.',
+          'No retargeting PAS/AIDA paid ads or structured DM objection replies for high-ticket shoppers.'
+        ],
+        tailored_angle: '24h AI Sales Accelerator Pack ($99) in authentic British English with 15 Reel scripts, 5 paid ads & 10 DM closers.',
+        competitor_hook_insight: 'Top UK home boutiques lead with tactile "hotel bed at home in 30 seconds" hooks + retargeting carousels.'
+      },
       lastClientReply: '',
       lastAiReply: '',
       createdAt: nowIso,
@@ -326,6 +397,18 @@ export function createInitialState(env = {}) {
       planId: 'gl-growth',
       status: 'Sent',
       stage: 2,
+      isHotLead: false,
+      hotLeadReason: '',
+      customAddons: [],
+      painPointBrief: {
+        brand_observation: 'Checked out Velour Glow Studio lip-oil shade drops — great packaging and clean UGC.',
+        revenue_leaks: [
+          'Short-form clips lack a sharp 3-second curiosity hook and on-screen CTA overlay.',
+          'No 7-day flash sale story sequence or abandoned-cart recovery copy.'
+        ],
+        tailored_angle: '24h AI Sales Accelerator Pack ($99) unlocking 15 TikTok/Reel scripts, 5 paid ads & 7-day flash sale kit.',
+        competitor_hook_insight: 'Fast-growing US beauty brands use 3-second "shade-test myth-buster" hooks + comment-to-DM flows.'
+      },
       lastClientReply: '',
       lastAiReply: '',
       createdAt: nowIso,
@@ -345,6 +428,18 @@ export function createInitialState(env = {}) {
       planId: 'gl-scale',
       status: 'Pending',
       stage: 1,
+      isHotLead: false,
+      hotLeadReason: '',
+      customAddons: [],
+      painPointBrief: {
+        brand_observation: 'Noticed Al Noor Oud Atelier signature royal oud bottles — standout luxury presentation.',
+        revenue_leaks: [
+          'High-intent Dubai buyers ask price in DMs and go cold without luxury objection-handling scripts.',
+          'No full-funnel email/WhatsApp VIP drop flows or 20-angle paid ads vault.'
+        ],
+        tailored_angle: '48h Complete AI Revenue & Growth OS ($999) covering 30 Reel scripts, 20 ads, full CRO copy & 14 automated flows.',
+        competitor_hook_insight: 'Luxury UAE fragrance houses pair "12-hour sillage test" hooks with VIP WhatsApp concierge scripts.'
+      },
       lastClientReply: '',
       lastAiReply: '',
       createdAt: nowIso,
@@ -631,6 +726,9 @@ export function createInitialState(env = {}) {
       agencyName: env.AGENCY_NAME || 'Content Studio',
       upiId: env.DEFAULT_UPI_ID || 'contentstudio@upi',
       razorpayLinkBase: 'https://rzp.io/l/content-studio',
+      stripeLinkBase: env.STRIPE_PAYMENT_LINK_URL || '',
+      wiseLinkBase: env.WISE_PAYMENT_LINK_URL || '',
+      marketMode: env.DEFAULT_MARKET_MODE || 'AUTO_TIMEZONE',
       activeCurrency: 'INR',
       appMode: env.DEFAULT_APP_MODE === 'live' ? 'live' : 'demo', // 'demo' (TRY / DEMO MODE) | 'live' (LIVE MODE)
       fxUsdToInr: env.DEFAULT_FX_USD_TO_INR || 85,
@@ -658,10 +756,11 @@ export function createInitialState(env = {}) {
       autoReplyEnabled: env.AUTOPILOT_AUTO_REPLY !== false,
       intervalMinutes: env.AUTOPILOT_INTERVAL_MINUTES || 15,
       batchSizePerRun: env.AUTOPILOT_BATCH_SIZE || 3,
+      huntCursor: 0,
       lastRunAt: null,
       lastHuntAt: null,
       lastCapResetDate: nowIso.slice(0, 10),
-      lastRunSummary: 'Auto-Pilot ready. Connect email relay + turn Auto-Pilot ON to automatically hunt real leads, send emails, follow up, and deliver client demos.',
+      lastRunSummary: 'Auto-Pilot ready. Connect email relay + turn Auto-Pilot ON to automatically hunt real leads, send pain-point pitches with 2-page PDF previews, follow up, and deliver client packs.',
       totalAutoSent: 0,
       totalFollowUpsSent: 0,
       totalAutoHunted: 0

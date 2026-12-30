@@ -99,10 +99,21 @@ export function recordDealWon(state, {
   const normHandle = normalizeHandle(resolvedHandle);
   const nowIso = new Date().toISOString();
 
+  const mergedAddonsMap = new Map();
+  for (const addon of [...(lead?.customAddons || []), ...(Array.isArray(lead?.custom_addons) ? lead.custom_addons : [])]) {
+    if (addon?.key) mergedAddonsMap.set(addon.key, addon);
+  }
+  const mergedAddons = [...mergedAddonsMap.values()];
+  const effectivePrice = safeNumber(lead?.customUpgradePrice, 0, { min: 0 }) > plan.price
+    ? safeNumber(lead.customUpgradePrice, plan.price, { min: 1 })
+    : plan.price;
+  const addonSummary = mergedAddons.length > 0 ? ` + Add-Ons: ${mergedAddons.map((a) => a.label).join(', ')}` : '';
+
   if (lead) {
     lead.status = 'Closed Won';
     lead.stage = 5;
     lead.planId = plan.id;
+    lead.isHotLead = false;
     lead.updatedAt = nowIso;
   }
 
@@ -111,9 +122,17 @@ export function recordDealWon(state, {
     existing.name = resolvedName;
     existing.planId = plan.id;
     existing.planName = plan.name;
-    existing.price = plan.price;
+    existing.price = effectivePrice;
     existing.currency = plan.currency;
-    existing.deliverables = `${plan.deliverables} + ${plan.bonus}`;
+    existing.deliverables = `${plan.deliverables} + ${plan.bonus}${addonSummary}`;
+    if (mergedAddons.length > 0) {
+      const existingMap = new Map((existing.customAddons || []).map((a) => [a.key, a]));
+      for (const a of mergedAddons) existingMap.set(a.key, a);
+      existing.customAddons = [...existingMap.values()];
+    }
+    if (lead?.painPointBrief && !existing.painPointBrief) {
+      existing.painPointBrief = lead.painPointBrief;
+    }
     if (resolvedEmail && !existing.clientEmail) existing.clientEmail = resolvedEmail;
     if (!existing.portalToken) existing.portalToken = crypto.randomBytes(12).toString('hex');
     if (advancePaid) existing.advancePaid = true;
@@ -140,8 +159,10 @@ export function recordDealWon(state, {
     market: market || lead?.market || (plan.currency === 'INR' ? 'IN' : 'US'),
     planId: plan.id,
     planName: plan.name,
-    price: plan.price,
-    deliverables: `${plan.deliverables} + ${plan.bonus}`,
+    price: effectivePrice,
+    deliverables: `${plan.deliverables} + ${plan.bonus}${addonSummary}`,
+    customAddons: mergedAddons,
+    painPointBrief: lead?.painPointBrief || null,
     progress: finalPaid ? 100 : 0,
     advancePaid: Boolean(advancePaid),
     finalPaid: Boolean(finalPaid),

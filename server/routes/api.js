@@ -10,6 +10,7 @@ import {
 import {
   buildInstantSample,
   buildOutreachPitch,
+  ensureLeadPainPointBrief,
   findPlanOrFocus,
   generateCoachReply
 } from '../services/aiCoach.js';
@@ -31,7 +32,7 @@ import {
   runExecutionAgent,
   runParallelHunt
 } from '../services/agentsEngine.js';
-import { runLiveLeadHunt } from '../services/leadHunter.js';
+import { diagnoseLeadPainPoints, runLiveLeadHunt } from '../services/leadHunter.js';
 import {
   buildClientPortalUrl,
   ensureClientPortalFields,
@@ -51,9 +52,18 @@ import {
   setReelsApproval
 } from '../services/reelsGuard.js';
 import {
+  buildTwoPagePreviewPack,
   formatDeliveryPackAsMarkdown,
   runServiceFulfillmentAgent
 } from '../services/fulfillmentAgent.js';
+import {
+  resolveActiveMarketWindow,
+  resolvePaymentConfigForMarket
+} from '../services/marketScheduler.js';
+import {
+  generateLuxuryVectorPdfBuffer,
+  renderLuxuryCopyViewHtml
+} from '../services/pdfGenerator.js';
 import {
   processInstagramCommentWebhook,
   processNewLeadWebhook,
@@ -71,9 +81,20 @@ function buildFullPayload(state, env) {
     ? Math.round(state.inboxes.reduce((sum, i) => sum + safeNumber(i.dailyCap, 15, { min: 1 }), 0) / state.inboxes.length)
     : 35;
 
+  const marketWindow = resolveActiveMarketWindow({ marketMode: state.settings?.marketMode || 'AUTO_TIMEZONE' });
+  const inPay = resolvePaymentConfigForMarket({ settings: state.settings, env, currency: 'INR' });
+  const glPay = resolvePaymentConfigForMarket({ settings: state.settings, env, currency: 'USD' });
+  const hotLeadsCount = (state.leads || []).filter((l) => l.isHotLead).length;
+
   return {
     state,
     crmKpis: computeCrmKpis(state),
+    marketWindow,
+    hotLeadsCount,
+    paymentWarnings: {
+      inr: inPay.warning || '',
+      usd: glPay.warning || ''
+    },
     scaleMetrics: calculateScaleMetrics({
       targetClientsPerDay: state.settings.dailyClientGoal,
       conversionRatePct: state.settings.conversionRatePct,
@@ -91,11 +112,15 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
   // Health endpoint for Render / Vercel / Uptime checks
   router.get('/health', (_req, res) => {
     const state = store.getState();
+    const marketWindow = resolveActiveMarketWindow({ marketMode: state.settings?.marketMode || 'AUTO_TIMEZONE' });
     res.json({
       ok: true,
       app: 'Content Studio — Hybrid OS',
+      version: '2.2',
       env: env.NODE_ENV,
       appMode: state.settings?.appMode || 'demo',
+      marketWindow,
+      hotLeadsCount: (state.leads || []).filter((l) => l.isHotLead).length,
       uptimeSeconds: Math.round(process.uptime()),
       directiveId: state.strategyDirective?.id,
       inboxCount: state.inboxes.length,
@@ -110,7 +135,8 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
         totalAutoSent: state.autoPilot?.totalAutoSent || 0,
         totalFollowUpsSent: state.autoPilot?.totalFollowUpsSent || 0,
         totalAutoHunted: state.autoPilot?.totalAutoHunted || 0,
-        lastRunAt: state.autoPilot?.lastRunAt || null
+        lastRunAt: state.autoPilot?.lastRunAt || null,
+        lastRunSummary: state.autoPilot?.lastRunSummary || ''
       },
       reelsLocked: !state.reelsGrowth.approved,
       integrations: getIntegrationStatus(env)
@@ -227,6 +253,8 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       'RAZORPAY_KEY_ID',
       'RAZORPAY_KEY_SECRET',
       'RAZORPAY_WEBHOOK_SECRET',
+      'STRIPE_PAYMENT_LINK_URL',
+      'WISE_PAYMENT_LINK_URL',
       'META_VERIFY_TOKEN',
       'META_APP_SECRET',
       'META_IG_ACCESS_TOKEN',
@@ -254,7 +282,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     });
   });
 
-  // Update agency settings & Global Mode (Live vs Try/Demo)
+  // Update agency settings, Dual-Market Scheduler & Global Mode (Live vs Try/Demo)
   router.put('/settings', (req, res) => {
     const body = req.body || {};
     const state = store.update((s) => {
@@ -266,6 +294,17 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       }
       if (typeof body.razorpayLinkBase === 'string' && body.razorpayLinkBase.trim()) {
         s.settings.razorpayLinkBase = body.razorpayLinkBase.trim().slice(0, 200);
+      }
+      if (typeof body.stripeLinkBase === 'string') {
+        s.settings.stripeLinkBase = body.stripeLinkBase.trim().slice(0, 240);
+      }
+      if (typeof body.wiseLinkBase === 'string') {
+        s.settings.wiseLinkBase = body.wiseLinkBase.trim().slice(0, 240);
+      }
+      if (['AUTO_TIMEZONE', 'GLOBAL_USD', 'INDIA_UPI'].includes(String(body.marketMode || '').toUpperCase())) {
+        s.settings.marketMode = String(body.marketMode).toUpperCase();
+        if (s.settings.marketMode === 'GLOBAL_USD') s.settings.activeCurrency = 'USD';
+        if (s.settings.marketMode === 'INDIA_UPI') s.settings.activeCurrency = 'INR';
       }
       if (['INR', 'USD'].includes(body.activeCurrency)) {
         s.settings.activeCurrency = body.activeCurrency;
@@ -463,6 +502,10 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
         planId: plan.id,
         status: 'Pending',
         stage: 1,
+        isHotLead: Boolean(body.isHotLead),
+        hotLeadReason: String(body.hotLeadReason || '').slice(0, 100),
+        customAddons: Array.isArray(body.customAddons) ? body.customAddons : [],
+        painPointBrief: null,
         lastClientReply: '',
         lastAiReply: '',
         isDemo: false,
@@ -470,12 +513,81 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
         createdAt: nowIso,
         updatedAt: nowIso
       };
+      lead.painPointBrief = ensureLeadPainPointBrief(lead);
       s.leads.unshift(lead);
       return { ok: true, lead };
     });
 
     if (!result.ok) return res.status(result.status).json(result);
     res.status(201).json({ ok: true, lead: result.lead, ...buildFullPayload(store.getState(), env) });
+  });
+
+  // 2-Page Custom Brand Preview PDF for any Manual/Hunted Lead (1-click download/attach)
+  router.get('/leads/:id/preview.pdf', async (req, res) => {
+    const state = store.getState();
+    const lead = state.leads.find((l) => l.id === req.params.id);
+    if (!lead) return res.status(404).json({ ok: false, error: 'Lead not found.' });
+    try {
+      const plan = findPlanOrFocus(state.plans, lead.planId, lead.currency);
+      const previewPack = buildTwoPagePreviewPack({ lead, plan, directive: state.strategyDirective });
+      const pdfBuf = await generateLuxuryVectorPdfBuffer({ pkg: previewPack, mode: 'preview', settings: state.settings });
+      const safeFile = String(lead.name || 'lead').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'lead';
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `inline; filename="${safeFile}-2page-preview.pdf"`);
+      return res.status(200).send(pdfBuf);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err?.message || 'Failed to generate lead preview PDF.' });
+    }
+  });
+
+  // On-demand Revenue-Leak Pain-Point Diagnosis for any lead
+  router.post('/leads/:id/diagnose', async (req, res) => {
+    const state = store.getState();
+    const lead = state.leads.find((l) => l.id === req.params.id);
+    if (!lead) return res.status(404).json({ ok: false, error: 'Lead not found.' });
+    const sessionApiKey = String(req.get('x-gemini-key') || '').trim();
+    const effectiveEnv = sessionApiKey ? { ...env, GEMINI_API_KEY: sessionApiKey } : env;
+    const brief = await diagnoseLeadPainPoints({
+      name: lead.name,
+      niche: lead.niche,
+      website: lead.website || '',
+      description: lead.businessSummary || '',
+      market: lead.market || 'IN',
+      hasInstagram: lead.channel?.includes('Instagram'),
+      hasWhatsapp: lead.channel?.includes('WhatsApp'),
+      env: effectiveEnv,
+      fetchFn
+    });
+    store.update((s) => {
+      const target = s.leads.find((l) => l.id === lead.id);
+      if (target) {
+        target.painPointBrief = brief;
+        target.updatedAt = new Date().toISOString();
+      }
+    });
+    res.json({ ok: true, painPointBrief: brief, ...buildFullPayload(store.getState(), env) });
+  });
+
+  // Pin / Unpin HOT_LEAD manually (Human Takeover acknowledgement)
+  router.post('/leads/:id/hot-toggle', (req, res) => {
+    const result = store.update((s) => {
+      const lead = s.leads.find((l) => l.id === req.params.id);
+      if (!lead) return { ok: false, status: 404, error: 'Lead not found.' };
+      lead.isHotLead = req.body?.isHotLead !== undefined ? Boolean(req.body.isHotLead) : !lead.isHotLead;
+      if (lead.isHotLead) {
+        lead.hotLeadReason = String(req.body?.reason || lead.hotLeadReason || 'Pinned for Takeover').slice(0, 100);
+        lead.hotLeadAt = new Date().toISOString();
+        const idx = s.leads.indexOf(lead);
+        if (idx > 0) {
+          s.leads.splice(idx, 1);
+          s.leads.unshift(lead);
+        }
+      }
+      lead.updatedAt = new Date().toISOString();
+      return { ok: true, lead };
+    });
+    if (!result.ok) return res.status(result.status).json(result);
+    res.json({ ok: true, lead: result.lead, ...buildFullPayload(store.getState(), env) });
   });
 
   router.put('/leads/:id', (req, res) => {
@@ -522,7 +634,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     res.json({ ok: true, ...buildFullPayload(store.getState(), env) });
   });
 
-  // Live Gemini API + Automatic Zero-Cost Negotiation Engine Fallback
+  // Live Gemini API + Automatic Zero-Cost Negotiation Engine Fallback (with Custom Add-On Upsell & Hot-Lead Pinning!)
   router.post('/ai/coach', async (req, res) => {
     const body = req.body || {};
     const state = store.getState();
@@ -540,7 +652,6 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       )
     };
 
-    // Never store user-entered API key on server; accept only transient request header or env var
     const sessionApiKey = String(req.get('x-gemini-key') || '').trim();
     const effectiveApiKey = sessionApiKey || env.GEMINI_API_KEY;
 
@@ -549,6 +660,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       clientReply: body.clientReply || '',
       plans: state.plans,
       settings: state.settings,
+      env,
       directive: state.strategyDirective,
       apiKey: effectiveApiKey,
       model: env.GEMINI_MODEL,
@@ -560,13 +672,41 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       store.update((s) => {
         const l = s.leads.find((item) => item.id === existingLead.id);
         if (l) {
+          const nowIso = new Date().toISOString();
           l.lastClientReply = String(body.clientReply || '');
           l.lastAiReply = coachResult.reply;
           l.stage = coachResult.stage;
           if (l.status === 'Pending' || l.status === 'Sent') {
             l.status = 'Negotiating';
           }
-          l.updatedAt = new Date().toISOString();
+          // Persist Custom Add-Ons & Upgrade Quote automatically for PDF fulfillment!
+          if (Array.isArray(coachResult.customAddons) && coachResult.customAddons.length > 0) {
+            const map = new Map((l.customAddons || []).map((a) => [a.key, a]));
+            for (const a of coachResult.customAddons) map.set(a.key, a);
+            l.customAddons = [...map.values()];
+            if (coachResult.suggestedUpgradePrice) {
+              l.customUpgradePrice = coachResult.suggestedUpgradePrice;
+            }
+            const linkedCrm = s.crmClients.find((c) => normalizeHandle(c.handle) === normalizeHandle(l.handle));
+            if (linkedCrm) {
+              linkedCrm.customAddons = [...l.customAddons];
+              if (coachResult.suggestedUpgradePrice) linkedCrm.price = coachResult.suggestedUpgradePrice;
+            }
+          }
+          // Pin HOT_LEAD to top on positive reply / price inquiry / add-on request
+          if (coachResult.isHotLead) {
+            l.isHotLead = true;
+            l.hotLeadReason = coachResult.hotLeadReason || 'Active Reply';
+            l.hotLeadAt = nowIso;
+            const idx = s.leads.indexOf(l);
+            if (idx > 0) {
+              s.leads.splice(idx, 1);
+              s.leads.unshift(l);
+            }
+          } else if (coachResult.intent === 'not_interested') {
+            l.isHotLead = false;
+          }
+          l.updatedAt = nowIso;
         }
         const closerAgent = s.executionAgents.find((a) => a.id === 'exec-closer');
         if (closerAgent) {
@@ -1265,13 +1405,16 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     res.json({ ok: true, client: result.client, portalUrl: result.portalUrl, ...buildFullPayload(store.getState(), env) });
   });
 
-  // Dedicated 7. Service Fulfillment AI Agent: builds complete deliverables from customer description
+  // Dedicated 7. Service Fulfillment AI Agent: builds complete V2.2 Full-Funnel Suite + Custom Add-Ons
   router.post('/agents/fulfill', async (req, res) => {
     const body = req.body || {};
     const state = store.getState();
     const crmClient = body.clientId ? state.crmClients.find((c) => c.id === body.clientId) : null;
     const sessionApiKey = String(req.get('x-gemini-key') || '').trim();
     const effectiveApiKey = sessionApiKey || env.GEMINI_API_KEY;
+    const mergedAddons = Array.isArray(body.customAddons)
+      ? body.customAddons
+      : (Array.isArray(crmClient?.customAddons) ? crmClient.customAddons : []);
 
     const result = await runServiceFulfillmentAgent({
       client: crmClient,
@@ -1286,6 +1429,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       directive: state.strategyDirective,
       language: body.language || (crmClient?.market === 'UK' ? 'english_uk' : crmClient?.currency === 'USD' ? 'english_us' : 'hinglish'),
       britishEnglish: Boolean(body.britishEnglish || crmClient?.market === 'UK' || body.language === 'english_uk'),
+      customAddons: mergedAddons,
       apiKey: effectiveApiKey,
       model: env.GEMINI_MODEL,
       timeoutMs: Math.max(env.GEMINI_TIMEOUT_MS, 15000),
@@ -1300,6 +1444,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
         if (target) {
           ensureClientPortalFields(target);
           target.clientBrief = String(body.clientBrief || target.clientBrief || '').trim().slice(0, 2000);
+          if (mergedAddons.length > 0) target.customAddons = mergedAddons;
           target.deliveryPackage = result.package;
           target.progress = Math.max(safeNumber(target.progress, 0), 85);
           if (target.advancePaid && !target.finalPaid) target.fulfillmentStage = 'demo_sent';
@@ -1311,7 +1456,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
         agent.runsToday = safeNumber(agent.runsToday, 0, { min: 0 }) + 1;
         agent.syncedDirectiveId = s.strategyDirective.id;
         agent.lastRunAt = new Date().toISOString();
-        agent.outputSummary = `[${s.strategyDirective.id}] Built ${result.package.counts.descriptions} desc, ${result.package.counts.captionsAndHooks} hooks, ${result.package.counts.salesScripts} scripts & ${result.package.counts.hashtags} hashtags for ${result.package.clientName}.`;
+        agent.outputSummary = `[${s.strategyDirective.id}] Built V2.2 Pack (${result.package.counts.reelsScripts} reels, ${result.package.counts.paidAds} ads, ${result.package.counts.dmScripts} DM scripts, ${result.package.counts.croDescriptions} CRO desc${result.package.counts.customAddonsCount ? ` + ${result.package.counts.customAddonsCount} add-ons` : ''}) for ${result.package.clientName}.`;
       }
     });
 
@@ -1333,6 +1478,103 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${safeFile}-content-studio-delivery.md"`);
     res.send(md);
+  });
+
+  // 2-Page Custom Brand Preview PDF for any CRM Client
+  router.get('/crm/:id/preview.pdf', async (req, res) => {
+    const state = store.getState();
+    const client = state.crmClients.find((c) => c.id === req.params.id);
+    if (!client) return res.status(404).json({ ok: false, error: 'CRM client not found.' });
+    try {
+      const plan = findPlanOrFocus(state.plans, client.planId, client.currency);
+      const previewPack = buildTwoPagePreviewPack({ lead: client, plan, directive: state.strategyDirective });
+      const pdfBuf = await generateLuxuryVectorPdfBuffer({ pkg: previewPack, client, mode: 'preview', settings: state.settings });
+      const safeFile = String(client.name || 'client').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'client';
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `inline; filename="${safeFile}-2page-preview.pdf"`);
+      return res.status(200).send(pdfBuf);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err?.message || 'Failed to render CRM preview PDF.' });
+    }
+  });
+
+  // Full Luxury Copy-Paste-Friendly Vector PDF for any CRM Client (auto-builds if not yet generated)
+  router.get('/crm/:id/pack.pdf', async (req, res) => {
+    const state = store.getState();
+    const client = state.crmClients.find((c) => c.id === req.params.id);
+    if (!client) return res.status(404).json({ ok: false, error: 'CRM client not found.' });
+    try {
+      if (!client.deliveryPackage) {
+        const plan = findPlanOrFocus(state.plans, client.planId, client.currency);
+        const fulfilled = await runServiceFulfillmentAgent({
+          client,
+          clientName: client.name,
+          niche: client.niche || 'D2C Brand',
+          clientBrief: client.clientBrief || `${client.name} (${client.niche || 'D2C Brand'}) — ${plan.name}`,
+          planId: plan.id,
+          plans: state.plans,
+          currency: client.currency,
+          directive: state.strategyDirective,
+          language: client.market === 'UK' ? 'english_uk' : client.currency === 'USD' ? 'english_us' : 'hinglish',
+          britishEnglish: client.market === 'UK',
+          customAddons: client.customAddons || [],
+          apiKey: ''
+        });
+        if (fulfilled.ok && fulfilled.package) {
+          client.deliveryPackage = fulfilled.package;
+          store.update(() => {});
+        }
+      }
+      const pdfBuf = await generateLuxuryVectorPdfBuffer({
+        pkg: client.deliveryPackage,
+        client,
+        mode: 'full',
+        settings: state.settings
+      });
+      const safeFile = String(client.name || 'client').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'client';
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeFile}-sales-booster-pack.pdf"`);
+      return res.status(200).send(pdfBuf);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err?.message || 'Failed to generate Luxury PDF.' });
+    }
+  });
+
+  // Companion 1-Click Copy Web View (Full Unlocked Agency/Client Copy View)
+  router.get('/crm/:id/copy-view', async (req, res) => {
+    const state = store.getState();
+    const client = state.crmClients.find((c) => c.id === req.params.id);
+    if (!client) return res.status(404).send('<h1>Client not found</h1>');
+    if (!client.deliveryPackage) {
+      const plan = findPlanOrFocus(state.plans, client.planId, client.currency);
+      const fulfilled = await runServiceFulfillmentAgent({
+        client,
+        clientName: client.name,
+        niche: client.niche || 'D2C Brand',
+        clientBrief: client.clientBrief || `${client.name} (${client.niche || 'D2C Brand'}) — ${plan.name}`,
+        planId: plan.id,
+        plans: state.plans,
+        currency: client.currency,
+        directive: state.strategyDirective,
+        language: client.market === 'UK' ? 'english_uk' : client.currency === 'USD' ? 'english_us' : 'hinglish',
+        britishEnglish: client.market === 'UK',
+        customAddons: client.customAddons || [],
+        apiKey: ''
+      });
+      if (fulfilled.ok && fulfilled.package) {
+        client.deliveryPackage = fulfilled.package;
+        store.update(() => {});
+      }
+    }
+    const html = renderLuxuryCopyViewHtml({
+      pkg: client.deliveryPackage,
+      client,
+      pdfUrl: `/api/crm/${encodeURIComponent(client.id)}/pack.pdf`,
+      isUnlocked: true,
+      settings: state.settings
+    });
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.status(200).send(html);
   });
 
   router.delete('/crm/:id', (req, res) => {

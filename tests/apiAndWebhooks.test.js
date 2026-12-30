@@ -122,7 +122,10 @@ test('2. Full Lead -> AI Coach -> Deal Won (Zero Duplicates) -> Agent #7 Fulfill
       }
     });
     assert.equal(fulfill.status, 200);
-    assert.equal(fulfill.json.package.counts.descriptions, 17);
+    assert.equal(fulfill.json.package.counts.descriptions, 5);
+    assert.equal(fulfill.json.package.counts.reelsScripts, 10);
+    assert.equal(fulfill.json.package.counts.paidAds, 5);
+    assert.equal(fulfill.json.package.counts.salesScripts, 10);
     const updatedClient = fulfill.json.state.crmClients.find((c) => c.id === crmClientId);
     assert.ok(updatedClient.progress >= 85);
     assert.ok(updatedClient.deliveryPackage);
@@ -306,7 +309,7 @@ test('5. Clear Demo Data wipes all starter samples/counters while preserving set
     assert.equal(st.inboxes[0].email, 'myreal@agency.in');
     assert.equal(st.crmClients.length, 1);
     assert.equal(st.crmClients[0].name, 'Real Client Co');
-    assert.ok(st.plans.length >= 6);
+    assert.ok(st.plans.length >= 4);
   } finally {
     server.close();
   }
