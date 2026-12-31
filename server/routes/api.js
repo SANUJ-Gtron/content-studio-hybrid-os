@@ -109,6 +109,23 @@ function buildFullPayload(state, env) {
 export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
   const router = express.Router();
 
+  // Express 4 async-safety guard: catches any thrown/rejected promise in ALL routes cleanly as JSON (zero process crashes)
+  for (const method of ['get', 'post', 'put', 'delete', 'patch']) {
+    const orig = router[method].bind(router);
+    router[method] = (pathArg, ...handlers) => orig(
+      pathArg,
+      ...handlers.map((fn) => (typeof fn === 'function' && fn.length < 4
+        ? (req, res, next) => {
+            try {
+              return Promise.resolve(fn(req, res, next)).catch(next);
+            } catch (syncErr) {
+              return next(syncErr);
+            }
+          }
+        : fn))
+    );
+  }
+
   // Health endpoint for Render / Vercel / Uptime checks
   router.get('/health', (_req, res) => {
     const state = store.getState();

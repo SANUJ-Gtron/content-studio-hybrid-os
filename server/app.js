@@ -68,8 +68,9 @@ export function createApp({ env: customEnv = null, store: customStore = null, in
   });
 
   // Centralized error handler (no stack leaks in production)
-  app.use((err, _req, res, _next) => {
+  app.use((err, req, res, _next) => {
     const status = err?.status || 500;
+    console.error(`[API Error] ${req.method} ${req.originalUrl} -> ${status}:`, err?.message || err);
     res.status(status).json({
       ok: false,
       error: env.NODE_ENV === 'production' ? 'Internal server error' : (err?.message || 'Unexpected error')

@@ -77,48 +77,72 @@ export function broadcastCollectiveDirective(state, { focusMarket = 'ALL', custo
  * Executes an independent Layer 2 agent step while strictly consuming the latest Layer 1 directive.
  */
 export function runExecutionAgent(state, agentId) {
-  const agent = state.executionAgents.find((a) => a.id === agentId);
+  const agents = Array.isArray(state?.executionAgents) ? state.executionAgents : [];
+  const agent = agents.find((a) => a.id === agentId);
   if (!agent) return null;
 
-  const directive = state.strategyDirective;
-  agent.syncedDirectiveId = directive.id;
+  const directive = state?.strategyDirective || {
+    id: 'DIR-001',
+    marketNeed: 'High-intent D2C stores needing fast 24h conversion scripts, ads, and DM closers.'
+  };
+  const directiveId = directive.id || 'DIR-001';
+  const marketNeedText = String(directive.marketNeed || 'High-intent D2C brands needing fast conversion copy.');
+
+  agent.syncedDirectiveId = directiveId;
   agent.runsToday = safeNumber(agent.runsToday, 0, { min: 0 }) + 1;
   agent.lastRunAt = new Date().toISOString();
 
-  const lead = state.leads[0];
-  const plan = findPlanOrFocus(state.plans, lead?.planId, lead?.currency || state.settings.activeCurrency);
+  const leads = Array.isArray(state?.leads) ? state.leads : [];
+  const outbox = Array.isArray(state?.emailOutboxQueue) ? state.emailOutboxQueue : [];
+  const activeCurrency = state?.settings?.activeCurrency || 'USD';
+  const lead = leads[0] || outbox[0] || {
+    name: 'Your Target Brand',
+    niche: 'D2C Brand',
+    currency: activeCurrency,
+    market: activeCurrency === 'INR' ? 'IN' : 'US'
+  };
+  const plan = findPlanOrFocus(
+    Array.isArray(state?.plans) ? state.plans : [],
+    lead?.planId,
+    lead?.currency || activeCurrency
+  ) || {
+    name: activeCurrency === 'INR' ? 'Complete AI Sales-Booster Pro Pack' : 'AI Sales Accelerator Pack',
+    price: activeCurrency === 'INR' ? 1499 : 99,
+    currency: activeCurrency
+  };
+  const crmClients = Array.isArray(state?.crmClients) ? state.crmClients : [];
 
   switch (agent.id) {
     case 'exec-hunter':
-      agent.outputSummary = `[${directive.id}] Qualified fresh high-intent leads matching "${directive.marketNeed.slice(0, 68)}..."`;
+      agent.outputSummary = `[${directiveId}] Qualified fresh high-intent leads matching "${marketNeedText.slice(0, 68)}..." (${outbox.filter((e) => e.status === 'PENDING').length} auto-email(s) + ${leads.length} manual DM lead(s) active).`;
       break;
     case 'exec-sample': {
       const sample = buildInstantSample({ lead, plan });
-      agent.outputSummary = `[${directive.id}] Built ${sample.language} mini-sample (${sample.sampleText.slice(0, 72)}...)`;
+      agent.outputSummary = `[${directiveId}] Built ${sample?.language || 'english_us'} mini-sample for ${lead.name || 'Target Brand'} (${String(sample?.sampleText || '').slice(0, 72)}...)`;
       break;
     }
     case 'exec-sender':
-      agent.outputSummary = `[${directive.id}] Dispatched spintax email batch via Multi-Inbox Rotation; Meta cold leads isolated in Manual Queue.`;
+      agent.outputSummary = `[${directiveId}] Dispatched spintax email batch via Multi-Inbox Rotation; Meta cold leads isolated in Manual Queue.`;
       break;
     case 'exec-followup':
-      agent.outputSummary = `[${directive.id}] Scheduled Day 2 / 4 / 7 follow-ups on Sent leads; skipped Closed Won and opted-out contacts.`;
+      agent.outputSummary = `[${directiveId}] Scheduled Day 2 / 4 / 7 follow-ups on Sent leads; skipped Closed Won and opted-out contacts.`;
       break;
     case 'exec-closer':
-      agent.outputSummary = `[${directive.id}] Synced closer prompts to ${plan.name} (${formatMoney(plan.price, plan.currency)}) + 50% advance step.`;
+      agent.outputSummary = `[${directiveId}] Synced closer prompts to ${plan.name} (${formatMoney(plan.price, plan.currency)}) + 50% advance step.`;
       break;
     case 'exec-review': {
-      const readyForReview = state.crmClients.filter((c) => c.progress >= 100).length;
-      agent.outputSummary = `[${directive.id}] Identified ${readyForReview} delivered CRM client(s) ready for 5★ review & referral prompt.`;
+      const readyForReview = crmClients.filter((c) => safeNumber(c.progress, 0) >= 100).length;
+      agent.outputSummary = `[${directiveId}] Identified ${readyForReview} delivered CRM client(s) ready for 5★ review & referral prompt.`;
       break;
     }
     case 'exec-fulfillment': {
-      const pendingPacks = state.crmClients.filter((c) => c.progress < 100).length;
-      const fulfilledPacks = state.crmClients.filter((c) => Boolean(c.deliveryPackage)).length;
-      agent.outputSummary = `[${directive.id}] Ready to build client-brief deliverables (${fulfilledPacks} pack(s) generated, ${pendingPacks} active order(s) in pipeline).`;
+      const pendingPacks = crmClients.filter((c) => safeNumber(c.progress, 0) < 100).length;
+      const fulfilledPacks = crmClients.filter((c) => Boolean(c.deliveryPackage)).length;
+      agent.outputSummary = `[${directiveId}] Ready to build client-brief deliverables (${fulfilledPacks} pack(s) generated, ${pendingPacks} active order(s) in pipeline).`;
       break;
     }
     default:
-      agent.outputSummary = `[${directive.id}] Completed execution cycle.`;
+      agent.outputSummary = `[${directiveId}] Completed execution cycle.`;
   }
 
   return agent;

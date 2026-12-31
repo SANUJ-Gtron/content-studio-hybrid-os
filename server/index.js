@@ -41,6 +41,10 @@ const server = app.listen(env.PORT, host, () => {
   console.log(`Content Studio — Hybrid OS running on http://localhost:${env.PORT} (${env.NODE_ENV})`);
 });
 
+process.on('unhandledRejection', (reason) => {
+  console.error('[Server] Unhandled promise rejection:', reason?.message || reason);
+});
+
 process.on('SIGTERM', () => {
   clearInterval(schedulerTimer);
   server.close(() => process.exit(0));

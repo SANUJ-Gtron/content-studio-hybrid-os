@@ -82,6 +82,7 @@ const ui = {
 };
 
 let appState = null;
+let lastRenderedTab = null;
 
 function playHotLeadChime() {
   try {
@@ -506,6 +507,9 @@ function renderApp() {
   const ribbon = document.getElementById('status-ribbon-content');
   if (ribbon) ribbon.innerHTML = renderStatusRibbon(appState, ui);
 
+  const isTabChange = lastRenderedTab !== ui.activeTab;
+  lastRenderedTab = ui.activeTab;
+
   const main = document.getElementById('main-content');
   if (main) {
     switch (ui.activeTab) {
@@ -518,6 +522,10 @@ function renderApp() {
       case 'plans': main.innerHTML = renderPlansTab(appState, ui); break;
       case 'app': main.innerHTML = renderAppTab(appState, ui); break;
       default: main.innerHTML = renderAnalyticsTab(appState, ui);
+    }
+    if (isTabChange) {
+      const stage = main.querySelector('.tab-stage');
+      if (stage) stage.classList.add('is-tab-entering');
     }
   }
 
@@ -537,11 +545,16 @@ function renderApp() {
   }
 
   syncAmbientBackdrop(ui.activeTab);
-  observeObysReveals();
+  observeObysReveals({ isTabChange });
 }
 
 async function syncCall(path, { method = 'POST', body = {}, includeGeminiKey = false, localMutator = null } = {}) {
-  const res = await apiFetch(path, { method, body, includeGeminiKey });
+  let res = await apiFetch(path, { method, body, includeGeminiKey });
+  // Smoothly recover from brief Render restart 502/503/504 hiccups with one automatic retry
+  if (!res.offline && !res.ok && [502, 503, 504].includes(Number(res.status))) {
+    await new Promise((r) => setTimeout(r, 1400));
+    res = await apiFetch(path, { method, body, includeGeminiKey });
+  }
   if (!res.offline) {
     ui.offlineMode = false;
     if (res.ok && res.state) {
@@ -2532,12 +2545,21 @@ function syncAmbientBackdrop(tab) {
   currentBgUrl = entry.img;
 }
 
-function observeObysReveals() {
+function observeObysReveals({ isTabChange = false } = {}) {
   const main = document.getElementById('main-content');
   if (!main) return;
+  const vh = typeof window !== 'undefined' ? (window.innerHeight || 900) : 900;
   // Auto-enhance every major liquid-glass block across ALL 8 pages with staggered scroll animation
   const candidates = main.querySelectorAll('.card, .kpi-tile, .plan-card, .lead-card, .crm-row-card, .accordion-card, .quickstart-bar');
   candidates.forEach((el, idx) => {
+    if (!isTabChange) {
+      const rect = el.getBoundingClientRect();
+      // Same-tab state update (e.g. clicking Run on an agent): never hide/blink already-visible cards!
+      if (rect.top < vh + 60) {
+        el.classList.add('obys-reveal', 'is-visible', 'is-instant');
+        return;
+      }
+    }
     if (!el.classList.contains('obys-reveal')) {
       el.classList.add('obys-reveal');
       if (!el.style.getPropertyValue('--stagger')) {
@@ -2545,6 +2567,15 @@ function observeObysReveals() {
       }
     }
   });
+
+  // Also ensure any pre-marked .obys-reveal elements already on screen don't blink on same-tab updates
+  if (!isTabChange) {
+    main.querySelectorAll('.obys-reveal:not(.is-visible)').forEach((el) => {
+      if (el.getBoundingClientRect().top < vh + 60) {
+        el.classList.add('is-visible', 'is-instant');
+      }
+    });
+  }
 
   const nodes = main.querySelectorAll('.obys-reveal:not(.is-visible)');
   if (!nodes.length) return;
