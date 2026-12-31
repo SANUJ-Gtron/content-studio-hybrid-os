@@ -251,7 +251,7 @@ export function createInitialState(env = {}) {
       currency: 'USD',
       language: 'english_us',
       britishEnglish: false,
-      niche: 'Shopify Home Goods, Fitness & Beauty',
+      niche: 'Soy Candles, Clean Skincare & Activewear',
       targetPlanId: 'gl-growth',
       channelMix: 'Multi-Inbox Cold Email + LinkedIn Cold DM',
       status: 'RUNNING',

@@ -1,5 +1,10 @@
 import { safeNumber } from '../lib/security.js';
 import { resolvePaymentConfigForMarket } from './marketScheduler.js';
+import {
+  sanitizeBrandName,
+  scrubContactAndJunkText,
+  smartTruncate
+} from './brandScraper.js';
 
 const BRITISH_REPLACEMENTS = [
   [/\bcolors\b/gi, 'colours'],
@@ -294,29 +299,40 @@ export function detectReplyIntent(rawReply) {
 export function ensureLeadPainPointBrief(lead = {}) {
   const existing = lead?.painPointBrief || lead?.pain_point_brief;
   if (existing?.brand_observation && Array.isArray(existing?.revenue_leaks) && existing.revenue_leaks.length > 0) {
-    return existing;
+    return {
+      ...existing,
+      brand_observation: smartTruncate(scrubContactAndJunkText(existing.brand_observation), 220),
+      revenue_leaks: existing.revenue_leaks.map((l) => smartTruncate(scrubContactAndJunkText(l), 180)).filter(Boolean)
+    };
   }
 
-  const brand = lead?.name || 'your brand';
-  const niche = lead?.niche || 'D2C collection';
+  const bp = lead?.brandProfile || lead?.brand_profile || null;
+  const brand = sanitizeBrandName(bp?.brand_name || lead?.name || 'your brand');
+  const niche = smartTruncate(scrubContactAndJunkText(bp?.niche || lead?.niche || 'D2C collection'), 60);
+  const topProd = bp?.products?.[0] || null;
   const isUk = Boolean(lead?.britishEnglish || lead?.market === 'UK' || lead?.language === 'english_uk');
   const isIn = (lead?.market || 'IN') === 'IN' || lead?.currency === 'INR';
 
-  const obs = lead?.businessSummary
-    ? `Noticed ${brand}'s focus on ${String(lead.businessSummary).slice(0, 85)} — standout ${niche} lineup.`
-    : `Checked out ${brand}'s ${niche} page — solid product visuals with clear room to capture more daily orders.`;
+  const cleanSummary = smartTruncate(scrubContactAndJunkText(lead?.businessSummary || ''), 85);
+  const obs = topProd
+    ? `Checked out ${brand}'s ${topProd.name}${topProd.price ? ` (${topProd.price})` : ''} — standout ${niche} lineup.`
+    : cleanSummary.length >= 16
+      ? `Noticed ${brand}'s focus on ${cleanSummary} — standout ${niche} lineup.`
+      : `Checked out ${brand}'s ${niche} store — solid product visuals with clear room to capture more daily orders.`;
 
-  const leaks = isIn
-    ? [
-        `Strong ${niche} visuals, but weak 3-second Reel hooks cause buyers to swipe past before seeing the offer.`,
-        `Prospects comment "Price?" or DM on Instagram/WhatsApp and go cold without structured objection replies.`,
-        `No 7-day WhatsApp broadcast / flash-sale story push or retargeting ad copy to convert warm visitors.`
-      ]
-    : [
-        `Great ${niche} products, but most viewers scroll past Reels in 2 seconds without a sharp scroll-stopper hook.`,
-        `Captions describe features instead of triggering buyer urgency, proof, and a clear CTA.`,
-        `Prospects comment "Price?" or DM and vanish without fast objection-handling and follow-up scripts.`
-      ];
+  const leaks = Array.isArray(bp?.real_revenue_leaks) && bp.real_revenue_leaks.length >= 2
+    ? bp.real_revenue_leaks.slice(0, 3)
+    : (isIn
+        ? [
+            `Strong ${niche} visuals, but weak 3-second Reel hooks cause buyers to swipe past before seeing the offer.`,
+            `Prospects comment "Price?" or DM on Instagram/WhatsApp and go cold without structured objection replies.`,
+            `No 7-day WhatsApp broadcast / flash-sale story push or retargeting ad copy to convert warm visitors.`
+          ]
+        : [
+            `Great ${niche} products, but most viewers scroll past Reels in 2 seconds without a sharp scroll-stopper hook.`,
+            `Captions describe features instead of triggering buyer urgency, proof, and a clear CTA.`,
+            `Prospects comment "Price?" or DM and vanish without fast objection-handling and follow-up scripts.`
+          ]);
 
   const angle = isIn
     ? `Deliver 20 Hinglish/English Reel scripts, 10 Meta ad copies, 20 WA/DM closing scripts & a 7-day flash sale kit for ${brand} in 24 hours.`
@@ -344,10 +360,11 @@ export function buildOutreachPitch({ lead, plan, directive, variantIndex = 0 }) 
   const currency = plan?.currency || lead?.currency || 'INR';
   const isUk = Boolean(lead?.britishEnglish || lead?.market === 'UK' || lead?.language === 'english_uk');
   const isHinglish = lead?.language === 'hinglish' || (currency === 'INR' && !isUk && lead?.language !== 'english_us' && lead?.language !== 'english_global');
-  const brand = lead?.name || 'there';
-  const niche = lead?.niche || 'brand';
+  const bp = lead?.brandProfile || lead?.brand_profile || null;
+  const brand = sanitizeBrandName(bp?.brand_name || lead?.name || 'there');
+  const niche = smartTruncate(scrubContactAndJunkText(bp?.niche || lead?.niche || 'brand'), 50);
   const brief = ensureLeadPainPointBrief(lead);
-  const shortObs = brief.brand_observation.replace(/\.$/, '').slice(0, 88);
+  const shortObs = smartTruncate(brief.brand_observation.replace(/\.$/, ''), 92);
 
   if (isHinglish) {
     const variants = [

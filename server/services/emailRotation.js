@@ -495,13 +495,18 @@ export async function dispatchEmailBatch({
     let emailAttachments = [];
     if (attachPreviewPdf) {
       try {
-        const previewPack = buildTwoPagePreviewPack({ lead: recipient, plan: recPlan, directive });
+        const previewPack = buildTwoPagePreviewPack({
+          lead: recipient,
+          plan: recPlan,
+          directive,
+          brandProfile: recipient.brandProfile || recipient.brand_profile || null
+        });
         const pdfBuf = await generateLuxuryVectorPdfBuffer({
           pkg: previewPack,
           mode: 'preview',
           settings: state.settings
         });
-        const safeSlug = String(recipient.name || 'brand').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'brand';
+        const safeSlug = String(previewPack.clientName || recipient.name || 'brand').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'brand';
         emailAttachments = [{
           filename: `${safeSlug}-2page-sales-preview.pdf`,
           contentType: 'application/pdf',

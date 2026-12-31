@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import { escapeHtml } from '../lib/security.js';
 import { formatMoney } from './aiCoach.js';
+import { smartTruncate } from './brandScraper.js';
+import { cleanDeliverableText, validateAndSanitizeDeliverablePack } from './qualityValidator.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -119,11 +121,12 @@ function drawVectorGoldCrest(doc, cx, cy, size = 48) {
 }
 
 function sanitizePdfText(str = '') {
-  // Keep full UTF-8 Latin + Hindi Devanagari + ₹ + standard typography; strip only non-BMP emoji surrogates unsupported by TTF
-  return String(str ?? '')
+  // Strip raw LaTeX/math syntax, phone/email leaks, duplicated frameworks, markdown **, and non-BMP emojis
+  return cleanDeliverableText(String(str ?? ''))
     .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
     .replace(/\r\n/g, '\n')
     .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
@@ -205,7 +208,7 @@ function collectPackSections(pkg) {
       anchor: 'flows',
       number: '07',
       title: 'FLASH SALE KIT & AUTOMATED REVENUE FLOWS',
-      countLabel: `${v.flashSaleAndFlows.flashSaleDays.length} Sale Days${hasFlows ? ` · ${v.flashSaleAndFlows.emailWaFlows.length} Flows` : ''}`,
+      countLabel: `${v.flashSaleAndFlows.flashSaleDays.length} Sale Days${hasFlows ? ` | ${v.flashSaleAndFlows.emailWaFlows.length} Flows` : ''}`,
       kind: 'flows',
       flashSaleDays: v.flashSaleAndFlows.flashSaleDays || [],
       emailWaFlows: v.flashSaleAndFlows.emailWaFlows || []
@@ -217,7 +220,7 @@ function collectPackSections(pkg) {
       anchor: 'calendar',
       number: '08',
       title: 'COMPETITOR TEARDOWN & 30-DAY CALENDAR',
-      countLabel: 'Audit · 30-Day Plan',
+      countLabel: 'Audit | 30-Day Plan',
       kind: 'calendar',
       data: v.competitorAndCalendar
     });
@@ -252,11 +255,16 @@ function collectPackSections(pkg) {
  *            clickable internal PDF TOC anchors, and running headers/footers (`Page X of Y`).
  */
 export function generateLuxuryVectorPdfBuffer({
-  pkg,
+  pkg: rawPkg,
   client = null,
   mode = 'full',
   settings = {}
 }) {
+  // Always enforce quality validation & sanitization before rendering a single PDF byte!
+  const pkg = rawPkg && !rawPkg.qualityAudit
+    ? validateAndSanitizeDeliverablePack(structuredClone(rawPkg), rawPkg?.brandProfile || client?.brandProfile || null)
+    : rawPkg;
+
   return new Promise((resolve, reject) => {
     const chunks = [];
     const doc = new PDFDocument({
@@ -264,10 +272,10 @@ export function generateLuxuryVectorPdfBuffer({
       margin: 0,
       bufferPages: true,
       info: {
-        Title: `${pkg?.clientName || client?.name || 'Client'} — Content Studio ${mode === 'preview' ? 'Custom Preview' : 'AI Sales-Booster Pack'}`,
-        Author: settings?.agencyName || 'Content Studio',
-        Subject: `${pkg?.planName || 'AI Sales-Booster Growth Pack'} (Copy-Paste Ready)`,
-        Creator: 'Content Studio Hybrid OS V2.2'
+        Title: `${sanitizePdfText(pkg?.clientName || client?.name || 'Client')} — Content Studio ${mode === 'preview' ? 'Custom Preview' : 'AI Sales-Booster Pack'}`,
+        Author: sanitizePdfText(settings?.agencyName || 'Content Studio'),
+        Subject: `${sanitizePdfText(pkg?.planName || 'AI Sales-Booster Growth Pack')} (Copy-Paste Ready)`,
+        Creator: 'Content Studio Hybrid OS V3'
       }
     });
 
@@ -461,7 +469,7 @@ export function generateLuxuryVectorPdfBuffer({
       .fontSize(9.5)
       .fillColor('#9E988A')
       .text(
-        '100% Selectable Copy-Paste Interior  •  Single-Column Mobile-Friendly Reading  •  Confidential',
+        '100% Selectable Copy-Paste Interior  |  Single-Column Mobile-Friendly Reading  |  Confidential',
         marginX,
         760,
         { width: contentW, align: 'center' }
@@ -537,22 +545,24 @@ export function generateLuxuryVectorPdfBuffer({
       hashtagText = '',
       compact = false
     }) {
-      const cardPad = compact ? 9 : 14;
+      const cardPad = compact ? 7.5 : 14;
       const innerW = contentW - cardPad * 2;
-      const copyPadX = compact ? 11 : 13;
-      const copyPadY = compact ? 6 : 11;
-      const bodyFontSize = compact ? 10.5 : 11.2;
-      const bodyLineGap = compact ? 2.4 : 4.8;
+      const copyPadX = compact ? 10 : 13;
+      const copyPadY = compact ? 4.5 : 11;
+      const bodyFontSize = compact ? 9.2 : 11.2;
+      const bodyLineGap = compact ? 1.8 : 4.8;
 
-      const titleH = title ? measureTextH(title, fonts.sansBold, compact ? 10.8 : 11.5, innerW - 115, 2) : 0;
-      const headerH = Math.max(compact ? 19 : 22, titleH + 3);
+      const titleH = title ? measureTextH(title, fonts.sansBold, compact ? 10 : 11.5, innerW - 115, 2) : 0;
+      const headerH = Math.max(compact ? 17 : 22, titleH + 2);
       const tipH = usageTip ? measureTextH(`Tip: ${usageTip}`, fonts.sans, 9.2, innerW, 2) + 4 : 0;
 
       const measuredBlocks = copyBlocks
         .filter((b) => sanitizePdfText(b.text))
         .map((b) => {
-          const cleanText = sanitizePdfText(b.text);
-          const lblH = b.label ? (compact ? 13 : 15) : 0;
+          const cleanText = compact
+            ? sanitizePdfText(b.text).replace(/\n{2,}/g, '\n')
+            : sanitizePdfText(b.text);
+          const lblH = b.label ? (compact ? 11.5 : 15) : 0;
           const txtH = measureTextH(cleanText, fonts.sans, bodyFontSize, innerW - copyPadX * 2, bodyLineGap);
           const boxH = txtH + copyPadY * 2;
           return { label: b.label, text: cleanText, lblH, txtH, boxH };
@@ -560,20 +570,20 @@ export function generateLuxuryVectorPdfBuffer({
 
       let blocksTotalH = 0;
       for (const mb of measuredBlocks) {
-        blocksTotalH += mb.lblH + mb.boxH + (compact ? 5 : 10);
+        blocksTotalH += mb.lblH + mb.boxH + (compact ? 4 : 10);
       }
 
       let hashBoxH = 0;
       const cleanHash = sanitizePdfText(hashtagText);
       if (cleanHash) {
-        hashBoxH = measureTextH(cleanHash, fonts.sans, compact ? 9.4 : 10, innerW - copyPadX * 2, compact ? 2.2 : 3) + (compact ? 14 : 18) + (compact ? 4 : 8);
+        hashBoxH = measureTextH(cleanHash, fonts.sans, compact ? 8.8 : 10, innerW - copyPadX * 2, compact ? 1.8 : 3) + (compact ? 11 : 18) + (compact ? 3 : 8);
       }
 
-      const totalH = cardPad + headerH + tipH + (compact ? 4 : 6) + blocksTotalH + hashBoxH + (compact ? 3 : 6);
+      const totalH = cardPad + headerH + tipH + (compact ? 3 : 6) + blocksTotalH + hashBoxH + (compact ? 2 : 6);
 
       // Guaranteed zero mid-card page break!
       if (totalH <= (bottomSafe - topSafe)) {
-        ensureSpace(totalH + (compact ? 6 : 14));
+        ensureSpace(totalH + (compact ? 5 : 14));
       } else {
         ensureSpace(180);
       }
@@ -597,22 +607,22 @@ export function generateLuxuryVectorPdfBuffer({
       let y = startY + cardPad;
 
       // Card Header Bar: Pill badge + Title
-      doc.font(fonts.sansBold).fontSize(compact ? 8.5 : 9);
+      doc.font(fonts.sansBold).fontSize(compact ? 8 : 9);
       const pillW = Math.min(138, Math.max(76, doc.widthOfString(badge) + 16));
-      doc.roundedRect(marginX + cardPad, y, pillW, compact ? 18 : 20, 4).fillColor(COLORS.pillBg).fill();
-      doc.fillColor(COLORS.pillText).text(badge, marginX + cardPad, y + (compact ? 4.5 : 5), { width: pillW, align: 'center' });
+      doc.roundedRect(marginX + cardPad, y, pillW, compact ? 16 : 20, 4).fillColor(COLORS.pillBg).fill();
+      doc.fillColor(COLORS.pillText).text(badge, marginX + cardPad, y + (compact ? 3.5 : 5), { width: pillW, align: 'center' });
 
       if (title) {
         doc.font(fonts.sansBold)
-          .fontSize(compact ? 10.6 : 11.2)
+          .fontSize(compact ? 10 : 11.2)
           .fillColor(COLORS.charcoal)
-          .text(sanitizePdfText(title), marginX + cardPad + pillW + 10, y + 2.5, {
+          .text(sanitizePdfText(title), marginX + cardPad + pillW + 10, y + 2, {
             width: innerW - pillW - 10,
             lineGap: 2
           });
       }
 
-      y += headerH + (compact ? 2 : 3);
+      y += headerH + (compact ? 1.5 : 3);
 
       if (usageTip) {
         doc.font(fonts.sans)
@@ -628,7 +638,7 @@ export function generateLuxuryVectorPdfBuffer({
       for (const mb of measuredBlocks) {
         if (mb.label) {
           doc.font(fonts.sansBold)
-            .fontSize(compact ? 8.2 : 8.8)
+            .fontSize(compact ? 7.6 : 8.8)
             .fillColor(COLORS.goldMuted)
             .text(mb.label.toUpperCase(), marginX + cardPad, y, { width: innerW });
           y += mb.lblH;
@@ -650,12 +660,12 @@ export function generateLuxuryVectorPdfBuffer({
             lineGap: bodyLineGap
           });
 
-        y += mb.boxH + (compact ? 5 : 10);
+        y += mb.boxH + (compact ? 4 : 10);
       }
 
       // Separate Hashtag / CTA Sub-Box
       if (cleanHash) {
-        const subH = hashBoxH - (compact ? 4 : 8);
+        const subH = hashBoxH - (compact ? 3 : 8);
         doc.roundedRect(marginX + cardPad, y, innerW, subH, 6)
           .fillColor(COLORS.accentSubBg)
           .fill();
@@ -664,15 +674,15 @@ export function generateLuxuryVectorPdfBuffer({
           .strokeColor(COLORS.copyBorder)
           .stroke();
         doc.font(fonts.sans)
-          .fontSize(compact ? 9.3 : 9.8)
+          .fontSize(compact ? 8.8 : 9.8)
           .fillColor(COLORS.slate)
-          .text(cleanHash, marginX + cardPad + copyPadX, y + (compact ? 6 : 8), {
+          .text(cleanHash, marginX + cardPad + copyPadX, y + (compact ? 4.5 : 8), {
             width: innerW - copyPadX * 2,
-            lineGap: compact ? 2.2 : 3
+            lineGap: compact ? 1.8 : 3
           });
       }
 
-      cursorY = startY + totalH + (compact ? 7 : 14);
+      cursorY = startY + totalH + (compact ? 5.5 : 14);
     }
 
     // ------------------------------------------------------------------
@@ -683,15 +693,15 @@ export function generateLuxuryVectorPdfBuffer({
       startInteriorPage('Custom 2-Page Copy-Paste Preview');
 
       doc.font(fonts.serifBold)
-        .fontSize(15.5)
+        .fontSize(14.5)
         .fillColor(COLORS.charcoal)
         .text(`Ready-to-Use Preview Assets for ${brandName}`, marginX, cursorY, { width: contentW });
-      cursorY += 20;
+      cursorY += 18;
       doc.font(fonts.sans)
-        .fontSize(9.8)
+        .fontSize(9.2)
         .fillColor(COLORS.slate)
         .text('Drag-select inside any grey box below to copy clean, ready-to-post copy immediately.', marginX, cursorY, { width: contentW });
-      cursorY += 17;
+      cursorY += 14;
 
       const v = pkg?.v22 || {};
       if (v.reelsScripts?.[0]) {
@@ -702,16 +712,20 @@ export function generateLuxuryVectorPdfBuffer({
           compact: true,
           copyBlocks: [
             { label: 'HOOK (0-3s)', text: r.hook0to3s },
-            { label: 'VISUAL CUE · SPOKEN SCRIPT · CTA', text: `${r.visualCue}\n${r.spokenScriptAndOverlay}\nCTA: ${r.cta}` }
+            { label: 'VISUAL CUE | SPOKEN SCRIPT | CTA', text: `${r.visualCue}\n${r.spokenScriptAndOverlay}\nCTA: ${r.cta}` }
           ]
         });
       }
 
       if (v.paidAds?.[0]) {
         const ad = v.paidAds[0];
+        const cleanFw = sanitizePdfText(ad.framework || 'PAS');
+        const cleanStage = sanitizePdfText(ad.funnelStage || 'Direct Response')
+          .replace(new RegExp(`\\s*\\(\\s*${cleanFw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\)`, 'gi'), '')
+          .trim();
         drawCopyCard({
           badge: ad.id,
-          title: `${ad.funnelStage} (${ad.framework})`,
+          title: `${cleanStage || 'Paid Ad'} — ${cleanFw} Framework`,
           compact: true,
           copyBlocks: [
             { label: 'HEADLINE & AD PRIMARY COPY', text: `${ad.headline}\n${ad.primaryText}` }
@@ -727,7 +741,7 @@ export function generateLuxuryVectorPdfBuffer({
           title: 'WhatsApp & Instagram Objection-Closing Replies',
           compact: true,
           copyBlocks: previewDms.map((dm) => ({
-            label: `${dm.id} · CUSTOMER SAYS: ${dm.customerSays}`,
+            label: `${dm.id} | CUSTOMER SAYS: ${dm.customerSays}`,
             text: dm.exactReply
           }))
         });
@@ -861,9 +875,13 @@ export function generateLuxuryVectorPdfBuffer({
           }
         } else if (sec.kind === 'ads') {
           for (const ad of sec.items) {
+            const cleanFw = sanitizePdfText(ad.framework || 'PAS');
+            const cleanStage = sanitizePdfText(ad.funnelStage || 'Direct Response')
+              .replace(new RegExp(`\\s*\\(\\s*${cleanFw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\)`, 'gi'), '')
+              .trim();
             drawCopyCard({
               badge: ad.id,
-              title: `${ad.funnelStage} • ${ad.framework}`,
+              title: `${cleanStage || 'Paid Ad'} — ${cleanFw} Framework`,
               usageTip: ad.usageTip,
               copyBlocks: [
                 { label: 'AD HEADLINE & CREATIVE OVERLAY', text: `Headline: ${ad.headline}\nOverlay: ${ad.creativeOverlay}` },
@@ -1013,7 +1031,7 @@ export function generateLuxuryVectorPdfBuffer({
       doc.font(fonts.sans)
         .fontSize(8.5)
         .fillColor(COLORS.mutedText)
-        .text(secTitle.slice(0, 58), marginX + contentW * 0.45, 24, {
+        .text(smartTruncate(secTitle, 58), marginX + contentW * 0.45, 24, {
           width: contentW * 0.55,
           align: 'right',
           lineBreak: false
@@ -1033,7 +1051,7 @@ export function generateLuxuryVectorPdfBuffer({
       doc.font(fonts.sans)
         .fontSize(8.5)
         .fillColor(COLORS.mutedText)
-        .text(`${agencyName} • Confidential Sales Pack`, marginX, pageH - 32, {
+        .text(`${agencyName} | Confidential Sales Pack`, marginX, pageH - 32, {
           width: contentW * 0.65,
           lineBreak: false
         });
@@ -1056,16 +1074,19 @@ export function generateLuxuryVectorPdfBuffer({
  * Mirrors the Luxury Cover + Clean Light-Reading Interior + clickable TOC + 1-Tap Copy Button on EVERY card!
  */
 export function renderLuxuryCopyViewHtml({
-  pkg,
+  pkg: rawPkg,
   client = null,
   pdfUrl = '',
   isUnlocked = true,
   finalPaymentUrl = '',
   settings = {}
 }) {
-  const brandName = pkg?.clientName || client?.name || 'Valued Brand';
-  const planName = pkg?.planName || client?.planName || 'AI Sales-Booster Growth Pack';
-  const agencyName = settings?.agencyName || 'Content Studio';
+  const pkg = rawPkg && !rawPkg.qualityAudit
+    ? validateAndSanitizeDeliverablePack(structuredClone(rawPkg), rawPkg?.brandProfile || client?.brandProfile || null)
+    : rawPkg;
+  const brandName = sanitizePdfText(pkg?.clientName || client?.name || 'Valued Brand');
+  const planName = sanitizePdfText(pkg?.planName || client?.planName || 'AI Sales-Booster Growth Pack');
+  const agencyName = sanitizePdfText(settings?.agencyName || 'Content Studio');
   const sections = collectPackSections(pkg);
   const c = pkg?.counts || {};
 

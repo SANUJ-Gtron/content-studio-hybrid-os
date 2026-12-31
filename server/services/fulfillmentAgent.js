@@ -5,10 +5,22 @@ import {
   ensureLeadPainPointBrief,
   findPlanOrFocus
 } from './aiCoach.js';
+import {
+  buildSanitizedBrandProfile,
+  scrubContactAndJunkText,
+  smartTruncate,
+  validateAndNormalizeBrandProfile
+} from './brandScraper.js';
+import {
+  buildCleanHashtags,
+  validateAndSanitizeDeliverablePack
+} from './qualityValidator.js';
+
+const pad2 = (n) => String(n).padStart(2, '0');
 
 /**
- * Resolves exact V2.2 full-funnel deliverable counts from a plan's `matrix` (with smart regex fallback
- * for custom user-created plans so editing any plan in Plans Manager scales output automatically).
+ * Resolves exact V2.2 / V3 full-funnel deliverable counts from a plan's `matrix`
+ * (with smart regex fallback for custom user-created plans in Plans Manager).
  */
 export function parsePlanDeliverableCounts(plan = {}) {
   const m = plan?.matrix || null;
@@ -35,7 +47,6 @@ export function parsePlanDeliverableCounts(plan = {}) {
       calendar30Day: Boolean(m.calendar30Day),
       reviewScripts: Boolean(m.reviewScripts),
       hasCtaSheet: true,
-      // Legacy aliases for V1/V2 UI parity
       descriptions: safeNumber(m.croDescriptions, 5, { min: 1, max: 60 }),
       scripts: safeNumber(m.dmScripts, 10, { min: 1, max: 50 })
     };
@@ -70,143 +81,1027 @@ export function parsePlanDeliverableCounts(plan = {}) {
   };
 }
 
-function extractBriefHighlights(briefText = '', niche = 'D2C Brand') {
-  const cleaned = String(briefText || '').replace(/\s+/g, ' ').trim();
-  const sentences = cleaned
-    .split(/[.!?\n]+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 6);
-
-  const primaryOffer = sentences[0] || `Signature ${niche} collection crafted for daily buyers`;
-  const secondaryBenefit = sentences[1] || 'Fast dispatch, dependable quality, and effortless ordering';
-  const audienceHint = sentences[2] || 'quality-conscious shoppers looking for instant value';
-
-  const rawKeywords = cleaned
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .split(/\s+/)
-    .filter((w) => w.length >= 4 && !['with', 'that', 'this', 'from', 'your', 'have', 'want', 'need', 'their', 'about', 'brand', 'store', 'client', 'make', 'more', 'very', 'good', 'best', 'will', 'they', 'into', 'also', 'here', 'only'].includes(w));
-
-  const uniqueKeywords = [...new Set(rawKeywords)].slice(0, 14);
-  return { cleaned, primaryOffer, secondaryBenefit, audienceHint, uniqueKeywords };
+/**
+ * Resolves a clean, strict BrandProfile from any combination of explicit profile, lead/client record, and raw brief.
+ */
+function resolveBrandContext({
+  brandProfile = null,
+  clientName = '',
+  niche = '',
+  clientBrief = '',
+  targetAudience = '',
+  tone = '',
+  currency = 'USD',
+  market = 'US',
+  website = ''
+}) {
+  let hostname = '';
+  try { hostname = website ? new URL(website).hostname.toLowerCase().replace(/^www\./, '') : ''; } catch { /* ignore */ }
+  return validateAndNormalizeBrandProfile(
+    {
+      ...(brandProfile || {}),
+      brand_name: brandProfile?.brand_name || clientName,
+      niche: brandProfile?.niche || niche,
+      target_audience: brandProfile?.target_audience || targetAudience,
+      brand_tone: brandProfile?.brand_tone || tone,
+      currency: brandProfile?.currency || currency
+    },
+    {
+      rawBrandName: clientName,
+      fallbackNiche: niche,
+      clientBrief,
+      hostname,
+      market,
+      currency
+    }
+  );
 }
 
-function buildHashtags(brandName, niche, keywords, count) {
-  const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-  const baseTags = [
-    slug(brandName),
-    ...String(niche || '').split(/[\s,&/]+/).map(slug),
-    ...keywords.map(slug),
-    'shopnow', 'trendingnow', 'smallbusiness', 'd2cbrand', 'bestseller', 'newarrival',
-    'handpicked', 'dailyessentials', 'styleupgrade', 'limitedstock', 'customerfavorite',
-    'directtoyou', 'qualityfirst', 'viralreels', 'musthave', 'giftideas', 'modernliving',
-    'premiumcraft', 'fastdelivery', 'ordernow', 'smartshopping', 'authenticcraft',
-    'trending2026', 'exclusivedrop', 'realresults', 'instashop', 'shoponline', 'brandstory',
-    'everydayluxury', 'curatedstyle', 'toprated', 'valuepack', 'creatorschoice', 'reelsindia',
-    'boutiquefinds', 'shoplocal', 'onlineshopping', 'glowup', 'freshdrop', 'signaturecollection',
-    'handcrafted', 'artisanmade', 'trustedbrand', 'weekenddrop', 'wardrobeessentials',
-    'homeupgrades', 'cleanbeauty', 'skincareroutine', 'giftguide', 'luxuryfeel', 'reelstips',
-    'convertmore', 'shopsmall', 'directbuy', 'limiteddrop', 'editorspick', 'fastcheckout',
-    'clientlove', 'brandupgrade', 'dailyritual', 'craftsmanship', 'modernluxury', 'viralhooks'
-  ].filter((t) => t && t.length >= 3);
+/**
+ * Builds 30 completely distinct Viral Reel / Short / TikTok script blueprints (ZERO repeated hooks or bodies!).
+ * Every single script anchors to a specific real product, feature/ingredient, pain point, and USP.
+ */
+function buildUniqueReelScript(index, { bp, prod, altProd, isHinglish, fmt }) {
+  const brand = bp.brand_name;
+  const niche = bp.niche;
+  const aud = bp.target_audience;
+  const pName = prod.name;
+  const pPrice = prod.price ? ` (${prod.price})` : '';
+  const pFeat = prod.key_ingredients_or_features;
+  const pPain = prod.pain_point_solved;
+  const pUsp = prod.usp;
+  const altName = altProd?.name || `${brand}'s starter bundle`;
+  const leak = bp.real_revenue_leaks?.[index % (bp.real_revenue_leaks?.length || 1)] || pPain;
 
-  const unique = [];
-  const seen = new Set();
-  for (const tag of baseTags) {
-    if (seen.has(tag)) continue;
-    seen.add(tag);
-    unique.push(`#${tag}`);
-    if (unique.length >= count) break;
-  }
-  let idx = 1;
-  while (unique.length < count) {
-    unique.push(`#${slug(brandName) || 'studio'}pick${idx}`);
-    idx += 1;
-  }
-  return unique;
+  const blueprintsEn = [
+    {
+      angle: '3-Second Buyer Mistake Hook',
+      tip: 'Hold product at eye level, quick zoom at second 2, captions centered.',
+      hook: `"Stop wasting money on ${niche.toLowerCase()} that fails the week-one test — look closely at ${pName}."`,
+      visual: `Split-screen opening: generic store item fading out vs close-up macro pan across ${pName}${pPrice}.`,
+      script: `[TEXT: "THE WEEK-ONE TEST"]\n"Most ${aud.toLowerCase()} deal with ${pPain.toLowerCase()}. That is exactly why ${brand} built ${pName} with ${pFeat.toLowerCase()}. ${pUsp}."`,
+      cta: `Comment "LINK" and we will DM you the direct ${pName} page.`
+    },
+    {
+      angle: 'POV Problem-to-Relief Story',
+      tip: 'Shoot handheld POV in natural window light (18-24 sec).',
+      hook: `"POV: You finally quit settling for ${pPain.toLowerCase()} and tried ${pName}."`,
+      visual: `First-person hand reaching for ${pName}, crisp texture demonstration, cut to satisfied real-life result.`,
+      script: `[TEXT: "WHY DIDN'T I SWITCH SOONER?"]\n"If you are tired of products that look polished online and disappoint at home, watch how ${pName} performs. Powered by ${pFeat.toLowerCase()} — zero gimmicks, built for daily repeat use."`,
+      cta: `Tap the bio link to grab ${pName}${pPrice} while this batch is live.`
+    },
+    {
+      angle: 'Us vs. Mass-Market Teardown',
+      tip: 'Use a clean 2-column on-screen checklist as you speak.',
+      hook: `"Why ${pName} outperforms items twice its price in under 15 seconds."`,
+      visual: `Side-by-side texture/detail showcase highlighting ${pName} against an unbranded ordinary alternative.`,
+      script: `[TEXT: "MASS-MARKET VS ${brand.toUpperCase()}"]\n"Ordinary options cut corners on materials and leave you with ${pPain.toLowerCase()}. ${brand} focuses on ${pUsp.toLowerCase()} — starting with ${pFeat.toLowerCase()}."`,
+      cta: `Save this comparison and comment "INFO" for today's bundle link.`
+    },
+    {
+      angle: '3 Tangible Details Nobody Talks About',
+      tip: 'Fast 3-beat jump cuts timed to finger snaps or audio hits.',
+      hook: `"Three tiny details on ${pName} that explain why ${brand} customers keep reordering."`,
+      visual: `3 rapid macro clips: detail #1 close-up, packaging/finish reveal, real daily application clip.`,
+      script: `[TEXT: "3 DETAILS THAT MATTER"]\n"Number one: ${pFeat}. Number two: it directly solves ${pPain.toLowerCase()}. Number three: ${pUsp}. Once you notice the difference, going back feels impossible."`,
+      cta: `Comment "3" and we will send our bestseller lineup straight to your DM.`
+    },
+    {
+      angle: 'Honest Skeptic Conversion',
+      tip: 'Start speaking directly to camera like a candid friend review.',
+      hook: `"I used to think all ${niche.toLowerCase()} was basically identical — until I tested ${pName}."`,
+      visual: `Candid talking-head opener (3s) cutting immediately to real hands-on footage of ${pName}.`,
+      script: `[TEXT: "HONEST 7-DAY TEST"]\n"Honestly, I expected hype. Instead, ${pName} fixed ${pPain.toLowerCase()} from day one thanks to ${pFeat.toLowerCase()}. No inflated markup, just ${pUsp.toLowerCase()}."`,
+      cta: `Curious? Tap the link in bio to check ${pName}${pPrice} reviews.`
+    },
+    {
+      angle: 'Unboxing & First-Impression Sensory Reel',
+      tip: 'Keep real ASMR unboxing sound crisp under subtle background music.',
+      hook: `"Unbox ${pName} with me — wait until you see the finish up close."`,
+      visual: `Top-down crisp parcel opening, pulling ${pName} out in daylight, slow 360-degree turn.`,
+      script: `[TEXT: "DIRECT FROM ${brand.toUpperCase()}"]\n"From the moment you open ${pName}, you can feel why ${aud.toLowerCase()} love it. Every piece features ${pFeat.toLowerCase()} and ships quality-checked straight from ${brand}."`,
+      cta: `Want yours in this week's dispatch? Comment "DROP" for the checkout link.`
+    },
+    {
+      angle: 'Ingredient / Craft Breakdown (Authority)',
+      tip: 'Overlay 2-3 short spec callout labels pointing directly to the product.',
+      hook: `"Read what actually goes into ${pName} before you buy another ${niche.toLowerCase()} item."`,
+      visual: `Slow pan across packaging details, raw texture/finish close-up, clean label overlays.`,
+      script: `[TEXT: "WHAT'S ACTUALLY INSIDE"]\n"Most brands hide behind buzzwords. ${brand} leads with ${pFeat.toLowerCase()} — specifically chosen to end ${pPain.toLowerCase()} and deliver ${pUsp.toLowerCase()}."`,
+      cta: `Save this for your next upgrade and tap bio to explore ${pName}.`
+    },
+    {
+      angle: 'Gift-Buyer Shortcut Hook',
+      tip: 'Film placing product into gift box or styled flat-lay (20 sec).',
+      hook: `"The easiest gift for anyone obsessed with ${niche.toLowerCase()} (and yes, you will keep one too)."`,
+      visual: `Flat-lay styling of ${pName} paired beside ${altName}, warm golden lighting.`,
+      script: `[TEXT: "INSTANT GIFT WIN"]\n"Skip generic gift cards. Pairing ${pName}${pPrice} with ${altName} gives them ${pFeat.toLowerCase()} — something they will genuinely use every single day."`,
+      cta: `Comment "GIFT" and we will DM our ready-to-ship bundle picks.`
+    },
+    {
+      angle: 'Founder Standards Behind-the-Scenes',
+      tip: 'Show packing table, inspection step, or small-batch studio clip.',
+      hook: `"Why ${brand} refuses to rush ${pName} through cheap mass production."`,
+      visual: `Behind-the-scenes clips of inspection, hand-packing, and quality verification before sealing boxes.`,
+      script: `[TEXT: "SMALL-BATCH STANDARDS"]\n"We started ${brand} because ${aud.toLowerCase()} deserved better than ${pPain.toLowerCase()}. Every batch of ${pName} is checked for ${pFeat.toLowerCase()} before it ever ships."`,
+      cta: `Follow ${brand} and tap bio to claim from this week's fresh batch.`
+    },
+    {
+      angle: 'Myth-Buster Contrarian Hook',
+      tip: 'Use bold red X -> green checkmark text graphics at seconds 0-4.',
+      hook: `"Unpopular opinion: paying triple for a big logo won't fix ${pPain.toLowerCase()}."`,
+      visual: `Quick swipe transition from generic high-markup concept to clean showcase of ${pName}.`,
+      script: `[TEXT: "MYTH BUSTED"]\n"Big retail labels charge you for middlemen, not performance. ${brand} puts the budget into ${pFeat.toLowerCase()} so ${pName} delivers ${pUsp.toLowerCase()}."`,
+      cta: `Agree or disagree? Drop a comment & check ${pName}${pPrice} in bio.`
+    },
+    {
+      angle: 'Day-in-the-Life Routine Integration',
+      tip: '3 quick real-world clips (morning, midday, evening) showing seamless use.',
+      hook: `"One tiny swap in my daily routine that upgraded everything: ${pName}."`,
+      visual: `Natural morning light clip using ${pName}, quick transition to afternoon check-in showing lasting quality.`,
+      script: `[TEXT: "THE 30-SECOND UPGRADE"]\n"Designed for ${aud.toLowerCase()}, ${pName} fits effortlessly into busy days. With ${pFeat.toLowerCase()}, you get consistent results without the usual hassle."`,
+      cta: `Comment "ROUTINE" for the exact product link + bundle savings.`
+    },
+    {
+      angle: 'Price-Per-Use Value Reframe',
+      tip: 'Animate a clean cost-per-use comparison counter on screen.',
+      hook: `"Break down the real cost of cheap ${niche.toLowerCase()} vs ${pName} over 90 days."`,
+      visual: `Clean desk shot of ${pName} with minimalist on-screen numbers comparing replacement waste vs longevity.`,
+      script: `[TEXT: "BUY ONCE, LOVE LONGER"]\n"Replacing low-grade picks twice costs more than starting with ${pName}${pPrice}. Because ${brand} builds in ${pUsp.toLowerCase()}, every use feels worth it."`,
+      cta: `Tap bio to upgrade once and skip the replacement cycle.`
+    },
+    {
+      angle: 'Top FAQ Answered Visually',
+      tip: 'Pin a realistic customer question sticker on screen for the first 4 seconds.',
+      hook: `"Everyone asks if ${pName} really holds up for ${aud.toLowerCase()} — watch this live test."`,
+      visual: `Screen reply sticker at top, real-time close-up demonstration proving ${pFeat}.`,
+      script: `[TEXT: "REAL TEST, ZERO FILTER"]\n"No studio tricks here. Look at ${pFeat.toLowerCase()} in action — engineered specifically so you never deal with ${pPain.toLowerCase()} again."`,
+      cta: `Got another question? Drop it below or DM "ASK" for a 2-minute answer.`
+    },
+    {
+      angle: 'Limited-Batch Restock Urgency',
+      tip: 'Show stacked freshly packed orders ready for dispatch.',
+      hook: `"Quick heads-up: our ${pName} small batch is back in stock — and last drop went fast."`,
+      visual: `Fast pan over freshly prepped ${brand} inventory and packing labels ready for shipment.`,
+      script: `[TEXT: "FRESH BATCH LIVE NOW"]\n"We keep batches tight so quality stays consistent on ${pFeat.toLowerCase()}. If you missed ${pName}${pPrice} last time, today's dispatch window is open right now."`,
+      cta: `Tap link in bio or comment "HOLD" before popular picks sell through.`
+    },
+    {
+      angle: '2-Product Power Pairing (AOV Booster)',
+      tip: 'Place both products side by side and draw a "+" overlay between them.',
+      hook: `"If you already love ${pName}, wait until you pair it with ${altName}."`,
+      visual: `Overhead shot placing ${pName} next to ${altName}, then showing both working together.`,
+      script: `[TEXT: "THE BESTSELLER DUO"]\n"Alone, ${pName} nails ${pFeat.toLowerCase()}. Paired with ${altName}, you cover every angle of your daily setup while unlocking better bundle value direct from ${brand}."`,
+      cta: `Comment "BUNDLE" and we will DM the exact duo checkout link.`
+    },
+    {
+      angle: 'Customer Reaction & Repeat-Buyer Spotlight',
+      tip: 'Overlay a clean real buyer quote card over product b-roll.',
+      hook: `"Why first-time ${brand} buyers come back for a second ${pName} within weeks."`,
+      visual: `B-roll of ${pName} in everyday use with crisp editorial quote callouts appearing cleanly.`,
+      script: `[TEXT: "BUILT FOR REPEAT LOVE"]\n"Shoppers usually switch to ${brand} after getting burned by ${pPain.toLowerCase()}. Once they experience ${pUsp.toLowerCase()}, ${pName} becomes their go-to."`,
+      cta: `Try ${pName}${pPrice} today — direct link in bio.`
+    },
+    {
+      angle: '5-Second Visual Proof (Silent-Watch Optimized)',
+      tip: 'Design for muted viewers: bold 4-word captions every 2 seconds.',
+      hook: `"Watch ${pName} pass the close-up test with the sound completely off."`,
+      visual: `Ultra-crisp macro light sweep showing finish, texture, and packaging precision of ${pName}.`,
+      script: `[TEXT: "NO HYPE. JUST PROOF."]
+"Detail #1: ${pFeat}. Detail #2: Zero compromise on ${pUsp.toLowerCase()}. Made by ${brand} for ${aud.toLowerCase()}."`,
+      cta: `Tap the bio link — ships tracked straight to your door.`
+    },
+    {
+      angle: 'Weekend Flash Offer Teaser',
+      tip: 'High-energy 15-second reel with crisp cutaways and countdown sticker in Stories.',
+      hook: `"48 hours only: the smartest time to try ${brand}'s ${pName} is right now."`,
+      visual: `Dynamic 3-angle product showcase of ${pName} and ${altName} with bold gold accent captions.`,
+      script: `[TEXT: "48-HOUR DROP"]\n"Been eyeing ${pName}${pPrice}? Our limited batch priority dispatch is open right now — built with ${pFeat.toLowerCase()} to finally solve ${pPain.toLowerCase()}."`,
+      cta: `Comment "YES" right now and we will drop the express checkout link in DM.`
+    },
+    {
+      angle: 'What to Look For Buyer Checklist',
+      tip: 'Educate first so viewers save and share the reel organically.',
+      hook: `"Save this 3-point checklist before you spend a dollar on ${niche.toLowerCase()}."`,
+      visual: `Clean numbered overlay 1-2-3 while demonstrating each quality checkpoint on ${pName}.`,
+      script: `[TEXT: "SAVE THIS CHECKLIST"]\n"One: verify ${pFeat.toLowerCase()}. Two: check whether it truly prevents ${pPain.toLowerCase()}. Three: look for ${pUsp.toLowerCase()}. ${pName} checks all three."`,
+      cta: `Save for later & tap bio whenever you are ready to upgrade.`
+    },
+    {
+      angle: 'Zero-Regret First Purchase Guide',
+      tip: 'Great pinned reel for profile visitors landing from ads.',
+      hook: `"New to ${brand}? Start with ${pName} — here is why it is our #1 gateway pick."`,
+      visual: `Friendly welcome wave cutting into hero shots of ${pName}${pPrice} and quick lifestyle clips.`,
+      script: `[TEXT: "START HERE AT ${brand.toUpperCase()}"]\n"If you only try one item from our ${niche.toLowerCase()} lineup, make it ${pName}. It showcases our best ${pFeat.toLowerCase()} and fixes ${pPain.toLowerCase()} immediately."`,
+      cta: `Comment "START" for our curated first-timer link + quick sizing/pick help.`
+    }
+  ];
+
+  const blueprintsIn = [
+    {
+      angle: '3-Second Buyer Mistake Hook (Hinglish)',
+      tip: 'Natural light mein 9:16 shoot karein (20-25 sec), bold yellow/white captions center mein.',
+      hook: `"90% log ${niche.toLowerCase()} lete waqt ye 1 galti karte hain — ${pName} ka difference 3 second mein dekhiye."`,
+      visual: `Tight macro close-up of ${pName}${pPrice} showing real finish and texture before stepping back.`,
+      script: `[ON-SCREEN: "YE GALTI MAT KARNA"]\n"Aksar buyers ${pPain.toLowerCase()} se pareshan ho jaate hain. Isiliye ${brand} ne ${pName} banaya ${pFeat.toLowerCase()} ke saath — taaki aapko mile ${pUsp.toLowerCase()}."`,
+      cta: `Comment "PRICE" abhi — turant DM mein ${pName} ka direct UPI/COD link bhej denge!`
+    },
+    {
+      angle: 'POV Switch & Satisfaction Story',
+      tip: 'Handheld POV shot + crisp before/after reaction clip.',
+      hook: `"POV: Aapne saste ${niche.toLowerCase()} chhod kar finally ${pName} try kiya."`,
+      visual: `First-person unboxing aur hands-on demo of ${pName} in real everyday setting.`,
+      script: `[ON-SCREEN: "PEHLE KYUN NAHI LIYA?"]\n"Photos mein sab achha dikhta hai, par asli test daily use mein hota hai. ${pName} mein milta hai ${pFeat.toLowerCase()} — specially ${aud.toLowerCase()} ke liye."`,
+      cta: `Aaj ke dispatch batch mein order lock karne ke liye bio link tap karein ya "ORDER" DM karein!`
+    },
+    {
+      angle: 'Ordinary vs. Brand Quality Comparison',
+      tip: 'Split screen ya side-by-side comparison text overlay ke saath.',
+      hook: `"Cheap market options aur ${pName} mein asli farq sirf 15 second mein samjhiye."`,
+      visual: `Close-up comparison highlighting finish, detailing, aur longevity of ${pName}.`,
+      script: `[ON-SCREEN: "MARKET VS ${brand.toUpperCase()}"]\n"Local options mein ${pPain.toLowerCase()} sabse badi dikkat hoti hai. ${brand} deta hai ${pUsp.toLowerCase()} — aur har parcel dispatch se pehle verify hota hai."`,
+      cta: `Save karein aur "CATALOG" comment karein top picks dekhne ke liye!`
+    },
+    {
+      angle: '3 Details Jo Buyers Ko Repeat Order Karwati Hain',
+      tip: '3 fast jump cuts (har detail par 4-5 second).',
+      hook: `"${pName} ki 3 chhoti details jo isko ${brand} ka #1 bestseller banati hain."`,
+      visual: `3 crisp close-up angles: key detail shot, packaging proof, aur real usage clip.`,
+      script: `[ON-SCREEN: "3 REASONS BUYERS LOVE IT"]\n"Pehla: ${pFeat}. Doosra: seedha solution for ${pPain.toLowerCase()}. Teesra: ${pUsp}. Ek baar use karoge toh repeat order pakka!"`,
+      cta: `Comment "DETAILS" aur instant WhatsApp/DM par full info paayein.`
+    },
+    {
+      angle: 'Candid Honest Review Angle',
+      tip: 'Camera se directly friendly baat karte hue shuru karein, fir product cutaways.',
+      hook: `"Sach bolun? Mujhe laga tha saare ${niche.toLowerCase()} ek jaise hote hain — jab tak ${pName} use nahi kiya."`,
+      visual: `Natural talking-head hook cutting into real close-up usage of ${pName}${pPrice}.`,
+      script: `[ON-SCREEN: "HONEST FEEDBACK"]\n"Pehle mujhe bhi ${pPain.toLowerCase()} ki problem thi. Par ${brand} ke ${pName} mein ${pFeat.toLowerCase()} ne pehle din se difference dikha diya."`,
+      cta: `UPI & COD dono open hain — direct link ke liye comment "LINK" karein!`
+    },
+    {
+      angle: 'ASMR Unboxing & Dispatch Proof',
+      tip: 'Original crisp box-opening sound rakhein + soft trending audio.',
+      hook: `"Chaliye saath mein unbox karte hain ${brand} ka sabse loved ${pName}!"`,
+      visual: `Top-down parcel unboxing, tissue/box reveal, crisp daylight showcase of ${pName}.`,
+      script: `[ON-SCREEN: "DIRECT PAN-INDIA DISPATCH"]\n"Har ${brand} order neat packaging aur quality check ke saath nikalta hai. Andar milta hai ${pName} — ${pFeat.toLowerCase()} ke saath."`,
+      cta: `Apna parcel aaj book karein — comment "PRICE" for instant link.`
+    },
+    {
+      angle: 'Gifting & Combo Idea Reel',
+      tip: 'Warm festive/aesthetic flat-lay mein dono items dikhayein.',
+      hook: `"Kisi special ko gift dena hai? Ye ${pName} + ${altName} combo kabhi fail nahi hota."`,
+      visual: `Styled flat-lay showing ${pName} aur ${altName} neatly arranged with gift tag.`,
+      script: `[ON-SCREEN: "SMART GIFTING PICK"]\n"Boring gifts chhodo! ${brand} ka ${pName}${pPrice} aur ${altName} daily useful bhi hai aur premium feel bhi deta hai — ${pUsp.toLowerCase()}."`,
+      cta: `Comment "GIFT" aur hum special combo price DM kar denge!`
+    },
+    {
+      angle: 'Behind-the-Scenes Craft & Packing',
+      tip: 'Real packing/making clip trust 3x badhata hai Indian D2C mein.',
+      hook: `"Dekhiye ${brand} mein aapka ${pName} dispatch hone se pehle kaise check hota hai."`,
+      visual: `Real studio/packing table footage showing quality inspection aur parcel sealing.`,
+      script: `[ON-SCREEN: "100% VERIFIED DISPATCH"]\n"Hum chahte hain ki ${aud.toLowerCase()} ko kabhi ${pPain.toLowerCase()} face na karna pade. Isliye har ${pName} (${pFeat.toLowerCase()}) haath se check hota hai."`,
+      cta: `COD / UPI dono available — DM mein apna pincode bhejein!`
+    },
+    {
+      angle: 'Myth-Buster Price vs Value',
+      tip: 'Bold "MYTH vs FACT" header ke saath shoot karein.',
+      hook: `"Zyada paise dene ka matlab hamesha better quality nahi hota — ye proof dekhiye."`,
+      visual: `Product close-up showing detailing of ${pName} alongside clean value points on screen.`,
+      script: `[ON-SCREEN: "MYTH BUSTED"]\n"Bade brands middleman aur showroom ka charge aapse lete hain. ${brand} direct-to-you ${pName} deta hai — focus sirf ${pFeat.toLowerCase()} aur ${pUsp.toLowerCase()} par."`,
+      cta: `Smart buyer bano — comment "OFFER" aaj ke direct price ke liye!`
+    },
+    {
+      angle: 'Daily Routine Upgrade (Fast-Paced)',
+      tip: 'Subah se shaam tak 3 quick lifestyle clips (20 sec total).',
+      hook: `"Apne daily routine mein sirf ye 1 upgrade karke dekhiye: ${pName}."`,
+      visual: `Quick cutaways showing how effortlessly ${pName} fits daily use for ${aud}.`,
+      script: `[ON-SCREEN: "DAILY ESSENTIAL"]\n"Busy schedule mein wahi chiz chalti hai jo dependable ho. ${pName} deta hai ${pFeat.toLowerCase()} bina kisi jhanjhat ke."`,
+      cta: `Comment "YES" aur direct WhatsApp order link paayein!`
+    },
+    {
+      angle: 'Top Buyer Question (Live Proof)',
+      tip: 'Screen par realistic question sticker ("Original quality hai kya?") lagayein.',
+      hook: `"Sabse zyada poocha jaane wala sawaal: kya ${pName} sach mein worth it hai?"`,
+      visual: `Reply-to-comment sticker on top + live close-up proof of ${pName} finish/performance.`,
+      script: `[ON-SCREEN: "LIVE QUALITY PROOF"]\n"Khud dekhiye — koi filter nahi! ${pFeat}. Isiliye ${brand} ke customers repeat order karte hain. Express pan-India delivery aur easy support included."`,
+      cta: `Koi aur sawaal ho toh neeche comment karein ya "PRICE" likhein!`
+    },
+    {
+      angle: 'Limited Stock Restock Alert',
+      tip: 'Ready-to-ship boxes aur fresh stock tray dikhayein.',
+      hook: `"Good news! ${brand} ka sabse fast-selling ${pName} finally restock ho gaya hai."`,
+      visual: `Quick pan across fresh batch of ${pName}${pPrice} packed for today's dispatch.`,
+      script: `[ON-SCREEN: "LIMITED BATCH LIVE"]\n"Hum chhote batches mein banate hain taaki ${pFeat.toLowerCase()} ki quality perfect rahe. Aaj ka dispatch slot shaam 6 baje close hoga!"`,
+      cta: `Apna piece reserve karne ke liye abhi "HOLD" comment karein!`
+    },
+    {
+      angle: 'Combo Pairing (Double Value)',
+      tip: 'Dono products saath mein dikha kar "+" overlay lagayein.',
+      hook: `"${pName} akela hi kamaal hai — par ${altName} ke saath combo aur bhi smart hai!"`,
+      visual: `Side-by-side showcase of ${pName} and ${altName} with clean bundle benefit callouts.`,
+      script: `[ON-SCREEN: "POWER COMBO"]\n"${pName} solve karta hai ${pPain.toLowerCase()}, aur ${altName} us experience ko complete karta hai. Saath mein lene par direct ${brand} bundle benefit milta hai."`,
+      cta: `Combo price jaanne ke liye comment "COMBO" karein!`
+    },
+    {
+      angle: 'Buyer Checklist (High Saves)',
+      tip: 'Educational carousel-style reel jo log save aur share karein.',
+      hook: `"${niche} order karne se pehle ye 3 cheezein check karna mat bhoolna — save kar lo!"`,
+      visual: `Numbered 1-2-3 checklist overlay with ${pName} proving every checkpoint visually.`,
+      script: `[ON-SCREEN: "3-POINT CHECKLIST"]\n"1. Check karein ${pFeat.toLowerCase()}. 2. Dekhein kya ye ${pPain.toLowerCase()} solve karta hai. 3. Verified dispatch & easy UPI/COD. ${pName} teeno pass karta hai!"`,
+      cta: `Reel save karein aur bio link se collection dekhein.`
+    },
+    {
+      angle: 'First-Time Buyer Gateway Pick',
+      tip: 'Instagram profile par PIN karne ke liye perfect welcome reel.',
+      hook: `"${brand} par naye ho? Confusion chhodo — seedha ${pName} se start karo!"`,
+      visual: `Friendly brand intro cutting straight to hero close-ups of ${pName}${pPrice}.`,
+      script: `[ON-SCREEN: "START HERE"]\n"Agar aap pehli baar ${brand} try kar rahe hain, toh ${pName} hamara #1 crowd favorite hai. ${pUsp} — aur instant UPI/COD dispatch ready hai."`,
+      cta: `Comment "START" aur hum top 2 options + price DM kar denge!`
+    }
+  ];
+
+  const pool = isHinglish ? blueprintsIn : blueprintsEn;
+  const pick = pool[index % pool.length];
+  const cycle = Math.floor(index / pool.length);
+  const extraAngleNote = cycle > 0 ? ` — ${pName} Focus (${cycle + 1})` : '';
+  const extraScriptLine = cycle > 0
+    ? (isHinglish
+        ? `\nBonus insight: ${smartTruncate(leak, 95)}`
+        : `\nConversion spotlight: ${smartTruncate(leak, 95)}`)
+    : '';
+
+  return {
+    id: `REEL #${pad2(index + 1)}`,
+    angle: fmt(`${pick.angle}${extraAngleNote}`),
+    usageTip: fmt(pick.tip),
+    hook0to3s: fmt(cycle > 0 ? `"${pName} spotlight: ${pick.hook.replace(/^"|"$/g, '')}"` : pick.hook),
+    visualCue: fmt(pick.visual),
+    spokenScriptAndOverlay: fmt(`${pick.script}${extraScriptLine}`),
+    cta: fmt(pick.cta)
+  };
 }
 
-const pad2 = (n) => String(n).padStart(2, '0');
+/**
+ * Builds 15-30 completely distinct High-Converting Captions (ZERO 2-template repetition!).
+ */
+function buildUniqueCaption(index, { bp, prod, altProd, isHinglish, fmt, hashtags }) {
+  const brand = bp.brand_name;
+  const niche = bp.niche;
+  const aud = bp.target_audience;
+  const pName = prod.name;
+  const pPrice = prod.price ? ` (${prod.price})` : '';
+  const pFeat = prod.key_ingredients_or_features;
+  const pPain = prod.pain_point_solved;
+  const pUsp = prod.usp;
+  const altName = altProd?.name || `${brand}'s curated bundle`;
 
-function buildCustomAddonDeliverables({ addons = [], clientName, niche, hl, isHinglish, isUk, fmt }) {
+  const capsEn = [
+    { angle: 'Pain-to-Relief Opener', copy: `Still dealing with ${pPain.toLowerCase()}?\n\n${pName}${pPrice} was created by ${brand} specifically for ${aud.toLowerCase()}. Featuring ${pFeat.toLowerCase()}, it delivers ${pUsp.toLowerCase()}.\n\nTap the link in bio or comment "LINK" and we will send direct checkout details right away.` },
+    { angle: '3-Bullet Quick Skim', copy: `Why ${pName} rarely stays on our shelf for long:\n1. Built with ${pFeat.toLowerCase()}\n2. Directly fixes ${pPain.toLowerCase()}\n3. Backed by ${pUsp.toLowerCase()}\n\nReady to upgrade your ${niche.toLowerCase()}? Tap bio to shop today's batch.` },
+    { angle: 'Contrarian Truth', copy: `Unpopular opinion: most ${niche.toLowerCase()} charges you for packaging hype instead of daily performance.\n\nAt ${brand}, ${pName} puts every dollar into ${pFeat.toLowerCase()} so you feel the difference from day one.\n\nComment "INFO" and we will DM you the product breakdown.` },
+    { angle: 'Mini Story & Routine', copy: `Picture opening your drawer and reaching for the one ${niche.toLowerCase()} piece you actually trust.\n\nThat is the standard behind ${pName}${pPrice}. Thoughtfully crafted for ${aud.toLowerCase()} who expect ${pUsp.toLowerCase()}.\n\nShop direct via the link in bio.` },
+    { angle: 'Us vs. Cheap Alternatives', copy: `Cheap alternatives feel like a bargain until week two when ${pPain.toLowerCase()} hits.\n\n${pName} by ${brand} ends the replacement cycle with ${pFeat.toLowerCase()}. Buy once, enjoy daily.\n\nTap bio to reserve yours before this small batch sells through.` },
+    { angle: 'Gift & Bundle Spotlight', copy: `Shopping for someone picky (or treating yourself)?\n\nPair ${pName} with ${altName} for an instant upgrade that gets used every single day. Clean presentation, tracked shipping, and ${pUsp.toLowerCase()}.\n\nComment "BUNDLE" for direct duo pricing.` },
+    { angle: 'Behind-the-Craft Transparency', copy: `Before any ${pName} leaves ${brand}, we verify every detail of ${pFeat.toLowerCase()}.\n\nSmall-batch care takes extra effort — and it is why ${aud.toLowerCase()} keep coming back.\n\nExplore the full lineup at our bio link.` },
+    { angle: 'First-Timer Shortcut', copy: `New to ${brand} and not sure where to start?\n\nStart with ${pName}${pPrice}. It is our clearest proof of ${pUsp.toLowerCase()} and solves ${pPain.toLowerCase()} right out of the box.\n\nDrop "START" in the comments for a personalized pick.` },
+    { angle: 'Question Engagement Hook', copy: `Quick poll for ${aud.toLowerCase()}: what annoys you most when buying ${niche.toLowerCase()} online?\n\nFor most of our buyers, it was ${pPain.toLowerCase()}. That feedback shaped every detail of ${pName} (${pFeat.toLowerCase()}).\n\nTell us below — or tap bio to see our fix.` },
+    { angle: 'Batch Cutoff Urgency', copy: `Heads-up: today's fresh batch of ${pName} is packing up fast.\n\nIf you have been waiting to experience ${pFeat.toLowerCase()} without retail markups, lock your order before today's dispatch cutoff.\n\nLink in bio — ships tracked.` },
+    { angle: 'Social Proof Reframe', copy: `The best compliment we hear at ${brand}? "I wish I had ordered ${pName} months ago."\n\nBuilt to end ${pPain.toLowerCase()} with ${pUsp.toLowerCase()}.\n\nTap bio to see why buyers switch and stay.` },
+    { angle: 'Save-Worthy Buyer Checklist', copy: `Save this before your next ${niche.toLowerCase()} purchase:\n- Look for ${pFeat.toLowerCase()}\n- Demand real solutions to ${pPain.toLowerCase()}\n- Choose direct-from-brand standards like ${brand}\n\n${pName}${pPrice} hits every mark. Link in bio.` },
+    { angle: 'Sensory Detail Focus', copy: `You can spot genuine craftsmanship in three seconds.\n\nFrom ${pFeat.toLowerCase()} to everyday durability, ${pName} turns a routine moment into a small luxury for ${aud.toLowerCase()}.\n\nComment "SHOP" for the direct checkout link.` },
+    { angle: 'Objection Pre-Emption', copy: `"Is ${pName} actually worth upgrading to?"\n\nOnly if you are done with ${pPain.toLowerCase()}. Every piece includes ${pFeat.toLowerCase()} and ${pUsp.toLowerCase()} — backed by responsive human support.\n\nTap bio to try it risk-free.` },
+    { angle: 'Weekend Drop Energy', copy: `Weekend upgrade unlocked: ${pName}${pPrice} + ${altName} are both in ready stock today.\n\nFast tracked dispatch, direct-to-consumer value, and ${pUsp.toLowerCase()}.\n\nTap the link in bio before favorite options move out.` }
+  ];
+
+  const capsIn = [
+    { angle: 'Pain-to-Solution Hinglish', copy: `Kya aap bhi ${pPain.toLowerCase()} se pareshaan hain?\n\n${brand} ka ${pName}${pPrice} specially ${aud.toLowerCase()} ke liye banaya gaya hai — ${pFeat.toLowerCase()} ke saath.\n\nInstant UPI & COD open hai. Comment "PRICE" karein aur direct order link paayein!` },
+    { angle: '3-Point Fast Buyer Skim', copy: `${pName} hamara bestseller kyun hai?\n1. ${pFeat}\n2. Direct fix for ${pPain.toLowerCase()}\n3. ${pUsp}\n\nPan-India express dispatch ready hai — abhi bio link tap karein!` },
+    { angle: 'Smart Value Comparison', copy: `Saste options shuru mein budget-friendly lagte hain, par jaldi disappoint kar dete hain.\n\n${brand} ke ${pName} mein aapko milta hai verified quality aur ${pUsp.toLowerCase()} — bina kisi middleman markup ke.\n\nComment "INFO" for today's offer!` },
+    { angle: 'Gifting & Combo Highlight', copy: `Festive gifting ho ya khud ka upgrade — ${pName} + ${altName} combo sabka favorite hai.\n\nNeat packaging, fast pan-India dispatch aur ${pFeat.toLowerCase()}.\n\nCombo price ke liye comment "COMBO" karein!` },
+    { angle: 'Behind-the-Scenes Trust', copy: `Har ${pName}${pPrice} dispatch hone se pehle ${brand} team khud inspect karti hai.\n\nKyunki ${aud.toLowerCase()} sirf promises nahi, real quality deserve karte hain.\n\nCOD & UPI dono open — DM mein apna pincode bhejein!` },
+    { angle: 'First-Timer Recommendation', copy: `${brand} pehli baar explore kar rahe hain?\n\nSabse safe aur most-loved choice hai ${pName}. Isme milta hai ${pFeat.toLowerCase()} jo solve karta hai ${pPain.toLowerCase()}.\n\nComment "START" karein — hum top 2 picks DM kar denge!` },
+    { angle: 'Interactive Poll Caption', copy: `${niche} online order karte waqt aapko sabse zyada darr kis baat ka lagta hai? Quality ya delivery delay?\n\n${brand} mein dono sorted hain: ${pUsp} + live tracking WhatsApp par.\n\nAaj hi ${pName} check karein bio link par!` },
+    { angle: 'Dispatch Cutoff Urgency', copy: `Quick reminder: ${pName} ka aaj ka priority dispatch slot shaam 6 baje close ho raha hai!\n\nLimited batch stock bacha hai. Direct UPI ya COD se apna piece lock karne ke liye comment "ORDER" karein.` },
+    { angle: 'Repeat-Buyer Proof', copy: `Ek baar ${pName} use karne ke baad customers dobara ${brand} par kyun aate hain?\n\nSimple reason: ${pFeat} aur ${pUsp.toLowerCase()} — zero compromise.\n\nBio link tap karein aur collection dekhein!` },
+    { angle: '3-Point Save Checklist', copy: `Next ${niche.toLowerCase()} order se pehle ye post save kar lein:\n- Check ${pFeat.toLowerCase()}\n- Avoid ${pPain.toLowerCase()}\n- Order direct from trusted D2C brand ${brand}\n\n${pName}${pPrice} ready stock mein hai!` }
+  ];
+
+  const pool = isHinglish ? capsIn : capsEn;
+  const pick = pool[index % pool.length];
+  const cycle = Math.floor(index / pool.length);
+  const copyText = cycle > 0
+    ? `${pick.copy}\n\n${isHinglish ? `Featured SKU: ${pName}${pPrice} — ${smartTruncate(pUsp, 90)}.` : `Featured pick: ${pName}${pPrice} — ${smartTruncate(pUsp, 90)}.`}`
+    : pick.copy;
+
+  return {
+    id: `CAPTION #${pad2(index + 1)}`,
+    angle: fmt(cycle > 0 ? `${pick.angle} — ${pName}` : pick.angle),
+    usageTip: `Pair with Reel #${pad2(index + 1)} or crisp lifestyle image of ${pName}`,
+    copy: fmt(copyText),
+    hashtags,
+    cta: isHinglish ? 'Comment "PRICE" for instant DM link + today\'s batch status.' : fmt(`Comment "LINK" for direct ${pName} checkout + bundle details.`)
+  };
+}
+
+/**
+ * Builds 3-15 completely distinct 5-Slide Carousel Copy Decks (ZERO identical slide decks!).
+ */
+function buildUniqueCarousel(index, { bp, prod, altProd, isHinglish, fmt, hashtags }) {
+  const brand = bp.brand_name;
+  const niche = bp.niche;
+  const aud = bp.target_audience;
+  const pName = prod.name;
+  const pPrice = prod.price ? ` (${prod.price})` : '';
+  const pFeat = prod.key_ingredients_or_features;
+  const pPain = prod.pain_point_solved;
+  const pUsp = prod.usp;
+  const altName = altProd?.name || `${brand}'s companion essential`;
+
+  const decksEn = [
+    {
+      title: `3 Mistakes ${niche} Buyers Make (And How ${pName} Fixes Them)`,
+      slides: [
+        `Slide 1 (Hook): "Before you buy another ${niche.toLowerCase()}, check these 3 hidden traps ->"`,
+        `Slide 2 (Trap #1): "Falling for glossy ads that lead straight to ${pPain.toLowerCase()}."`,
+        `Slide 3 (Trap #2): "Paying middleman retail markups instead of direct craft."`,
+        `Slide 4 (The ${brand} Fix): "${pName}${pPrice} leads with ${pFeat.toLowerCase()} — ${pUsp}."`,
+        `Slide 5 (CTA): "Save this checklist & tap link in bio to shop ${pName} today."`
+      ],
+      caption: `Swipe through the 3 traps costing ${aud.toLowerCase()} money — and how ${pName} solves all three. Save for later!`
+    },
+    {
+      title: `Inside ${pName}: Why ${brand} Customers Reorder`,
+      slides: [
+        `Slide 1 (Hook): "What actually separates ${pName} from generic lookalikes ->"`,
+        `Slide 2 (Detail #1): "Material & Spec: ${pFeat}."`,
+        `Slide 3 (Detail #2): "Built specifically for ${aud.toLowerCase()} who hate ${pPain.toLowerCase()}."`,
+        `Slide 4 (Detail #3): "${pUsp} — verified before every tracked dispatch."`,
+        `Slide 5 (CTA): "Comment 'LINK' and we will DM the direct ${pName} page now."`
+      ],
+      caption: `Zoom in on what goes into every ${pName} order from ${brand}. Comment "LINK" for direct access!`
+    },
+    {
+      title: `Us vs. Mass-Market: The 60-Second ${brand} Breakdown`,
+      slides: [
+        `Slide 1 (Hook): "Mass-market ${niche.toLowerCase()} vs. ${brand}'s ${pName} ->"`,
+        `Slide 2 (Performance): "Generic: ${pPain}. ${pName}: ${pFeat}."`,
+        `Slide 3 (Longevity): "Generic: frequent replacements. ${brand}: ${pUsp}."`,
+        `Slide 4 (Experience): "Direct-to-consumer pricing, responsive human support, tracked dispatch."`,
+        `Slide 5 (CTA): "Upgrade once — tap the link in bio to grab ${pName}${pPrice}."`
+      ],
+      caption: `Side-by-side truth: why switching to ${pName} saves frustration and replacement costs.`
+    },
+    {
+      title: `How to Build Your Ideal ${brand} Routine (2-Step Duo)`,
+      slides: [
+        `Slide 1 (Hook): "The effortless 2-step ${niche.toLowerCase()} pairing for ${aud.toLowerCase()} ->"`,
+        `Slide 2 (Step 1): "Anchor with ${pName} — ${pFeat}."`,
+        `Slide 3 (Step 2): "Pair with ${altName} to lock in everyday consistency."`,
+        `Slide 4 (Why Together): "Solves ${pPain.toLowerCase()} completely while unlocking bundle savings."`,
+        `Slide 5 (CTA): "Comment 'BUNDLE' and we will send the duo checkout link!"`
+      ],
+      caption: `Take the guesswork out of your setup with ${pName} + ${altName}. Save this guide!`
+    },
+    {
+      title: `5 Questions Every First-Time ${brand} Buyer Asks`,
+      slides: [
+        `Slide 1 (Hook): "Thinking about trying ${pName}? Read these 5 straight answers ->"`,
+        `Slide 2 (Q1 - Quality): "What makes it different? ${pFeat}."`,
+        `Slide 3 (Q2 - Fit): "Who is it built for? ${aud}."`,
+        `Slide 4 (Q3 - Value): "Why ${brand}? ${pUsp}."`,
+        `Slide 5 (CTA): "Still got a question? Drop it below or tap bio to order today."`
+      ],
+      caption: `Zero fluff — honest answers to the top questions we get about ${pName}${pPrice} every week.`
+    },
+    {
+      title: `The Gift Guide: Why ${pName} Beats Generic Presents`,
+      slides: [
+        `Slide 1 (Hook): "Stop gifting things that sit in a closet ->"`,
+        `Slide 2 (The Problem): "Most gifts feel rushed or generic within 24 hours."`,
+        `Slide 3 (The Upgrade): "${pName}${pPrice} delivers daily usefulness + ${pFeat.toLowerCase()}."`,
+        `Slide 4 (Make It a Set): "Add ${altName} for a polished ready-to-gift bundle."`,
+        `Slide 5 (CTA): "Comment 'GIFT' for express tracked dispatch options!"`
+      ],
+      caption: `Bookmark this gift idea from ${brand} — practical, elevated, and genuinely appreciated.`
+    },
+    {
+      title: `From Frustration to Favorite: Why Buyers Switch to ${brand}`,
+      slides: [
+        `Slide 1 (Hook): "The moment ${aud.toLowerCase()} quit ordinary ${niche.toLowerCase()} ->"`,
+        `Slide 2 (Before): "Tired of ${pPain.toLowerCase()} and wasted money."`,
+        `Slide 3 (The Discovery): "Trying ${pName} with ${pFeat.toLowerCase()}."`,
+        `Slide 4 (After): "Reliable daily results backed by ${pUsp.toLowerCase()}."`,
+        `Slide 5 (CTA): "Ready for your switch? Tap bio to shop ${brand}."`
+      ],
+      caption: `Here is the exact journey most ${brand} repeat customers take — starting with ${pName}.`
+    }
+  ];
+
+  const decksIn = [
+    {
+      title: `${niche} Kharidne Se Pehle Ye 3 Baatein Zaroor Dekhein`,
+      slides: [
+        `Slide 1 (Hook): "${niche} order karne se pehle ye 3 galtiyan avoid karein ->"`,
+        `Slide 2 (Mistake #1): "Sirf low price dekh kar lena jisse ${pPain.toLowerCase()} hoti hai."`,
+        `Slide 3 (Mistake #2): "Bina quality specs check kiye order kar dena."`,
+        `Slide 4 (${brand} Standard): "${pName}${pPrice} mein milta hai ${pFeat.toLowerCase()} — ${pUsp}."`,
+        `Slide 5 (CTA): "Save karein aur comment 'PRICE' karein direct UPI/COD link ke liye!"`
+      ],
+      caption: `Swipe karein aur dekhein smart buyers ${pName} kyun choose karte hain! Comment "PRICE" for instant link.`
+    },
+    {
+      title: `${pName} vs. Local Market Options — Asli Difference`,
+      slides: [
+        `Slide 1 (Hook): "Market ke saste options vs ${brand} ka ${pName} ->"`,
+        `Slide 2 (Quality): "Local: ${pPain}. ${pName}: ${pFeat}."`,
+        `Slide 3 (Longevity): "Local jaldi kharab hota hai. ${brand}: ${pUsp}."`,
+        `Slide 4 (Delivery): "Har parcel verified dispatch + pan-India UPI & COD support."`,
+        `Slide 5 (CTA): "Aaj hi upgrade karein — comment 'ORDER' ya bio link tap karein!"`
+      ],
+      caption: `Asli value sirf price tag nahi, daily performance hoti hai. Check ${pName}${pPrice} in bio!`
+    },
+    {
+      title: `${brand} Starter Guide: First Order Mein Kya Choose Karein?`,
+      slides: [
+        `Slide 1 (Hook): "${brand} par naye ho? Ye 2-step guide aapke liye hai ->"`,
+        `Slide 2 (Hero Pick): "Step 1: ${pName} — best for ${aud.toLowerCase()}."`,
+        `Slide 3 (Power Add-On): "Step 2: ${altName} ke saath combo banayein."`,
+        `Slide 4 (Promise): "${pUsp} + fast pan-India dispatch."`,
+        `Slide 5 (CTA): "Comment 'COMBO' aur aaj ka best bundle price DM mein paayein!"`
+      ],
+      caption: `Pehli baar order kar rahe hain? ${pName} + ${altName} sabse trusted start hai.`
+    },
+    {
+      title: `Top 4 Buyer Questions About ${pName} — Seedhe Jawaab`,
+      slides: [
+        `Slide 1 (Hook): "${pName} ke baare mein 4 sabse common sawaal ->"`,
+        `Slide 2 (Q1): "Kya khaas hai? ${pFeat}."`,
+        `Slide 3 (Q2): "Kiske liye best hai? ${aud}."`,
+        `Slide 4 (Q3): "Payment & Delivery? Instant UPI + COD + WhatsApp tracking."`,
+        `Slide 5 (CTA): "Apna pincode DM karein — express delivery abhi check kar dete hain!"`
+      ],
+      caption: `Saare doubts clear! ${pName}${pPrice} order karne ke liye comment "LINK" karein.`
+    },
+    {
+      title: `Gifting Guide: Budget-Friendly Luxury With ${brand}`,
+      slides: [
+        `Slide 1 (Hook): "Aisa gift jo sirf dabbe mein pada na rahe ->"`,
+        `Slide 2 (Why It Wins): "${pName} daily useful bhi hai aur premium bhi."`,
+        `Slide 3 (Details): "${pFeat} — crafted with ${pUsp.toLowerCase()}."`,
+        `Slide 4 (Combo Option): "${altName} add karke ready gift hamper banayein."`,
+        `Slide 5 (CTA): "Comment 'GIFT' aur instant WhatsApp catalog paayein!"`
+      ],
+      caption: `Next birthday, wedding, ya festive gift ke liye ye post save kar lein!`
+    }
+  ];
+
+  const pool = isHinglish ? decksIn : decksEn;
+  const pick = pool[index % pool.length];
+  return {
+    id: `CAROUSEL #${pad2(index + 1)}`,
+    title: fmt(pick.title),
+    usageTip: 'Design as 5 portrait slides (1080x1350) with high contrast headlines',
+    slides: pick.slides.map((s) => fmt(s)),
+    caption: fmt(pick.caption),
+    hashtags
+  };
+}
+
+/**
+ * Builds 5-20 completely distinct Paid Ad Copies across PAS, AIDA, BAB, Us-vs-Them, and Social-Proof frameworks.
+ * Strictly avoids duplicated framework titles like `Cold Prospecting (PAS) • PAS`!
+ */
+function buildUniquePaidAd(index, { bp, prod, altProd, isHinglish, fmt }) {
+  const brand = bp.brand_name;
+  const niche = bp.niche;
+  const aud = bp.target_audience;
+  const pName = prod.name;
+  const pPrice = prod.price ? ` (${prod.price})` : '';
+  const pFeat = prod.key_ingredients_or_features;
+  const pPain = prod.pain_point_solved;
+  const pUsp = prod.usp;
+  const altName = altProd?.name || `${brand}'s duo bundle`;
+
+  const adsEn = [
+    {
+      stage: 'Cold Prospecting', framework: 'PAS',
+      headline: `${pName} — End ${smartTruncate(pPain, 38)}`,
+      overlay: `BUILT FOR DAILY RESULTS | DIRECT FROM ${brand.toUpperCase()}`,
+      body: `Tired of ${pPain.toLowerCase()}?\n\nCheap mass-market ${niche.toLowerCase()} looks tempting online, then fails within days and forces you to buy twice.\n\n${brand} built ${pName}${pPrice} with ${pFeat.toLowerCase()} so ${aud.toLowerCase()} get ${pUsp.toLowerCase()}.\n\nTap Shop Now to grab yours from today's fresh batch.`,
+      cta: 'Shop Now'
+    },
+    {
+      stage: 'Cold Discovery', framework: 'AIDA',
+      headline: `Meet ${pName}: Craftsmanship Without Retail Markup`,
+      overlay: `SMALL-BATCH ${niche.toUpperCase()} | TRACKED SHIPPING`,
+      body: `Attention ${aud.toLowerCase()}: your daily ${niche.toLowerCase()} upgrade just landed.\n\n${pName} combines ${pFeat.toLowerCase()} with ${pUsp.toLowerCase()}.\n\nNo inflated store markups — just honest direct-from-brand quality that earns repeat orders.\n\nTap Shop Now to see why first-time buyers switch to ${brand}.`,
+      cta: 'Shop Now'
+    },
+    {
+      stage: 'Warm Engagement Retargeting', framework: 'BAB',
+      headline: `Still Thinking About ${pName}?`,
+      overlay: `BEFORE: FRUSTRATION | AFTER: ${brand.toUpperCase()}`,
+      body: `Before: Cycling through generic ${niche.toLowerCase()} and dealing with ${pPain.toLowerCase()}.\n\nAfter: Reaching for ${pName} every day knowing it delivers ${pFeat.toLowerCase()}.\n\nThe Bridge: ${brand}'s small-batch ${pName}${pPrice} ships tracked straight to your door with responsive support.\n\nComplete your order today before this batch closes.`,
+      cta: 'Shop Now'
+    },
+    {
+      stage: 'Cart & DM Abandoner Retargeting', framework: 'Objection-Crusher',
+      headline: `Your ${pName} Pick Is Ready to Ship`,
+      overlay: `QUALITY-CHECKED | FAST DISPATCH TODAY`,
+      body: `Had your eye on ${pName} from ${brand}?\n\nWe get why buyers pause online — nobody wants another overhyped product. That is why every ${pName} features ${pFeat.toLowerCase()} and ${pUsp.toLowerCase()}.\n\nLock in your pick from today's batch and enjoy priority tracked shipping.`,
+      cta: 'Complete Order'
+    },
+    {
+      stage: 'Comparison / Scale Ad', framework: 'Us-vs-Them',
+      headline: `Why Buyers Switch From Big Labels to ${brand}`,
+      overlay: `SKIP THE MARKUP | KEEP THE QUALITY`,
+      body: `Big retail labels spend 60% on middlemen and leave you with ${pPain.toLowerCase()}.\n\n${brand} puts that investment into ${pFeat.toLowerCase()} on ${pName}${pPrice}.\n\nPair it with ${altName} for our best-value direct bundle — tap Shop Now while stock is live.`,
+      cta: 'Explore Bundle'
+    },
+    {
+      stage: 'Social Proof Retargeting', framework: 'Proof-First',
+      headline: `The #1 Gateway Pick at ${brand}`,
+      overlay: `CUSTOMER FAVORITE | LIMITED SMALL BATCH`,
+      body: `Ask repeat ${brand} customers what to try first and almost all point to ${pName}.\n\nEngineered for ${aud.toLowerCase()}, it replaces guesswork with ${pFeat.toLowerCase()} and ${pUsp.toLowerCase()}.\n\nTap Shop Now to see current availability.`,
+      cta: 'Shop Bestseller'
+    },
+    {
+      stage: 'Gift & Bundle Acquisition', framework: 'Offer-Stack',
+      headline: `${pName} + ${altName} Direct Duo`,
+      overlay: `READY-TO-GIFT DUO | DIRECT SAVINGS`,
+      body: `Looking for an elevated everyday upgrade or effortless gift?\n\nCombine ${pName}${pPrice} with ${altName} for complete daily coverage — ${pFeat.toLowerCase()} paired with ${pUsp.toLowerCase()}.\n\nOrder direct from ${brand} for fast tracked delivery.`,
+      cta: 'Shop Bundle'
+    },
+    {
+      stage: 'Flash Urgency Campaign', framework: 'Scarcity',
+      headline: `Fresh Batch of ${pName} Moving Fast`,
+      overlay: `LIMITED BATCH OPEN | PRIORITY DISPATCH`,
+      body: `We produce ${pName} in controlled batches so ${pFeat.toLowerCase()} never slips.\n\nThis week's allocation is live right now for ${aud.toLowerCase()} ready to leave ${pPain.toLowerCase()} behind.\n\nTap Shop Now before top selections sell out.`,
+      cta: 'Claim Yours'
+    }
+  ];
+
+  const adsIn = [
+    {
+      stage: 'Cold Prospecting', framework: 'PAS',
+      headline: `${pName} — Verified Quality | UPI & COD Open`,
+      overlay: `DIRECT FROM ${brand.toUpperCase()} | PAN-INDIA DISPATCH`,
+      body: `Purane ${niche.toLowerCase()} options par paisa waste karke thak gaye?\n\nLocal alternatives mein ${pPain.toLowerCase()} pehle hafte mein hi dikh jaati hai.\n\n${brand} laaya hai ${pName}${pPrice} — ${pFeat.toLowerCase()} aur ${pUsp.toLowerCase()} ke saath.\n\nInstant UPI & COD open hai — abhi Shop Now tap karein!`,
+      cta: 'Shop Now'
+    },
+    {
+      stage: 'Cold Discovery', framework: 'AIDA',
+      headline: `${brand} ${pName} — Direct D2C Price`,
+      overlay: `FRESH BATCH LIVE | EXPRESS DELIVERY`,
+      body: `Attention ${aud.toLowerCase()}: ${brand} ka signature ${pName} ab ready stock mein hai!\n\nHar piece mein milta hai ${pFeat.toLowerCase()} — aur dispatch se pehle 100% quality check.\n\nLimited stock batch live hai. Abhi Shop Now tap karein ya WhatsApp par order lock karein!`,
+      cta: 'Send WhatsApp Message'
+    },
+    {
+      stage: 'Warm Engagement Retargeting', framework: 'BAB',
+      headline: `Upgrade to ${pName} — Pan-India Fast Shipping`,
+      overlay: `ZERO COMPROMISE QUALITY | COD AVAILABLE`,
+      body: `Pehle: ${pPain} aur har baar naya option dhoondhne ki tension.\n\nAb: ${brand} ka ${pName}${pPrice} — ${pFeat.toLowerCase()} ke saath rozana bharosemand experience.\n\nAaj order confirm karein aur priority pan-India dispatch paayein!`,
+      cta: 'Order Now'
+    },
+    {
+      stage: 'DM & Cart Retargeting', framework: 'Objection-Crusher',
+      headline: `Your ${pName} Pick Is Still Available`,
+      overlay: `VERIFIED QUALITY | EASY UPI & COD`,
+      body: `Abhi bhi ${pName} ke baare mein soch rahe hain?\n\nHar ${brand} order quality-checked nikalta hai, tracking WhatsApp par milti hai, aur ${pUsp.toLowerCase()} ki guarantee rehti hai.\n\nAaj shaam 6 PM dispatch slot ke liye abhi confirm karein!`,
+      cta: 'Shop Now'
+    },
+    {
+      stage: 'Combo & AOV Scale Ad', framework: 'Offer-Stack',
+      headline: `${pName} + ${altName} Value Combo`,
+      overlay: `COMBO SAVINGS | PRIORITY DISPATCH`,
+      body: `Gifting ho ya apna daily upgrade — ${pName}${pPrice} aur ${altName} ka combo best value deta hai.\n\n${pFeat} + direct D2C pricing + instant UPI/COD.\n\nLimited combo batch live hai — abhi Shop Now tap karein!`,
+      cta: 'Shop Combo'
+    }
+  ];
+
+  const pool = isHinglish ? adsIn : adsEn;
+  const pick = pool[index % pool.length];
+  const cycle = Math.floor(index / pool.length);
+
+  return {
+    id: `AD #${pad2(index + 1)}`,
+    funnelStage: fmt(cycle > 0 ? `${pick.stage} (Wave ${cycle + 1})` : pick.stage),
+    framework: pick.framework,
+    usageTip: `Pair with crisp product photo or Reel #${pad2(index + 1)} targeting ${smartTruncate(aud, 58)}`,
+    headline: fmt(pick.headline),
+    creativeOverlay: fmt(pick.overlay),
+    primaryText: fmt(cycle > 0 ? `${pick.body}\n\n${isHinglish ? `Spotlight SKU: ${pName}${pPrice}.` : `Spotlight SKU: ${pName}${pPrice}.`}` : pick.body),
+    cta: fmt(pick.cta)
+  };
+}
+
+/**
+ * Builds 10-25 completely distinct Word-for-Word DM & WhatsApp Sales-Closing Scripts (ZERO repeated replies!).
+ */
+function buildUniqueDmScript(index, { bp, prod, altProd, isHinglish, fmt }) {
+  const brand = bp.brand_name;
+  const niche = bp.niche;
+  const pName = prod.name;
+  const pPrice = prod.price ? ` (${prod.price})` : '';
+  const pFeat = prod.key_ingredients_or_features;
+  const pPain = prod.pain_point_solved;
+  const pUsp = prod.usp;
+  const altName = altProd?.name || `${brand}'s starter bundle`;
+
+  const scriptsEn = [
+    { obj: 'First Inquiry ("Price?")', says: '"How much is this?" / "Price please"', reply: `Hi! Thanks for messaging ${brand}. ${pName}${pPrice} is in stock today — crafted with ${pFeat.toLowerCase()} so you never deal with ${pPain.toLowerCase()}. Would you like the direct checkout link or a quick look at our ${altName} bundle too?`, nudge: `Happy to reserve your pick before today's dispatch cutoff — want the direct link?` },
+    { obj: '"Too Expensive" Objection', says: '"That seems a bit pricey"', reply: `Totally fair! Cheaper ${niche.toLowerCase()} usually wears out fast and costs more to replace. ${pName} is built for longevity with ${pUsp.toLowerCase()}. Want to see our best-value starter option instead?`, nudge: `If you'd like to compare the single pick vs the bundle value, I can share both in 10 seconds!` },
+    { obj: '"I\'ll Think About It" Recovery', says: '"Let me think about it and get back to you"', reply: `No rush at all! Quick heads-up: this small batch of ${pName} is moving fast. Would you like me to note your preferred pick and give you a quick ping if stock drops under 5 units?`, nudge: `Hey! Quick check — just a few ${pName} pieces left in this batch. Want me to drop the link?` },
+    { obj: '"Send Details" Conversion', says: '"Can you send full details?"', reply: `Gladly! ${pName}${pPrice} features ${pFeat.toLowerCase()} and specifically solves ${pPain.toLowerCase()}. Are you picking this up for yourself or as a gift? I will point you straight to the best match.`, nudge: `Tell me what you're looking for most and I'll match your exact pick in 30 seconds.` },
+    { obj: 'Trust & Shipping Assurance', says: '"How fast do you ship? What if I need help?"', reply: `Great question! Every ${brand} order is quality-checked before dispatch, ships fast with live tracking to your inbox, and our team answers same-day if you ever need support. Ready for the checkout link?`, nudge: `Orders placed in the next few hours catch today's dispatch run — want the link?` },
+    { obj: 'Comment-to-DM Trigger ("LINK" / "INFO")', says: 'Commented "LINK" or "INFO" on Reel', reply: `Hey! Saw your comment on our ${brand} Reel — thank you! That featured item is ${pName}${pPrice} (${pFeat.toLowerCase()}). Here is the quick summary — want me to drop the direct checkout link right here?`, nudge: `Our Reel feature batch is still open today — just reply YES for the link!` },
+    { obj: 'Comparison Question ("How Is This Different?")', says: '"How is this better than cheaper ones on Amazon?"', reply: `Love that question! Mass-market listings cut corners and leave buyers with ${pPain.toLowerCase()}. ${brand} builds ${pName} around ${pUsp.toLowerCase()} — zero middleman compromise. Want a quick breakdown of our top 2 picks?`, nudge: `Happy to send side-by-side details on ${pName} and ${altName}!` },
+    { obj: 'Bundle / Discount Inquiry', says: '"Do you have a discount code?"', reply: `We keep our direct pricing honest year-round, and our biggest savings are on the ${pName} + ${altName} bundle! Want me to share the direct bundle link so you get the best per-item value?`, nudge: `The duo bundle also qualifies for priority dispatch today — want the link?` },
+    { obj: 'Ghosted After Receiving Link (+6h Follow-Up)', says: 'Opened checkout link, went silent for 6 hours', reply: `Hi! Saw you were checking out ${pName} earlier — did any quick question pop up about features, sizing, or shipping? Happy to clear it up in 30 seconds!`, nudge: `Just hit reply with any question and I'll sort it right away.` },
+    { obj: 'Post-Purchase Upsell & Review Loop', says: 'First order delivered successfully', reply: `Thank you for ordering ${pName} from ${brand}! Hope you are loving it. Since you are a verified buyer, we unlocked a special perk if you want to add ${altName} — plus we would love a quick 1-line review!`, nudge: `Whenever you have 10 seconds, a quick reply on how ${pName} worked for you means the world.` },
+    { obj: 'Gift-Buyer Fast Recommendation', says: '"Looking for a gift, what do you recommend?"', reply: `You are in the right place! For gifting, ${pName}${pPrice} paired with ${altName} is our #1 crowd-pleaser — arrives clean, elevated, and genuinely useful daily. Want the direct gift-set link?`, nudge: `Need it by a specific date? Tell me your zip code and I'll confirm delivery timing!` },
+    { obj: 'Urgent Delivery / Timeline Check', says: '"Can I get this by the weekend?"', reply: `Let's check right away! Orders confirmed before today's dispatch cutoff go out on our fastest tracked service. Share your city/zip and I'll tell you the exact ETA for ${pName}.`, nudge: `Once confirmed, tracking hits your inbox as soon as it scans out.` },
+    { obj: 'Skeptical First-Time Buyer', says: '"Not sure if it will actually work for me"', reply: `Completely understandable! That is why we designed ${pName} with ${pFeat.toLowerCase()} specifically to fix ${pPain.toLowerCase()}. Most first-time buyers start with a single ${pName} to test the quality firsthand — want the link?`, nudge: `Zero pressure — happy to answer any specific concern before you decide.` },
+    { obj: 'Out-of-Stock / Waitlist Capture', says: '"Is this variant back in stock?"', reply: `Great timing — our fresh small batch of ${pName} is preparing for dispatch now! Reply "HOLD" and I will make sure you get first access link the moment your option opens.`, nudge: `Want me to show you the closest in-stock pick (${altName}) in the meantime?` },
+    { obj: 'Bulk / Corporate / Event Inquiry', says: '"Do you do bulk or multiple sets?"', reply: `Yes! We love custom multi-unit orders for ${brand}. Tell me roughly how many sets of ${pName} you need and your target date — I will put together a tailored direct quote today.`, nudge: `Happy to include ${altName} pairings in the bundle quote too!` }
+  ];
+
+  const scriptsIn = [
+    { obj: 'Price Inquiry ("Price?" / "PP")', says: '"Price kya hai?" / "PP please"', reply: `Hi! ${brand} mein swagat hai. ${pName}${pPrice} abhi ready stock mein hai — isme milta hai ${pFeat.toLowerCase()} aur fast pan-India dispatch (UPI & COD dono open). Kya main aapko direct order link share karun?`, nudge: `Hi! Aaj ka dispatch batch 6 PM tak open hai — kya aapka ${pName} piece reserve kar dun?` },
+    { obj: 'Price Objection ("Mehnga hai")', says: '"Thoda mehnga hai, kam hoga kya?"', reply: `Bilkul fair point hai! Saste market options jaldi disappoint kar dete hain (${pPain.toLowerCase()}). ${brand} mein aapko milta hai ${pUsp.toLowerCase()} + verified dispatch. Aaj UPI se confirm karne par priority dispatch include kar denge — lock karein?`, nudge: `Agar aap combo value chahte hain toh ${pName} + ${altName} par best per-item value milti hai — details bheju?` },
+    { obj: 'Delay Objection ("Soch ke batata hoon")', says: '"Soch ke batata hoon / will check later"', reply: `Bilkul aaram se dekh lijiye! Bas quick heads-up ki ${pName} ke is batch mein limited stock bacha hai. Kya main aapke liye 12 ghante hold pe rakh dun?`, nudge: `Hi! Aapka held ${pName} piece abhi available hai — checkout link share karun?` },
+    { obj: 'COD & Originality Trust Check', says: '"Original hai na? COD mil jayega?"', reply: `100% genuine ${brand} quality — har ${pName} dispatch se pehle manually inspect hota hai. COD aur instant UPI dono available hain, aur dispatch hote hi live tracking WhatsApp par aati hai. Apna pincode share karenge?`, nudge: `Aapke pincode par express delivery abhi check karke bata deta hoon!` },
+    { obj: 'Catalog / Full Details Request', says: '"Send full details / catalog"', reply: `Zaroor! ${brand} ka ${pName}${pPrice} specially solve karta hai ${pPain.toLowerCase()} (${pFeat.toLowerCase()}). Batayein aapko daily use ke liye chahiye ya gifting ke liye, main exact best match share karta hoon!`, nudge: `Top 2 bestsellers (${pName} & ${altName}) ki details ready hain — bhej doon?` },
+    { obj: 'Comment-to-DM Reel Reply', says: 'Commented "PRICE" / "LINK" on Reel', reply: `Hey! Aapne hamari ${brand} Reel par comment kiya tha — thanks! Woh featured item ${pName}${pPrice} hai (${pFeat.toLowerCase()}). Direct UPI/COD link abhi yahan bhej doon?`, nudge: `Reel wala batch aaj shaam tak priority dispatch mein hai — link bheju?` },
+    { obj: 'Discount / Offer Request', says: '"Koi discount coupon hai kya?"', reply: `Hum direct-to-consumer honest pricing rakhte hain, aur sabse zyada saving ${pName} + ${altName} combo par milti hai! Kya main aapko aaj ka combo offer share karun?`, nudge: `Instant UPI orders ko priority same-day packing bhi milti hai!` },
+    { obj: 'Payment Link Follow-Up (+2 Hours)', says: 'Asked for UPI/Link but has not paid yet', reply: `Hi! Bas quick reminder — aapka ${brand} (${pName}) order link active hai. Jaise hi confirm hoga, hum aapka parcel aaj ke express dispatch slot mein daal denge!`, nudge: `UPI ya COD mein se jo convenient ho bata dijiye, 1 minute mein confirm kar dete hain.` },
+    { obj: 'Delivery Time / Pincode Question', says: '"Kitne din mein deliver hoga?"', reply: `Most metro cities mein 2-4 din aur baaki India mein 4-6 din mein tracked delivery ho jaati hai. Apna pincode bhejein, main ${pName} ka exact delivery date abhi check kar deta hoon!`, nudge: `Aaj 6 PM se pehle confirm hone par parcel aaj hi dispatch queue mein lag jayega.` },
+    { obj: 'Post-Delivery Repeat & Review Script', says: 'Parcel delivered successfully', reply: `Thank you for ordering ${pName} from ${brand}! Ummeed hai aapko quality pasand aayi hogi. Repeat customers ke liye ${altName} combo par special privilege open hai — aur ek quick 1-line review share karenge?`, nudge: `Aapka chhota sa feedback hamari small team ke liye bahut maayne rakhta hai!` },
+    { obj: 'Skeptical Buyer ("Photo jaisa hi aayega?")', says: '"Jo photo mein dikh raha hai wahi aayega na?"', reply: `100%! Hum real unedited product shots use karte hain aur har ${pName} pack karne se pehle check hota hai (${pFeat.toLowerCase()}). Easy support WhatsApp par hamesha available hai — order confirm karein?`, nudge: `Chahein toh COD se pehla order try karke khud quality dekh lijiye!` },
+    { obj: 'Gifting / Wedding Bulk Query', says: '"Gift ya bulk order mil sakta hai?"', reply: `Bilkul! ${pName} aur ${altName} gifting/events ke liye bahut popular hain. Kitne pieces chahiye aur kis date tak? Main abhi custom bulk pricing share karta hoon!`, nudge: `Custom neat gift packing bhi include kar sakte hain.` }
+  ];
+
+  const pool = isHinglish ? scriptsIn : scriptsEn;
+  const pick = pool[index % pool.length];
+  const cycle = Math.floor(index / pool.length);
+
+  return {
+    id: `DM SCRIPT #${pad2(index + 1)}`,
+    objective: fmt(cycle > 0 ? `${pick.obj} — ${pName} Focus` : pick.obj),
+    usageTip: 'Copy ONLY the Exact Reply box into WhatsApp Business / Instagram Quick Replies',
+    customerSays: fmt(pick.says),
+    exactReply: fmt(cycle > 0 ? `${pick.reply} (${pName}${pPrice})` : pick.reply),
+    followUpNudge: fmt(pick.nudge)
+  };
+}
+
+/**
+ * Builds 5-30 completely distinct CRO Product Descriptions anchored to real products & unique buyer angles!
+ */
+function buildUniqueCroDescription(index, { bp, prod, isHinglish, fmt }) {
+  const brand = bp.brand_name;
+  const aud = bp.target_audience;
+  const pName = prod.name;
+  const pPrice = prod.price ? ` — ${prod.price}` : '';
+  const pFeat = prod.key_ingredients_or_features;
+  const pPain = prod.pain_point_solved;
+  const pUsp = prod.usp;
+
+  const formatsEn = [
+    (n) => ({
+      title: `${pName}${pPrice} — Benefit-First Product Page Copy`,
+      copy: `Say goodbye to ${pPain.toLowerCase()}.\n\nMeet ${pName} by ${brand} — crafted specifically for ${aud.toLowerCase()} who refuse to settle for ordinary.\n\nWhy Buyers Love It:\n- Engineered with ${pFeat.toLowerCase()}\n- ${pUsp}\n- Quality-checked before every tracked dispatch\n\nAdd ${pName} to your cart today while this small batch is in stock.`
+    }),
+    (n) => ({
+      title: `${pName} — Story & Craft Conversion Description`,
+      copy: `Most options look impressive on screen and lose their appeal in week one. ${brand} designed ${pName}${pPrice} to flip that experience.\n\nBuilt around ${pFeat.toLowerCase()}, every piece delivers ${pUsp.toLowerCase()} so it earns a permanent spot in your routine.\n\nDirect-from-brand value, fast tracked shipping, and responsive human support — order yours today.`
+    }),
+    (n) => ({
+      title: `${pName} — Problem-Solver Quick-Scan Block`,
+      copy: `Built to solve one clear frustration: ${pPain.toLowerCase()}.\n\n- Key Detail: ${pFeat}\n- Made For: ${aud}\n- The ${brand} Edge: ${pUsp}\n\nSkip inflated retail markups and experience ${pName} direct from our current batch. Tap Add to Cart now.`
+    }),
+    (n) => ({
+      title: `${pName} — Gift-Ready & Bundle Positioning Copy`,
+      copy: `Whether upgrading your own daily setup or choosing a thoughtful gift, ${pName}${pPrice} makes an effortless impression.\n\nFeaturing ${pFeat.toLowerCase()}, it solves ${pPain.toLowerCase()} with ${pUsp.toLowerCase()}. Carefully inspected and packed for fast delivery — reserve yours today.`
+    }),
+    (n) => ({
+      title: `${pName} — High-Trust Proof & Spec Description`,
+      copy: `Zero filler. Zero shortcuts. ${brand}'s ${pName} puts every dollar into what you actually feel and use: ${pFeat.toLowerCase()}.\n\nCreated for ${aud.toLowerCase()} who value ${pUsp.toLowerCase()}. Every order ships tracked straight from ${brand} — grab yours before restock.`
+    })
+  ];
+
+  const formatsIn = [
+    () => ({
+      title: `${pName}${pPrice} — Benefit-First Store Description`,
+      copy: `${pPain} ko kahiye goodbye!\n\n${brand} ka ${pName} specially ${aud.toLowerCase()} ke liye design kiya gaya hai.\n\nKey Highlights:\n- ${pFeat}\n- ${pUsp}\n- 100% Quality-Checked Pan-India Dispatch (UPI & COD Open)\n\nLimited small batch stock live hai — aaj hi apna order lock karein!`
+    }),
+    () => ({
+      title: `${pName} — Daily Value & Trust Copy`,
+      copy: `Ordinary options photos mein achhe lagte hain par daily use mein fail ho jaate hain. ${brand} ne ${pName}${pPrice} isiliye banaya taaki aapko mile ${pUsp.toLowerCase()}.\n\nIsme shamil hai ${pFeat.toLowerCase()} — fast tracked delivery aur responsive WhatsApp support ke saath. Abhi Add to Cart tap karein!`
+    }),
+    () => ({
+      title: `${pName} — Quick-Scan Catalog & WhatsApp Copy`,
+      copy: `Best choice for ${aud.toLowerCase()}:\n- Feature: ${pFeat}\n- Solves: ${pPain}\n- ${brand} Promise: ${pUsp}\n\nDirect D2C price par instant UPI & COD available. Aaj ke dispatch slot mein book karein!`
+    }),
+    () => ({
+      title: `${pName} — Gifting & Festive Spotlight Copy`,
+      copy: `Khud ke liye ho ya special gifting ke liye — ${pName}${pPrice} har baar standout impression deta hai.\n\n${pFeat} + neat quality-verified packing + express pan-India delivery. Abhi order confirm karein!`
+    }),
+    () => ({
+      title: `${pName} — Direct Conversion Product Block`,
+      copy: `No middleman markup, sirf genuine craft: ${brand} ka ${pName} aapko deta hai ${pFeat.toLowerCase()} aur ${pUsp.toLowerCase()}.\n\nDispatch se pehle har unit verify hota hai aur tracking seedha WhatsApp par milti hai. Aaj hi order karein!`
+    })
+  ];
+
+  const pool = isHinglish ? formatsIn : formatsEn;
+  const built = pool[index % pool.length](index);
+  return {
+    id: `CRO #${pad2(index + 1)}`,
+    title: fmt(built.title),
+    usageTip: 'Paste directly into Shopify, WooCommerce, or WhatsApp Business Catalog',
+    copy: fmt(built.copy),
+    trustBlock: isHinglish
+      ? 'Verified Quality | Easy UPI & COD | Express Pan-India Dispatch'
+      : fmt('Quality-Checked | Fast Tracked Shipping | Direct-From-Brand Support')
+  };
+}
+
+/**
+ * Builds 5-7 completely distinct Flash Sale Campaign Days (ZERO identical story/broadcast repeats!).
+ */
+function buildUniqueFlashSaleDay(dayIdx, { bp, prod, altProd, isHinglish, fmt }) {
+  const brand = bp.brand_name;
+  const pName = prod.name;
+  const pPrice = prod.price ? ` (${prod.price})` : '';
+  const pFeat = prod.key_ingredients_or_features;
+  const pPain = prod.pain_point_solved;
+  const pUsp = prod.usp;
+  const altName = altProd?.name || `${brand}'s duo bundle`;
+
+  const daysEn = [
+    {
+      theme: 'Day 1 — VIP Teaser & Early-Access Waitlist',
+      story: `Story 1 (Curiosity): "Something special is opening at ${brand} tomorrow — and early access gets first pick on ${pName}."\nStory 2 (Tease): Close-up texture clip of ${pName} with blurred bundle label.\nStory 3 (Poll Sticker): "Want the VIP link 2 hours early? [YES, DM ME] / [SEND EARLY ACCESS]"`,
+      broadcast: `Hey! Quick VIP heads-up from ${brand}: tomorrow we are opening a limited priority batch on ${pName}${pPrice} + our ${altName} duo. Reply "VIP" and we will send your private link 2 hours before public launch!`
+    },
+    {
+      theme: 'Day 2 — Official Flash Event Launch',
+      story: `Story 1 (Launch Banner): "IT'S LIVE: ${brand}'s Limited Flash Drop is officially open!"\nStory 2 (Hero Spotlight): 10-second demo of ${pName} highlighting ${pFeat.toLowerCase()}.\nStory 3 (Direct Link): "Tap here to claim ${pName}${pPrice} before top picks go."`,
+      broadcast: `We are LIVE! ${brand}'s limited drop on ${pName}${pPrice} is officially open. Built with ${pFeat.toLowerCase()} so you leave ${pPain.toLowerCase()} behind. Tap your direct link or reply "LINK" to grab priority dispatch!`
+    },
+    {
+      theme: 'Day 3 — Bestseller Proof & Buyer Love',
+      story: `Story 1 (Social Proof): Screenshot of a favorite buyer compliment over ${pName} b-roll.\nStory 2 (Why It Wins): "3 reasons buyers switch: ${pUsp}."\nStory 3 (Question Box): "Not sure which pick fits you? Ask us here — 2-min replies!"`,
+      broadcast: `Wondering where most first-time ${brand} buyers start? ${pName} is leading this week's drop by far because of ${pUsp.toLowerCase()}. Reply "PICK" if you want help choosing your best match!`
+    },
+    {
+      theme: 'Day 4 — Bundle & Save AOV Push',
+      story: `Story 1 (Duo Reveal): Side-by-side flat-lay of ${pName} + ${altName}.\nStory 2 (Value Math): "Better together — upgrade both & lock our best per-item value."\nStory 3 (Link Sticker): "Shop the ${brand} Duo Bundle ->"`,
+      broadcast: `Mid-week bonus from ${brand}: pairing ${pName} with ${altName} unlocks our highest-value direct bundle of the week (with priority tracked shipping included). Reply "BUNDLE" and we will drop the exact checkout link!`
+    },
+    {
+      theme: 'Day 5 — Behind-the-Scenes & Objection Buster',
+      story: `Story 1 (Packing Table): Real clip of today's ${brand} orders getting inspected and packed.\nStory 2 (FAQ Buster): "Fast tracked dispatch + responsive human support on every order."\nStory 3 (Poll): "Ready for your parcel in tomorrow's run? [YES!] / [SEND LINK]"`,
+      broadcast: `Packed and shipped dozens of ${pName} orders today! Quick reminder: every single ${brand} unit is quality-checked for ${pFeat.toLowerCase()} before leaving our studio. Still have a question? Hit reply and we will answer in 60 seconds!`
+    },
+    {
+      theme: 'Day 6 — Low-Stock Alert (24 Hours Remaining)',
+      story: `Story 1 (Inventory Update): "24 HOURS LEFT — popular ${pName} slots are down to the final units."\nStory 2 (Quick Recap): Highlight ${pFeat} + direct value.\nStory 3 (Countdown Sticker): "Flash Drop closes tomorrow night — tap to reserve!"`,
+      broadcast: `24-hour heads-up from ${brand}: our current flash allocation of ${pName}${pPrice} is almost spoken for. If you wanted to lock yours in before we return to standard queues, reply "HOLD" and I will send the fast link!`
+    },
+    {
+      theme: 'Day 7 — Final Call / Doors Closing Tonight',
+      story: `Story 1 (Final Hours): "FINAL CALL — ${brand} Flash Drop closes at midnight tonight."\nStory 2 (Last-Look Clip): 8-second hero close-up of ${pName} + ${altName}.\nStory 3 (Direct CTA): "Last chance for priority dispatch — tap Link Sticker now!"`,
+      broadcast: `Final call tonight! We are closing ${brand}'s flash drop at midnight so our team can fulfill every order fast. Grab ${pName}${pPrice} (or the ${altName} duo) right now — reply "GO" for your direct link!`
+    }
+  ];
+
+  const daysIn = [
+    {
+      theme: 'Day 1 — VIP Teaser & Early Access List',
+      story: `Story 1 (Teaser): "Kal ${brand} par kuch special live ho raha hai — ${pName} par early access open!"\nStory 2 (Close-Up): ${pName} ka crisp daylight teaser clip.\nStory 3 (Poll Sticker): "Link 2 ghante pehle chahiye? [YES, DM KARO] / [COUNT ME IN]"`,
+      broadcast: `Hi! ${brand} VIP update: kal hamara limited flash batch open ho raha hai ${pName}${pPrice} aur ${altName} combo par. "VIP" reply karein — aapko public launch se 2 ghante pehle link mil jayega!`
+    },
+    {
+      theme: 'Day 2 — Official Flash Sale Launch',
+      story: `Story 1 (Launch): "FLASH DROP LIVE! ${brand} ka fresh ${pName} batch open ho gaya hai!"\nStory 2 (Demo): 10-second showcase of ${pFeat}.\nStory 3 (CTA Sticker): "UPI & COD open — DM 'ORDER' ya link tap karein!"`,
+      broadcast: `Hum LIVE hain! ${brand} ka ${pName}${pPrice} flash batch open ho chuka hai — ${pFeat.toLowerCase()} ke saath. Instant UPI & COD dono available hain. Direct link ke liye "LINK" reply karein!`
+    },
+    {
+      theme: 'Day 3 — Bestseller Proof & Q&A',
+      story: `Story 1 (Buyer Love): Happy customer feedback card over ${pName} video.\nStory 2 (USP): "${pUsp} — bina quality compromise ke."\nStory 3 (Question Sticker): "Koi doubt hai? Yahan poochein — turant reply!"`,
+      broadcast: `Is hafte sabse zyada demand ${pName} ki chal rahi hai kyunki ye seedha solve karta hai ${pPain.toLowerCase()}. Agar aapko option choose karne mein help chahiye toh "HELP" reply karein!`
+    },
+    {
+      theme: 'Day 4 — Combo & Save Value Day',
+      story: `Story 1 (Combo Flat-Lay): ${pName} + ${altName} saath mein showcase.\nStory 2 (Value): "Combo par best per-item price + priority pan-India dispatch!"\nStory 3 (Poll): "Combo price DM karun? [HAAN BHEJO] / [SINGLE LINK]"`,
+      broadcast: `Mid-week special: ${pName} ke saath ${altName} add karne par best direct combo value + priority packing mil rahi hai. Combo link ke liye "COMBO" reply karein!`
+    },
+    {
+      theme: 'Day 5 — Packing Proof & Trust Day',
+      story: `Story 1 (Behind-the-Scenes): Real ${brand} parcels pack aur check hote hue clip.\nStory 2 (Trust): "100% quality-checked + live WhatsApp tracking."\nStory 3 (CTA): "Aaj ka dispatch slot 6 PM tak open hai — apna order lock karein!"`,
+      broadcast: `Aaj ke saare ${pName} parcels quality-check hokar dispatch ke liye ready hain! COD ya instant UPI se apna order book karne ke liye apna pincode reply karein.`
+    },
+    {
+      theme: 'Day 6 — Low Stock Alert (24 Hours Left)',
+      story: `Story 1 (Low Stock): "SIRF 24 GHANTE BACHE HAIN — ${pName} ke final pieces live!"\nStory 2 (Recap): Quick clip showing ${pFeat}.\nStory 3 (Countdown): "Kal raat offer band ho jayega — abhi reserve karein!"`,
+      broadcast: `24-hour alert from ${brand}: ${pName}${pPrice} ke sirf aakhiri kuch units bache hain is flash batch mein. Apna piece hold karwane ke liye "HOLD" reply karein!`
+    },
+    {
+      theme: 'Day 7 — Final Call / Closing Tonight',
+      story: `Story 1 (Last Chance): "FINAL CALL — Aaj raat 12 baje ${brand} Flash Drop band!"\nStory 2 (Hero Shot): ${pName} + ${altName} quick showcase.\nStory 3 (Direct Link): "Last chance for priority dispatch — abhi tap karein!"`,
+      broadcast: `Final call aaj raat ke liye! Raat 12 baje ${brand} ka flash batch close ho raha hai. ${pName}${pPrice} ya combo lock karne ke liye bas "GO" reply karein — turant link bhej denge!`
+    }
+  ];
+
+  const pool = isHinglish ? daysIn : daysEn;
+  const pick = pool[dayIdx % pool.length];
+  return {
+    id: `SALE DAY ${dayIdx + 1}`,
+    theme: fmt(pick.theme),
+    usageTip: 'Post 3 sequential Stories (Hook -> Demo -> Poll/Link) + send Broadcast once daily',
+    storySequence: fmt(pick.story),
+    broadcastCopy: fmt(pick.broadcast)
+  };
+}
+
+function buildCustomAddonDeliverables({ addons = [], bp, isHinglish, fmt }) {
   const sections = [];
+  const brand = bp.brand_name;
+  const niche = bp.niche;
+  const products = bp.products || [];
+  const brandSlug = brand.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'studio';
+  const nicheSlug = niche.toLowerCase().replace(/[^a-z]+/g, '').slice(0, 16) || 'd2c';
 
   for (const addon of addons || []) {
     const type = addon?.type || 'cro_descriptions';
     const count = safeNumber(addon?.count, 10, { min: 1, max: 60 });
     const items = [];
 
-    if (type === 'hindi_bilingual') {
-      const hindiHooks = [
-        (i) => ({
-          id: `HINDI #${pad2(i)}`,
-          angle: 'हिंदी + Hinglish Viral Caption & Reel Hook',
-          usageTip: 'Copy directly for Hindi/Bilingual Instagram Reels & WhatsApp Status',
-          copy: `क्या आप अभी भी सामान्य ${niche} चुनकर पैसे खर्च कर रहे हैं?\n${clientName} के साथ पाएं असली क्वालिटी और तेज़ डिलीवरी।\n${hl.primaryOffer}.\nअभी DM में "PRICE" लिखें और आज का स्पेशल ऑफर पाएं!`,
-          hashtags: `#${String(clientName).toLowerCase().replace(/[^a-z0-9]+/g, '')} #हिंदीरील्स #ऑनलाइनशॉपिंग #भारत #BestOffer`
-        }),
-        (i) => ({
-          id: `HINDI #${pad2(i)}`,
-          angle: 'हिंदी Direct Buyer Trust Caption',
-          usageTip: 'Pin under product showcase Reel or WhatsApp Broadcast',
-          copy: `ग्राहकों की पहली पसंद — ${clientName}!\nभरोसेमंद क्वालिटी, आसान UPI/COD पेमेंट और 48 घंटे में डिस्पैच।\nलिमिटेड स्टॉक उपलब्ध है — आज ही अपना ऑर्डर कन्फर्म करें।`,
-          hashtags: `#${String(clientName).toLowerCase().replace(/[^a-z0-9]+/g, '')} #ट्रेंडिंग #शॉपनाउ #MadeInIndia #D2CIndia`
-        })
-      ];
-      for (let i = 1; i <= count; i += 1) {
-        items.push(hindiHooks[(i - 1) % hindiHooks.length](i));
-      }
-    } else if (type === 'cro_descriptions') {
-      for (let i = 1; i <= count; i += 1) {
+    for (let i = 0; i < count; i += 1) {
+      const prod = products[i % products.length] || {
+        name: `${brand} Signature Pick`,
+        price: '',
+        key_ingredients_or_features: bp.brand_tone,
+        pain_point_solved: 'inconsistent quality',
+        usp: 'direct-from-brand craftsmanship'
+      };
+      const num = i + 1;
+
+      if (type === 'hindi_bilingual') {
+        const variants = [
+          `क्या आप भी सामान्य ${niche} चुनकर निराश हुए हैं?\n${brand} का ${prod.name} लाता है असली क्वालिटी — ${prod.key_ingredients_or_features}।\nअभी DM में "PRICE" लिखें और आज का स्पेशल ऑफर पाएं!`,
+          `ग्राहकों की पहली पसंद — ${brand} का ${prod.name}!\nभरोसेमंद क्वालिटी, आसान UPI/COD पेमेंट और तेज़ डिलीवरी।\nलिमिटेड स्टॉक उपलब्ध है — आज ही अपना ऑर्डर कन्फर्म करें।`,
+          `स्मार्ट खरीदारों का सीक्रेट: ${prod.name} (${brand})।\n${prod.usp} के साथ हर दिन पाएं बेहतरीन अनुभव।\nऑर्डर लिंक के लिए कमेंट करें "ORDER"!`
+        ];
         items.push({
-          id: `ADD-ON CRO #${pad2(i)}`,
-          angle: `Extra SKU Conversion Description #${i}`,
-          usageTip: 'Paste into Shopify / WooCommerce / Instagram Shop product page',
-          copy: fmt(isHinglish
-            ? `${clientName} Special SKU #${i}: ${hl.primaryOffer}. Rozana ke use aur premium finish ke liye banaya gaya — ${hl.secondaryBenefit}. Fast dispatch, verified quality aur easy UPI/COD checkout. Aaj hi apna stock lock karein.`
-            : `${clientName} Featured SKU #${i}: ${hl.primaryOffer}. Engineered for standout everyday performance with ${hl.secondaryBenefit}. Verified quality checks, fast dispatch, and effortless checkout. Add to cart while this batch is in stock.`),
+          id: `HINDI #${pad2(num)}`,
+          angle: `हिंदी + Bilingual Hook — ${prod.name}`,
+          usageTip: 'Copy directly for Hindi Instagram Reels, Captions & WhatsApp Status',
+          copy: variants[i % variants.length],
+          hashtags: `#${brandSlug} #हिंदीरील्स #ऑनलाइनशॉपिंग #भारत #BestOffer`
+        });
+      } else if (type === 'cro_descriptions') {
+        const cro = buildUniqueCroDescription(i, { bp, prod, isHinglish, fmt });
+        items.push({
+          id: `ADD-ON CRO #${pad2(num)}`,
+          angle: cro.title,
+          usageTip: cro.usageTip,
+          copy: cro.copy,
           hashtags: ''
         });
-      }
-    } else if (type === 'cold_emails') {
-      const stages = ['Opener & Pain-Point Mirror', 'Value Proof & Mini Case', 'Objection Buster', 'Offer Breakdown', 'Urgency Reminder', 'Social Proof Note', 'Polite Loop Close'];
-      for (let i = 1; i <= count; i += 1) {
-        const label = stages[(i - 1) % stages.length];
+      } else if (type === 'cold_emails') {
+        const stages = ['Opener & Pain-Point Mirror', 'Product Proof Spotlight', 'Objection Buster', 'Bundle Value Breakdown', 'Priority Batch Reminder', 'Buyer Story Note', 'Polite Loop Close'];
+        const label = stages[i % stages.length];
         items.push({
-          id: `EMAIL #${pad2(i)}`,
-          angle: `Cold/Nurture Email — ${label}`,
-          usageTip: `Send on Sequence Step #${i} in plain text for high inbox placement`,
-          copy: fmt(`Subject: quick idea for your ${niche} buyers (#${i})\n\nHi {{first_name}},\n\nNoticed how ${clientName} solves ${hl.primaryOffer}. Most buyers hesitate only when benefits aren't crystal clear in the first 3 seconds.\n\nWith ${hl.secondaryBenefit}, we can show you an exact side-by-side preview in 24 hours. Reply YES if you'd like me to send it over.\n\n— ${clientName}`),
+          id: `EMAIL #${pad2(num)}`,
+          angle: `Cold/Nurture Email — ${label} (${prod.name})`,
+          usageTip: `Send on Sequence Step #${num} in plain text for high inbox placement`,
+          copy: fmt(`Subject: quick idea around ${prod.name} (#${num})\n\nHi {{first_name}},\n\nNoticed how ${brand}'s ${prod.name} directly addresses ${prod.pain_point_solved.toLowerCase()} with ${prod.key_ingredients_or_features.toLowerCase()}.\n\nMost shoppers convert faster once they see ${prod.usp.toLowerCase()} highlighted right in the first 3 seconds. Reply YES if you would like our direct link and bundle options.\n\n— ${brand}`),
           hashtags: ''
         });
-      }
-    } else if (type === 'youtube_seo') {
-      for (let i = 1; i <= count; i += 1) {
+      } else if (type === 'youtube_seo') {
         items.push({
-          id: `YT SEO #${pad2(i)}`,
-          angle: `YouTube Video / Short SEO Title & Description #${i}`,
+          id: `YT SEO #${pad2(num)}`,
+          angle: `YouTube Video / Short SEO — ${prod.name}`,
           usageTip: 'Paste into YouTube Studio Title + Description fields',
-          copy: fmt(`Title: ${clientName} ${niche} Guide #${i} — Avoid This 1 Costly Buyer Mistake!\n\nDescription: Looking for reliable ${niche}? ${hl.primaryOffer}. In this video we break down why buyers choose ${clientName}: ${hl.secondaryBenefit}.\n\nShop direct: [Insert Store Link]\nWhatsApp / Support: [Insert Link]`),
-          hashtags: `#${String(clientName).toLowerCase().replace(/[^a-z0-9]+/g, '')} #YouTubeShorts #${String(niche).toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 18)}`
+          copy: fmt(`Title: ${prod.name} by ${brand} — How to Avoid ${smartTruncate(prod.pain_point_solved, 42)}\n\nDescription: Looking for standout ${niche.toLowerCase()}? Discover why ${bp.target_audience.toLowerCase()} choose ${prod.name}: ${prod.key_ingredients_or_features}. ${prod.usp}.\n\nShop direct: [Insert Store Link]\nExplore full collection: [Insert Link]`),
+          hashtags: `#${brandSlug} #YouTubeShorts #${nicheSlug}`
         });
-      }
-    } else if (type === 'gbp_posts') {
-      for (let i = 1; i <= count; i += 1) {
+      } else if (type === 'gbp_posts') {
         items.push({
-          id: `GBP POST #${pad2(i)}`,
-          angle: `Google Business Profile Local Promo #${i}`,
+          id: `GBP POST #${pad2(num)}`,
+          angle: `Google Business Local Promo — ${prod.name}`,
           usageTip: 'Publish weekly on Google Business Profile with a bright product photo',
-          copy: fmt(`New at ${clientName}! ${hl.primaryOffer}. Visit us or order online today for ${hl.secondaryBenefit}. Limited weekly batch open — tap Call Now or Message to reserve your pick!`),
+          copy: fmt(`Fresh drop at ${brand}: ${prod.name}${prod.price ? ` (${prod.price})` : ''}! Crafted with ${prod.key_ingredients_or_features.toLowerCase()} to deliver ${prod.usp.toLowerCase()}. Tap Call or Order Online to reserve yours from this week's batch.`),
           hashtags: ''
         });
-      }
-    } else {
-      for (let i = 1; i <= count; i += 1) {
+      } else {
         items.push({
-          id: `CUSTOM #${pad2(i)}`,
-          angle: `${addon.label} — Asset #${i}`,
+          id: `CUSTOM #${pad2(num)}`,
+          angle: `${addon.label} — ${prod.name}`,
           usageTip: 'Ready-to-paste conversion block tailored to your custom add-on request',
-          copy: fmt(`${clientName} Conversion Block #${i}: ${hl.primaryOffer}. Built to remove buyer hesitation with ${hl.secondaryBenefit} and a direct 1-tap call to action.`),
+          copy: fmt(`${brand} — ${prod.name}: Built to eliminate ${prod.pain_point_solved.toLowerCase()} with ${prod.key_ingredients_or_features.toLowerCase()} and ${prod.usp.toLowerCase()}. Tap below to order direct today.`),
           hashtags: ''
         });
       }
@@ -225,124 +1120,72 @@ function buildCustomAddonDeliverables({ addons = [], clientName, niche, hl, isHi
 }
 
 /**
- * V2.2 2-PAGE CUSTOM PREVIEW PACK BUILDER (Attached to Cold Emails & Manual DM Previews):
- * Contains:
- *   - Revenue-Leak Diagnosis (Brand Observation + 2–3 Revenue Leaks + Tailored Angle)
- *   - 1 Ready-to-Shoot Viral Reel Script (HOOK 0-3s -> VISUAL CUE -> SPOKEN SCRIPT -> CTA)
- *   - 1 High-Converting Paid Ad / Caption + Hashtags
- *   - 2 Word-for-Word DM Objection-Handling Replies ("Price?" & "Too expensive / Mehnga hai")
+ * V3 2-PAGE CUSTOM PREVIEW PACK BUILDER (Attached to Cold Emails & Manual DM Previews):
+ * Grounded 100% in sanitized `brandProfile` (real brand name, real scraped product, real pain points, clean hashtags)
+ * and passed through `validateAndSanitizeDeliverablePack` before PDF rendering!
  */
-export function buildTwoPagePreviewPack({ lead = {}, plan = {}, directive = null }) {
-  const clientName = String(lead?.name || 'Your Brand').trim();
-  const niche = String(lead?.niche || 'D2C Brand').trim();
+export function buildTwoPagePreviewPack({ lead = {}, plan = {}, directive = null, brandProfile = null }) {
   const market = String(lead?.market || (plan?.currency === 'USD' ? 'US' : 'IN')).toUpperCase();
   const currency = plan?.currency || lead?.currency || (market === 'IN' ? 'INR' : 'USD');
   const isUk = Boolean(lead?.britishEnglish || market === 'UK' || lead?.language === 'english_uk');
   const isHinglish = lead?.language === 'hinglish' || (currency === 'INR' && !isUk && lead?.language !== 'english_us' && lead?.language !== 'english_global');
   const fmt = (t) => (isUk ? enforceBritishEnglish(String(t || '')) : String(t || ''));
-  const brief = ensureLeadPainPointBrief(lead);
-  const cleanSummary = String(lead?.businessSummary || '').trim()
-    || `signature ${niche} crafted for quality-conscious buyers with dependable fast dispatch`;
-  const hl = extractBriefHighlights(cleanSummary, niche);
-  const tags = buildHashtags(clientName, niche, hl.uniqueKeywords, 8).join(' ');
 
-  const reelScript = isHinglish
-    ? {
-        id: 'PREVIEW REEL #01',
-        angle: '3-Second Mistake-Fix Scroll-Stopper',
-        usageTip: 'Shoot on phone in bright natural light (25–30 sec vertical 9:16)',
-        hook0to3s: `"90% log ${niche} choose karte waqt ye 1 galti karte hain — ${clientName} ka difference 3 seconds mein dekhiye."`,
-        visualCue: `Close-up slow reveal of ${clientName}'s signature ${niche} piece with bold gold/white on-screen hook text in center.`,
-        spokenScriptAndOverlay: `[TEXT OVERLAY: "Why Smart Buyers Switch"]\n"Agar aapka purana ${niche} jaldi disappoint kar deta hai, toh ${clientName} try kijiye. ${hl.primaryOffer}. Har order verified quality aur fast pan-India dispatch ke saath aata hai."`,
-        cta: `Comment "PRICE" aur hamari team aapko instant DM mein direct catalog + aaj ka offer bhej degi!`
-      }
-    : {
-        id: 'PREVIEW REEL #01',
-        angle: '3-Second Myth-Buster Scroll-Stopper',
-        usageTip: 'Film vertically (20–30 sec) using existing product clips + voiceover',
-        hook0to3s: fmt(`"Stop scrolling if your ${niche} still disappoints after week one — here is what ${clientName} buyers notice in 3 seconds."`),
-        visualCue: fmt(`Tight product unboxing shot showing texture/detail of ${clientName}'s bestseller, then cut to quick lifestyle demo.`),
-        spokenScriptAndOverlay: fmt(`[TEXT OVERLAY: "The 3-Second Quality Test"]\n"Most ${niche} looks good in photos and falls flat in daily use. ${clientName} built this specifically for buyers who want ${hl.secondaryBenefit} without overpaying."`),
-        cta: fmt(`Comment "INFO" or tap the link in bio — we will send you the direct checkout link and today's bundle.`)
-      };
+  const bp = resolveBrandContext({
+    brandProfile: brandProfile || lead?.brandProfile || lead?.brand_profile || null,
+    clientName: lead?.name || 'Signature Brand',
+    niche: lead?.niche || '',
+    clientBrief: lead?.businessSummary || lead?.notes || '',
+    currency,
+    market,
+    website: lead?.website || ''
+  });
 
-  const paidAd = isHinglish
-    ? {
-        id: 'PREVIEW AD #01',
-        funnelStage: 'Cold + Warm Retargeting',
-        framework: 'PAS (Problem -> Agitate -> Solve)',
-        usageTip: 'Run as Instagram Boost / Meta Advantage+ ad with your top product photo or Reel',
-        headline: `${clientName} — Premium ${niche} | Fast Pan-India Delivery`,
-        creativeOverlay: `UPGRADE YOUR ${niche.toUpperCase()} TODAY • UPI & COD OPEN`,
-        primaryText: `Ordinary ${niche} kharid kar regret hota hai?\n\n${clientName} le kar aaya hai ${hl.primaryOffer} — crisp finish, zero hidden charges, aur fast dispatch.\n\nLimited stock batch live hai. Abhi Shop Now tap karein ya "ORDER" DM karein!`,
-        hashtags: tags,
-        cta: 'Shop Now / Send WhatsApp Message'
-      }
-    : {
-        id: 'PREVIEW AD #01',
-        funnelStage: 'Cold + Warm Retargeting',
-        framework: 'PAS (Problem -> Agitate -> Solve)',
-        usageTip: 'Pair with a crisp lifestyle photo or Reel clip on Meta / Instagram / TikTok Ads',
-        headline: fmt(`${clientName} — Standout ${niche} Built for Daily Use`),
-        creativeOverlay: fmt(`SKIP GENERIC ${niche.toUpperCase()} • FAST DISPATCH`),
-        primaryText: fmt(`Tired of ${niche} that looks great online and disappoints in person?\n\n${clientName} pairs ${hl.primaryOffer} with ${hl.secondaryBenefit}.\n\nTap Shop Now to grab today's batch before top options sell out.`),
-        hashtags: tags,
-        cta: 'Shop Now'
-      };
+  const brief = ensureLeadPainPointBrief({
+    ...lead,
+    name: bp.brand_name,
+    niche: bp.niche,
+    businessSummary: scrubContactAndJunkText(lead?.businessSummary || lead?.notes || '')
+  });
+  if (bp.real_revenue_leaks?.length >= 2 && (!lead?.painPointBrief || lead?.painPointBrief?.source === 'deterministic_fallback')) {
+    brief.revenue_leaks = bp.real_revenue_leaks.slice(0, 3);
+  }
 
-  const dmPlaybook = isHinglish
-    ? [
-        {
-          id: 'PREVIEW DM #01',
-          objective: 'Price Inquiry -> Instant Order Conversion',
-          usageTip: 'Copy-paste whenever a prospect comments or DMs "Price?"',
-          customerSays: '"Price kya hai?" / "PP please"',
-          exactReply: `Hi! ${clientName} par ping karne ke liye thank you. Ye signature ${niche} piece abhi fresh stock mein hai aur fast pan-India dispatch + easy UPI/COD ke saath milta hai. Kya main aapko top 2 bestseller options aur aaj ka best price share karun?`,
-          followUpNudge: `Hi! Bas quick check — kya main aapka preferred variant hold kar dun? Aaj ka dispatch batch shaam 6 baje close ho raha hai.`
-        },
-        {
-          id: 'PREVIEW DM #02',
-          objective: 'Price Objection ("Mehnga hai") Handler',
-          usageTip: 'Use when a buyer hesitates on price to anchor quality without discounting blindly',
-          customerSays: '"Thoda mehnga hai, kam hoga kya?"',
-          exactReply: `Bilkul fair point hai! Market mein saste options jaldi kharab ho jaate hain — ${clientName} mein aapko durable finish, quality check aur hassle-free support milta hai. Agar aap aaj UPI se confirm karein toh priority dispatch include kar denge. Reserve kar dun?`,
-          followUpNudge: `Agar aap pehle 1 piece try karna chahein toh starter option bhi open hai — link bheju?`
-        }
-      ]
-    : [
-        {
-          id: 'PREVIEW DM #01',
-          objective: 'Price Inquiry -> Fast Checkout Conversion',
-          usageTip: 'Send immediately when a buyer comments or DMs "Price?" / "Details?"',
-          customerSays: '"How much is this?" / "Send details"',
-          exactReply: fmt(`Hi! Thanks for reaching out to ${clientName}. That ${niche} piece is in stock today and ships fast with our full quality check. Would you like me to share our top 2 customer-favorite options and the direct checkout link?`),
-          followUpNudge: fmt(`Hey! Still happy to reserve your color before today's dispatch cutoff — want the direct link?`)
-        },
-        {
-          id: 'PREVIEW DM #02',
-          objective: '"Too Expensive" Objection Recovery',
-          usageTip: 'Reframe value and quality without cutting margin',
-          customerSays: '"Seems a bit expensive right now"',
-          exactReply: fmt(`Totally fair! Most cheaper ${niche} options wear down fast and end up costing twice as much to replace. Every ${clientName} order is quality-checked and backed by quick support. Want to see our best-value starter option?`),
-          followUpNudge: fmt(`If you'd like to grab a bundle deal later this week, just reply "BUNDLE" anytime!`)
-        }
-      ];
+  const prod0 = bp.products[0];
+  const prod1 = bp.products[1] || bp.products[0];
+  const tags = buildCleanHashtags(bp, 8).join(' ');
 
-  return {
+  const reelScript = {
+    ...buildUniqueReelScript(0, { bp, prod: prod0, altProd: prod1, isHinglish, fmt }),
+    id: 'PREVIEW REEL #01'
+  };
+  const paidAd = {
+    ...buildUniquePaidAd(0, { bp, prod: prod0, altProd: prod1, isHinglish, fmt }),
+    id: 'PREVIEW AD #01',
+    hashtags: tags
+  };
+  const dmPlaybook = [
+    { ...buildUniqueDmScript(0, { bp, prod: prod0, altProd: prod1, isHinglish, fmt }), id: 'PREVIEW DM #01' },
+    { ...buildUniqueDmScript(1, { bp, prod: prod1, altProd: prod0, isHinglish, fmt }), id: 'PREVIEW DM #02' }
+  ];
+
+  const pkg = {
     id: `preview-${Date.now()}`,
     mode: 'preview',
     generatedAt: new Date().toISOString(),
-    source: 'v22_preview_engine',
+    source: 'v3_product_anchored_preview_engine',
     agentName: '2. Sample Maker & Competitor Spy',
     directiveId: directive?.id || 'DIR-001',
-    clientName,
-    niche,
+    clientName: bp.brand_name,
+    niche: bp.niche,
+    targetAudience: bp.target_audience,
     market,
     currency,
     planId: plan?.id || '',
     planName: plan?.name || (currency === 'USD' ? 'AI Sales Accelerator Pack ($99)' : 'Complete AI Sales-Booster Pro Pack (₹1,499)'),
     language: isHinglish ? 'hinglish' : isUk ? 'english_uk' : 'english_us',
     britishEnglishApplied: isUk,
+    brandProfile: bp,
     painPointBrief: brief,
     counts: {
       reelsScripts: 1,
@@ -367,33 +1210,54 @@ export function buildTwoPagePreviewPack({ lead = {}, plan = {}, directive = null
       customAddonsSections: []
     }
   };
+
+  return validateAndSanitizeDeliverablePack(pkg, bp);
 }
 
 /**
- * V2.2 ZERO-COST DETERMINISTIC FULL-FUNNEL AI FULFILLMENT ENGINE:
- * Generates 100% of every deliverable promised in the active tier (`₹999`, `₹1,499`, `$99`, `$999`)
- * PLUS any persisted `customAddons` — zero manual video editing or graphic design bottlenecks.
+ * V3 ZERO-REPETITION, PRODUCT-ANCHORED FULL-FUNNEL SERVICE PACKAGE BUILDER:
+ * Every single Reel, Caption, Carousel, Ad, DM Script, CRO Description, and Flash Sale Day
+ * is structurally unique and grounded in the brand's sanitized `brandProfile` & real products.
  */
 export function buildFallbackServicePackage({
   clientName = 'Client Brand',
-  niche = 'D2C Store',
+  niche = '',
   clientBrief = '',
   targetAudience = '',
-  tone = 'Premium & Conversion-Focused',
+  tone = '',
   plan = {},
   directive = null,
   language = 'hinglish',
   britishEnglish = false,
   customAddons = [],
-  painPointBrief = null
+  painPointBrief = null,
+  brandProfile = null,
+  website = ''
 }) {
   const counts = parsePlanDeliverableCounts(plan);
-  const hl = extractBriefHighlights(clientBrief, niche);
-  const audience = String(targetAudience || '').trim() || hl.audienceHint;
   const isUk = Boolean(britishEnglish || language === 'english_uk');
   const isHinglish = language === 'hinglish' && !isUk;
+  const currency = plan.currency || (isHinglish ? 'INR' : 'USD');
+  const market = isUk ? 'UK' : (currency === 'INR' ? 'IN' : 'US');
   const fmt = (t) => (isUk ? enforceBritishEnglish(String(t || '')) : String(t || ''));
-  const hashtags = buildHashtags(clientName, niche, hl.uniqueKeywords, counts.hashtags);
+
+  const bp = resolveBrandContext({
+    brandProfile,
+    clientName,
+    niche,
+    clientBrief,
+    targetAudience,
+    tone,
+    currency,
+    market,
+    website
+  });
+
+  const brand = bp.brand_name;
+  const cleanNiche = bp.niche;
+  const audience = bp.target_audience;
+  const products = bp.products;
+  const hashtags = buildCleanHashtags(bp, counts.hashtags);
   const pickTagChunk = (idx, size = 6) => {
     const out = [];
     for (let j = 0; j < size; j += 1) {
@@ -402,281 +1266,151 @@ export function buildFallbackServicePackage({
     return out.join(' ');
   };
 
-  // 1. VIRAL REELS / SHORTS / TIKTOK SALES SCRIPTS
-  const reelAngles = [
-    '3-Second Buyer Mistake Hook',
-    'Behind-the-Scenes Quality Proof',
-    'Problem -> Instant Solution Reveal',
-    'Customer Reaction & Social Proof',
-    'Myth-Buster Comparison',
-    'Unboxing & Detail Close-Up',
-    'Urgency / Limited-Batch Drop'
-  ];
+  const getProd = (i) => products[i % products.length];
+  const getAltProd = (i) => products[(i + 1) % products.length];
+
+  // 1. VIRAL REELS / SHORTS / TIKTOK SALES SCRIPTS (100% UNIQUE)
   const reelsScripts = [];
-  for (let i = 1; i <= counts.reelsScripts; i += 1) {
-    const angle = reelAngles[(i - 1) % reelAngles.length];
-    if (isHinglish) {
-      reelsScripts.push({
-        id: `REEL #${pad2(i)}`,
-        angle,
-        usageTip: `Post at peak evening hours (7–9 PM IST) with trending subtle audio (20–30 sec)`,
-        hook0to3s: `"${i % 2 === 0 ? `Stop scrolling agar aap ${niche} kharidne wale hain` : `90% buyers ${niche} mein ye 1 mistake karte hain`} — ${clientName} ka difference dekhiye."`,
-        visualCue: `Tight 3-second close-up of ${clientName}'s signature ${niche} piece, crisp natural lighting, bold on-screen text centered above waist level.`,
-        spokenScriptAndOverlay: `[ON-SCREEN: "${angle}"]\n"${hl.primaryOffer}. Specially ${audience} ke liye design kiya gaya hai. ${hl.secondaryBenefit} — bina quality compromise kiye. Ek baar try karoge toh repeat order pakka hai."`,
-        cta: `Comment "PRICE" abhi — hum turant DM mein direct link aur aaj ka offer bhej denge!`
-      });
-    } else {
-      reelsScripts.push({
-        id: `REEL #${pad2(i)}`,
-        angle: fmt(angle),
-        usageTip: fmt(`Film 9:16 vertical (20–30 sec) using crisp product close-ups + caption overlay`),
-        hook0to3s: fmt(`"${i % 2 === 0 ? `Stop scrolling if your current ${niche} still disappoints after week one` : `The 3-second test every ${niche} buyer should run before checking out`} — watch ${clientName}."`),
-        visualCue: fmt(`Open on high-contrast product texture shot for 2.5 seconds, then cut to quick hands-on use case highlighting standout finish.`),
-        spokenScriptAndOverlay: fmt(`[ON-SCREEN: "${angle}"]\n"${hl.primaryOffer}. Built for ${audience} who expect ${hl.secondaryBenefit}. No filler, just clean craftsmanship that shows up on day one."`),
-        cta: fmt(`Comment "INFO" or tap the link in bio to claim today's batch before it sells out.`)
-      });
-    }
+  for (let i = 0; i < counts.reelsScripts; i += 1) {
+    reelsScripts.push(buildUniqueReelScript(i, { bp, prod: getProd(i), altProd: getAltProd(i), isHinglish, fmt }));
   }
 
-  // 2. HIGH-CONVERTING SOCIAL CAPTIONS + HASHTAGS
-  const captionAngles = ['Urgency & Benefit Story', 'Educational Mini-Hook', 'Buyer Objection Breaker', 'Direct Offer Spotlight', 'Founder Craft Story'];
+  // 2. HIGH-CONVERTING SOCIAL CAPTIONS (100% UNIQUE + CLEAN HASHTAGS)
   const captions = [];
-  for (let i = 1; i <= counts.captions; i += 1) {
-    const angle = captionAngles[(i - 1) % captionAngles.length];
-    const copy = isHinglish
-      ? `${i % 2 === 0 ? `Aapka ${niche} upgrade sirf 1 click door hai.` : `Why repeat buyers choose ${clientName}:`}\n\n${hl.primaryOffer}.\n${hl.secondaryBenefit} — specially curated for ${audience}.\n\nLimited stock live hai. Comment "PRICE" ya bio link tap karke abhi order lock karein!`
-      : fmt(`${i % 2 === 0 ? `Upgrade your ${niche} without paying inflated retail markups.` : `Why ${audience} keep coming back to ${clientName}:`}\n\n${hl.primaryOffer}.\n${hl.secondaryBenefit}.\n\nTap the link in bio or comment "LINK" and we will send direct checkout details right away.`);
-    captions.push({
-      id: `CAPTION #${pad2(i)}`,
-      angle: fmt(angle),
-      usageTip: `Pair with Reel #${pad2(((i - 1) % reelsScripts.length) + 1)} or product carousel`,
-      copy,
-      hashtags: pickTagChunk(i, 7),
-      cta: isHinglish ? 'Comment "PRICE" for instant DM catalog + offer.' : fmt('Comment "LINK" for direct checkout + bundle offer.')
-    });
+  for (let i = 0; i < counts.captions; i += 1) {
+    captions.push(buildUniqueCaption(i, { bp, prod: getProd(i), altProd: getAltProd(i), isHinglish, fmt, hashtags: pickTagChunk(i, 7) }));
   }
 
-  // 3. MULTI-SLIDE CAROUSEL COPY DECKS
+  // 3. MULTI-SLIDE CAROUSEL COPY DECKS (100% UNIQUE 5-SLIDE DECKS)
   const carousels = [];
-  for (let i = 1; i <= counts.carousels; i += 1) {
-    const title = fmt(isHinglish
-      ? `${clientName}: 5 Reasons Buyers Switch to Our ${niche} (#${i})`
-      : `${clientName}: The Smart Buyer's ${niche} Checklist (#${i})`);
-    const slides = isHinglish
-      ? [
-          `Slide 1 (Cover Hook): "${niche} kharidne se pehle ye 3 cheezein zaroor check karein ->"`,
-          `Slide 2 (The Problem): "Ordinary options photos mein achhe lagte hain par daily use mein jaldi fade ho jaate hain."`,
-          `Slide 3 (The Fix): "${clientName} delivers: ${hl.primaryOffer}."`,
-          `Slide 4 (Proof & Value): "${hl.secondaryBenefit} + fast pan-India UPI & COD dispatch."`,
-          `Slide 5 (Direct CTA): "Comment 'CATALOG' ya WhatsApp par ping karein — instant top-seller list paayein!"`
-        ]
-      : [
-          fmt(`Slide 1 (Cover Hook): "Before buying your next ${niche}, check these 3 details ->"`),
-          fmt(`Slide 2 (The Leak): "Most mass-market options cut corners where buyers notice in week two."`),
-          fmt(`Slide 3 (The ${clientName} Standard): "${hl.primaryOffer}."`),
-          fmt(`Slide 4 (Why Buyers Stay): "${hl.secondaryBenefit} — tailored for ${audience}."`),
-          fmt(`Slide 5 (Direct CTA): "Save this checklist & tap link in bio to shop today's drop."`)
-        ];
-    carousels.push({
-      id: `CAROUSEL #${pad2(i)}`,
-      title,
-      usageTip: 'Drop each slide line onto a clean Canva/IG slide template (1080x1350 portrait)',
-      slides,
-      caption: fmt(isHinglish
-        ? `Swipe karke dekhiye ${clientName} alag kyun hai! Save karein aur comment "PRICE" karein.`
-        : `Swipe through to see why ${audience} switch to ${clientName}. Save for later & tap bio to shop.`),
-      hashtags: pickTagChunk(i + 5, 6)
-    });
+  for (let i = 0; i < counts.carousels; i += 1) {
+    carousels.push(buildUniqueCarousel(i, { bp, prod: getProd(i), altProd: getAltProd(i), isHinglish, fmt, hashtags: pickTagChunk(i + 5, 6) }));
   }
 
-  // 4. DIRECT-RESPONSE PAID ADS VAULT (PAS / AIDA — Cold, Warm, Retargeting)
-  const adStages = ['Cold Prospecting (PAS)', 'Cold Discovery (AIDA)', 'Warm Engagement Retargeting (PAS)', 'Cart / DM Abandoner Retargeting (AIDA)'];
+  // 4. DIRECT-RESPONSE PAID ADS VAULT (100% UNIQUE, CLEAN DEDUPED FRAMEWORKS)
   const paidAds = [];
-  for (let i = 1; i <= counts.paidAds; i += 1) {
-    const stageStr = adStages[(i - 1) % adStages.length];
-    const framework = stageStr.includes('PAS') ? 'PAS' : 'AIDA';
-    const primaryText = isHinglish
-      ? (framework === 'PAS'
-          ? `Purane ${niche} options par paisa waste karke thak gaye?\n\nCheap alternatives pehle hafte mein hi apna charm kho dete hain.\n\n${clientName} solve karta hai ye problem: ${hl.primaryOffer}. ${hl.secondaryBenefit}.\n\nUPI & COD open hai — abhi Shop Now tap karein!`
-          : `Attention ${audience}: ${clientName} ka fresh ${niche} drop live hai!\n\n${hl.primaryOffer} — har piece quality-checked aur fast pan-India dispatch ke saath.\n\nLimited stock available. Aaj hi apna order lock karein!`)
-      : fmt(framework === 'PAS'
-          ? `Tired of ${niche} that looks sharp in ads and disappoints at your doorstep?\n\nLow-grade materials waste money and force constant replacements.\n\n${clientName} fixes that from day one: ${hl.primaryOffer}. ${hl.secondaryBenefit}.\n\nTap Shop Now to grab yours while today's batch is still in stock.`
-          : `Meet ${clientName}'s signature ${niche} — built specifically for ${audience}.\n\n${hl.primaryOffer}. Enjoy ${hl.secondaryBenefit} with fast, tracked dispatch.\n\nOverstock never lasts long — tap Shop Now to claim your favorite color today.`);
-
-    paidAds.push({
-      id: `AD #${pad2(i)}`,
-      funnelStage: fmt(stageStr),
-      framework,
-      usageTip: `Test on Meta / Instagram / Google Ads with clean product visual + bold creative overlay`,
-      headline: fmt(`${clientName} ${niche} — ${i % 2 === 0 ? 'Fast Dispatch & Direct Value' : 'Upgrade Your Collection Today'}`),
-      creativeOverlay: fmt(isHinglish ? `LIMITED BATCH • FAST PAN-INDIA DISPATCH` : `DIRECT FROM ${clientName.toUpperCase()} • FAST SHIPPING`),
-      primaryText,
-      cta: isHinglish ? 'Shop Now / Send Message' : 'Shop Now'
-    });
+  for (let i = 0; i < counts.paidAds; i += 1) {
+    paidAds.push(buildUniquePaidAd(i, { bp, prod: getProd(i), altProd: getAltProd(i), isHinglish, fmt }));
   }
 
-  // 5. WHATSAPP & IG DM SALES-CLOSING & OBJECTION-HANDLING PLAYBOOK
-  const dmScenariosIn = [
-    { obj: 'First Inquiry ("Price?")', says: '"Price kya hai?" / "PP"', reply: `Hi! ${clientName} mein swagat hai. ${hl.primaryOffer} abhi ready stock mein hai. ${hl.secondaryBenefit}. Kya main aapko top 2 bestseller options aur aaj ka price share karun?`, nudge: `Hi! Aaj ka dispatch batch 6 PM tak open hai — kya aapka variant reserve kar dun?` },
-    { obj: 'Price Objection ("Mehnga hai")', says: '"Thoda mehnga hai, discount milega?"', reply: `Samajhta hoon! Market ke saste pieces jaldi kharab ho jaate hain, jabki ${clientName} mein durable finish aur full quality check milta hai. Aaj UPI se lock karne par priority dispatch include kar denge — kaunsa option final karein?`, nudge: `Starter combo option bhi open hai agar aap pehle 1 piece test karna chahein — details bheju?` },
-    { obj: 'Delay Objection ("Soch ke batata hoon")', says: '"Soch ke batata hoon / I will check later"', reply: `Bilkul aaram se dekh lijiye! Bas itna bata dun ki ${clientName} ke is batch mein limited pieces bache hain. Kya main aapke liye 12 ghante ke liye 1 piece hold pe rakh dun?`, nudge: `Hi! Aapka held ${niche} piece abhi available hai — checkout link share karun?` },
-    { obj: 'COD / Trust Check', says: '"Original hai na? COD available hai?"', reply: `100% genuine ${clientName} quality — dispatch se pehle har order verify hota hai. COD aur instant UPI dono available hain, aur dispatch hote hi tracking link WhatsApp par aata hai. Apna Pincode share karenge?`, nudge: `Aapke pincode par express delivery check karke abhi bata deta hoon!` },
-    { obj: 'Send Details / Catalog Request', says: '"Send full details / catalog"', reply: `Zaroor! ${clientName} ke top-selling ${niche} collection mein ${hl.primaryOffer} milta hai (${hl.secondaryBenefit}). Batayein aapko daily-wear chahiye ya gifting/festive, main exact best match share karta hoon!`, nudge: `Top 3 bestsellers photo + price ke saath ready hain — bhej doon?` },
-    { obj: 'Comment-to-DM Trigger Reply', says: 'Commented "PRICE" / "LINK" on Reel', reply: `Hey! Aapne hamari ${clientName} Reel par comment kiya tha — thanks! Ye raha exact item jiske baare mein aapne poocha: ${hl.primaryOffer}. Direct order link abhi bheju?`, nudge: `Reel wala special offer aaj raat tak valid hai — link bheju?` },
-    { obj: '3-Step Payment Follow-Up (Step 1)', says: 'Asked for UPI/Link but has not paid yet (2h)', reply: `Hi! Bas quick reminder — aapka ${clientName} order link active hai. Jaise hi confirm hoga, hum aapka parcel aaj ke priority dispatch slot mein daal denge!`, nudge: `UPI ya COD mein se jo convenient ho bata dijiye.` },
-    { obj: 'Post-Purchase Upsell / Repeat Order', says: 'Order delivered successfully', reply: `Thank you for ordering from ${clientName}! Hope aapko apna ${niche} piece pasand aaya. Repeat customers ke liye next order par special combo privilege open hai — naya drop dekhna chahenge?`, nudge: `Agar aapko pasand aaya toh ek quick 2-line review share karenge?` }
-  ];
-
-  const dmScenariosEn = [
-    { obj: 'Price Inquiry ("Price?")', says: '"How much is this?" / "Price?"', reply: fmt(`Hi! Thanks for messaging ${clientName}. ${hl.primaryOffer} is in stock today with ${hl.secondaryBenefit}. Would you like our top 2 customer-favorite picks and the direct checkout link?`), nudge: fmt(`Happy to hold your favorite color before today's dispatch cutoff — want the direct link?`) },
-    { obj: 'Too Expensive Objection', says: '"It feels a bit too expensive"', reply: fmt(`Totally hear you! Cheaper ${niche} options tend to wear down fast and cost more to replace. Every ${clientName} order is quality-checked for daily use. Would our starter bundle fit better today?`), nudge: fmt(`Want me to send our best-value bundle comparison?`) },
-    { obj: '"I\'ll Think About It" Recovery', says: '"Let me think about it and get back to you"', reply: fmt(`No rush at all! Just a quick heads-up that our current ${niche} batch is moving fast — would you like me to note your preferred color so I can message you if stock gets low?`), nudge: fmt(`Quick note — just a few pieces left in the option you liked. Want the link?`) },
-    { obj: '"Send Details" Conversion', says: '"Can you send more details?"', reply: fmt(`Gladly! ${clientName}'s signature ${niche} solves everyday frustration with ${hl.primaryOffer} and ${hl.secondaryBenefit}. Are you shopping for yourself or a gift? I'll point you straight to the best match.`), nudge: fmt(`Let me know which style catches your eye and I'll drop the direct link!`) },
-    { obj: 'Trust & Delivery Assurance', says: '"How fast do you ship? What if it doesn\'t fit?"', reply: fmt(`Great question! Orders ship fast with full tracking right to your inbox, and our support team responds same-day if you ever need an exchange. Ready for me to share your checkout link?`), nudge: fmt(`We dispatch today's orders in the next few hours if you want priority processing.`) },
-    { obj: 'Comment-to-DM Trigger Flow', says: 'Commented "INFO" / "LINK" on Reel/Post', reply: fmt(`Hey! Saw your comment on our ${clientName} Reel — thank you! Here are the quick details on ${hl.primaryOffer}. Want the direct link to grab today's offer?`), nudge: fmt(`Our Reel feature bundle stays open through tonight — shout if you'd like the link!`) },
-    { obj: 'Abandoned Inquiry Nudge', says: 'Clicked link / went silent for 6 hours', reply: fmt(`Hi! Noticed you were checking out ${clientName}'s ${niche} lineup earlier — did any question come up on sizing, color, or shipping? Happy to help in 30 seconds.`), nudge: fmt(`Just reply with any question and I'll sort it right away.`) },
-    { obj: 'Post-Purchase Upsell & Cross-Sell', says: 'Completed first order', reply: fmt(`Thank you for your ${clientName} order! Since you picked our signature ${niche}, we unlocked an exclusive add-on bundle for existing buyers for the next 24h. Want a quick peek?`), nudge: fmt(`Also, once your order arrives, we'd love a quick 1-line review!`) }
-  ];
-
+  // 5. WHATSAPP & IG DM SALES-CLOSING PLAYBOOK (100% UNIQUE)
   const dmPlaybook = [];
-  const baseScenarios = isHinglish ? dmScenariosIn : dmScenariosEn;
-  for (let i = 1; i <= counts.dmScripts; i += 1) {
-    const sc = baseScenarios[(i - 1) % baseScenarios.length];
-    dmPlaybook.push({
-      id: `DM SCRIPT #${pad2(i)}`,
-      objective: i <= baseScenarios.length ? sc.obj : `${sc.obj} (Variation ${Math.ceil(i / baseScenarios.length)})`,
-      usageTip: 'Copy ONLY the Exact Reply box into WhatsApp Business / Instagram DM Quick Replies',
-      customerSays: sc.says,
-      exactReply: sc.reply,
-      followUpNudge: sc.nudge
-    });
+  for (let i = 0; i < counts.dmScripts; i += 1) {
+    dmPlaybook.push(buildUniqueDmScript(i, { bp, prod: getProd(i), altProd: getAltProd(i), isHinglish, fmt }));
   }
 
-  // 6. CRO PRODUCT DESCRIPTIONS + IG BIO + LANDING HERO + FAQs
+  // 6. CRO PRODUCT DESCRIPTIONS + WORD-BOUNDARY CLEAN IG BIO + LANDING HERO + FAQs
   const productDescriptions = [];
-  for (let i = 1; i <= counts.croDescriptions; i += 1) {
-    const copy = isHinglish
-      ? `${clientName} Edition #${pad2(i)}: ${hl.primaryOffer}.\nSpecially ${audience} ke liye craft kiya gaya — ${hl.secondaryBenefit}.\n• Verified Quality Finish\n• Fast Pan-India Dispatch (UPI & COD Open)\n• Limited Batch Stock — Aaj hi order lock karein.`
-      : fmt(`${clientName} Edition #${pad2(i)}: ${hl.primaryOffer}.\nDesigned specifically for ${audience} who expect standout finish and ${hl.secondaryBenefit}.\n• Quality-Checked Before Dispatch\n• Fast Tracked Delivery & Responsive Support\n• Limited Batch Available — Tap Add to Cart Today.`);
-    productDescriptions.push({
-      id: `CRO #${pad2(i)}`,
-      title: fmt(`${clientName} — High-Converting ${niche} Product Copy #${pad2(i)}`),
-      usageTip: 'Paste directly into Shopify, WooCommerce, Amazon/Catalog, or WhatsApp Catalog',
-      copy,
-      trustBlock: isHinglish ? 'Verified Quality • Easy UPI/COD • Priority Dispatch' : fmt('Quality-Checked • Fast Tracked Dispatch • Dedicated Support')
-    });
+  for (let i = 0; i < counts.croDescriptions; i += 1) {
+    productDescriptions.push(buildUniqueCroDescription(i, { bp, prod: getProd(i), isHinglish, fmt }));
   }
 
+  const heroProd = products[0];
+  const bioBenefit = smartTruncate(heroProd.usp, 64);
   const croCopy = {
     igBioRewrite: isHinglish
-      ? `${clientName} | ${niche}\n✨ ${hl.primaryOffer.slice(0, 62)}\n🚚 Fast Pan-India Dispatch · UPI & COD Open\n👇 Comment "PRICE" on Reels or Tap to Order`
-      : fmt(`${clientName} | ${niche}\n✨ ${hl.primaryOffer.slice(0, 62)}\n🚚 Fast Tracked Shipping · Direct-to-You Pricing\n👇 Shop Today's Drop Below`),
+      ? `${brand} | ${cleanNiche}\n${bioBenefit}\nFast Pan-India Dispatch | UPI & COD Open\nComment "PRICE" on Reels or Tap Below to Shop`
+      : fmt(`${brand} | ${cleanNiche}\n${bioBenefit}\nFast Tracked Shipping | Direct-to-You Value\nTap Below to Shop ${heroProd.name}`),
     landingHero: {
-      headline: fmt(`${clientName}: Upgrade Your ${niche} Without the Guesswork`),
-      subheadline: fmt(`${hl.primaryOffer}. Built for ${audience} with ${hl.secondaryBenefit}.`),
-      ctaButton: isHinglish ? 'Shop Bestsellers — UPI & COD Open' : 'Shop the Collection Today',
-      trustStrip: isHinglish ? 'Quality-Checked • Pan-India Express Dispatch • Instant WhatsApp Support' : 'Quality-Checked • Fast Tracked Shipping • Easy Checkout'
+      headline: fmt(`${brand}: ${smartTruncate(cleanNiche, 34)} Built Around Real Craft`),
+      subheadline: fmt(`Discover ${heroProd.name}${heroProd.price ? ` (${heroProd.price})` : ''} — ${heroProd.key_ingredients_or_features}. Made for ${audience.toLowerCase()}.`),
+      ctaButton: isHinglish ? `Shop ${heroProd.name} — UPI & COD Open` : `Shop ${heroProd.name} Today`,
+      trustStrip: isHinglish
+        ? 'Quality-Checked | Pan-India Express Dispatch | Instant WhatsApp Help'
+        : 'Quality-Checked | Fast Tracked Shipping | Direct-From-Brand Value'
     },
     productDescriptions,
     faqs: [
-      { q: fmt(`How fast does ${clientName} ship?`), a: fmt(`Orders are quality-checked and dispatched quickly with live tracking sent straight to your inbox/WhatsApp.`) },
-      { q: fmt(`What makes ${clientName}'s ${niche} different?`), a: fmt(`${hl.primaryOffer} paired with ${hl.secondaryBenefit} — zero inflated middleman markups.`) },
-      { q: fmt(`How do I pick the right option?`), a: fmt(`Message us on DM/WhatsApp with your preference and we will recommend your exact best match in under 2 minutes.`) }
+      { q: fmt(`How fast does ${brand} ship ${heroProd.name}?`), a: fmt(`Every ${brand} order is quality-checked and dispatched quickly with live tracking sent straight to your inbox${isHinglish ? ' and WhatsApp' : ''}.`) },
+      { q: fmt(`What makes ${heroProd.name} different from cheaper options?`), a: fmt(`${heroProd.key_ingredients_or_features} — backed by ${heroProd.usp.toLowerCase()} so you avoid ${heroProd.pain_point_solved.toLowerCase()}.`) },
+      { q: fmt(`Which ${brand} item should first-time buyers start with?`), a: fmt(`Most new shoppers start with ${heroProd.name}${products[1] ? ` or pair it with ${products[1].name}` : ''}. Message us anytime for a 60-second recommendation.`) }
     ]
   };
 
-  // 7. FLASH SALE CAMPAIGN KIT & AUTOMATED EMAIL / WHATSAPP FLOWS
+  // 7. FLASH SALE CAMPAIGN KIT (100% DISTINCT DAYS 1-7) & AUTOMATED EMAIL / WA FLOWS
   const flashSaleDays = [];
-  const saleThemes = [
-    'Day 1 — Teaser & Early-Access Waitlist',
-    'Day 2 — Official Flash Sale Launch',
-    'Day 3 — Bestseller Spotlight & Social Proof',
-    'Day 4 — Bundle & Save Value Push',
-    'Day 5 — Behind-the-Scenes & FAQ Clearing',
-    'Day 6 — Low-Stock Alert (24 Hours Left)',
-    'Day 7 — Final Call / Doors Closing Tonight'
-  ];
-  for (let d = 1; d <= counts.flashSaleDays; d += 1) {
-    const theme = saleThemes[(d - 1) % saleThemes.length];
-    flashSaleDays.push({
-      id: `SALE DAY ${d}`,
-      theme: fmt(theme),
-      usageTip: 'Post 3 quick Stories (Hook -> Product -> Poll/Link Sticker) + send Broadcast message',
-      storySequence: fmt(isHinglish
-        ? `Story 1: "Big ${clientName} Drop Alert! 🔥"\nStory 2: Showcase ${hl.primaryOffer} with price tag.\nStory 3: Poll sticker — "Want early-bird link? YES / SEND DM"`
-        : `Story 1: "${theme} at ${clientName}!"\nStory 2: Quick demo of ${hl.primaryOffer} with benefit callouts.\nStory 3: Link Sticker / Poll — "Grab today's offer? YES / DM ME"`),
-      broadcastCopy: fmt(isHinglish
-        ? `Hi! ${clientName} Flash Sale Day ${d} live hai — ${hl.primaryOffer}. Priority dispatch & special bundle sirf aaj ke batch ke liye. Order link chahiye toh "YES" reply karein!`
-        : `Hi from ${clientName}! ${theme} is live now: ${hl.primaryOffer}. Tap below or reply "YES" to grab today's featured bundle before stock resets.`)
-    });
+  for (let d = 0; d < counts.flashSaleDays; d += 1) {
+    flashSaleDays.push(buildUniqueFlashSaleDay(d, { bp, prod: getProd(d), altProd: getAltProd(d), isHinglish, fmt }));
   }
 
   const emailWaFlows = [];
   if (counts.emailWaFlows > 0) {
+    const p0 = getProd(0);
+    const p1 = getProd(1);
+    const p2 = getProd(2);
     const flowBlueprints = [
-      { seq: 'Welcome Buyer Sequence (Email/WA #1)', subj: `welcome to ${clientName} — your starter perk inside`, body: `Thanks for joining ${clientName}! ${hl.primaryOffer}. Here is our #1 customer-favorite pick to start with today.` },
-      { seq: 'Welcome Buyer Sequence (Email/WA #2)', subj: `why ${audience} switch to ${clientName}`, body: `Most ${niche} options disappoint after week one. Here is how we built ${hl.secondaryBenefit} into every order.` },
-      { seq: 'Welcome Buyer Sequence (Email/WA #3)', subj: `top 3 bestsellers right now`, body: `Not sure where to start? These 3 signature ${clientName} pieces have our highest repeat-order rate.` },
-      { seq: 'Welcome Buyer Sequence (Email/WA #4)', subj: `quick question about your ${niche} pick`, body: `Need help choosing the best color or variant? Hit reply and our team will match you in 60 seconds.` },
-      { seq: 'Welcome Buyer Sequence (Email/WA #5)', subj: `your welcome perk expires tonight`, body: `Quick reminder to claim your first-order ${clientName} priority slot before midnight.` },
-      { seq: 'Abandoned Cart Recovery (#1 — +1 Hour)', subj: `still thinking about your ${clientName} pick?`, body: `We saved your cart so you don't lose your spot. Complete checkout in 1 tap whenever you're ready.` },
-      { seq: 'Abandoned Cart Recovery (#2 — +12 Hours)', subj: `quick answer before you order`, body: `Have a question on shipping or quality? Every ${clientName} piece includes ${hl.secondaryBenefit}.` },
-      { seq: 'Abandoned Cart Recovery (#3 — +24 Hours)', subj: `low stock alert on your saved item`, body: `Our current ${niche} batch is moving fast — tap below to lock your order before restock.` },
-      { seq: 'Abandoned Cart Recovery (#4 — +48 Hours)', subj: `final reminder — releasing your cart tonight`, body: `Last heads-up! We are releasing held items back to general stock tonight. Tap to complete in 30 seconds.` },
-      { seq: 'Win-Back & Flash Sale Broadcast (#1)', subj: `we missed you at ${clientName}`, body: `Fresh ${niche} arrivals just landed — take first look as a past subscriber.` },
-      { seq: 'Win-Back & Flash Sale Broadcast (#2)', subj: `48-hour VIP bundle drop`, body: `Mix & match your favorite ${clientName} picks with priority dispatch through tomorrow.` },
-      { seq: 'Win-Back & Flash Sale Broadcast (#3)', subj: `back in stock: our #1 bestseller`, body: `Our fastest-selling ${niche} item is finally restocked in limited quantity.` },
-      { seq: 'Win-Back & Flash Sale Broadcast (#4)', subj: `customer spotlight + new arrivals`, body: `See why buyers keep reordering from ${clientName} — plus 2 fresh additions this week.` },
-      { seq: 'Win-Back & Flash Sale Broadcast (#5)', subj: `last call for this month's batch`, body: `Closing this month's express dispatch window tonight — grab your favorites before cutoff.` }
+      { seq: 'Welcome Buyer Sequence (Email/WA #1)', subj: `welcome to ${brand} — meet ${p0.name}`, body: `Thanks for joining ${brand}! If you are looking to leave ${p0.pain_point_solved.toLowerCase()} behind, start with ${p0.name}${p0.price ? ` (${p0.price})` : ''} — featuring ${p0.key_ingredients_or_features.toLowerCase()}.` },
+      { seq: 'Welcome Buyer Sequence (Email/WA #2)', subj: `why ${smartTruncate(audience, 38)} switch to ${brand}`, body: `Most ${cleanNiche.toLowerCase()} options cut corners where buyers notice in week two. Here is how ${brand} builds ${p0.usp.toLowerCase()} into every order.` },
+      { seq: 'Welcome Buyer Sequence (Email/WA #3)', subj: `our top picks right now (${p0.name} + ${p1.name})`, body: `Not sure where to begin? ${p0.name} and ${p1.name} lead our repeat orders because they solve everyday frustrations without inflated markups.` },
+      { seq: 'Welcome Buyer Sequence (Email/WA #4)', subj: `quick question on choosing your ${brand} pick`, body: `Comparing ${p0.name} and ${p2.name}? Hit reply with what you are shopping for and our team will recommend your ideal match in 60 seconds.` },
+      { seq: 'Welcome Buyer Sequence (Email/WA #5)', subj: `your first-order priority slot closes tonight`, body: `Quick reminder to claim your first ${brand} order before tonight's express dispatch cutoff.` },
+      { seq: 'Abandoned Cart Recovery (#1 — +1 Hour)', subj: `still thinking about ${p0.name}?`, body: `We saved ${p0.name} in your cart so you do not lose your spot in this batch. Complete checkout in one tap whenever you are ready.` },
+      { seq: 'Abandoned Cart Recovery (#2 — +12 Hours)', subj: `quick note before you decide on ${p0.name}`, body: `Have a question on quality or shipping? Every ${p0.name} features ${p0.key_ingredients_or_features.toLowerCase()} and ships tracked directly from ${brand}.` },
+      { seq: 'Abandoned Cart Recovery (#3 — +24 Hours)', subj: `batch stock alert on ${p0.name}`, body: `This week's batch of ${p0.name} is moving fast — tap below to lock your order before we rotate to the next run.` },
+      { seq: 'Abandoned Cart Recovery (#4 — +48 Hours)', subj: `final reminder — releasing your cart tonight`, body: `Last heads-up! We are releasing held ${p0.name} units back to general stock tonight. Tap below to finish in 30 seconds.` },
+      { seq: 'Win-Back & Flash Sale Broadcast (#1)', subj: `fresh ${brand} batch just landed`, body: `New small-batch units of ${p1.name} just arrived — take first look as a past subscriber.` },
+      { seq: 'Win-Back & Flash Sale Broadcast (#2)', subj: `48-hour VIP duo: ${p0.name} + ${p1.name}`, body: `Pair ${p0.name} with ${p1.name} this week for our highest-value direct bundle plus priority dispatch.` },
+      { seq: 'Win-Back & Flash Sale Broadcast (#3)', subj: `back in stock: ${p0.name}`, body: `${p0.name} is officially restocked in limited small-batch quantities — grab yours before popular options sell out.` },
+      { seq: 'Win-Back & Flash Sale Broadcast (#4)', subj: `why repeat buyers keep choosing ${brand}`, body: `See why ${audience.toLowerCase()} keep coming back for ${p0.usp.toLowerCase()} — plus a closer look at ${p2.name}.` },
+      { seq: 'Win-Back & Flash Sale Broadcast (#5)', subj: `last call for this month's dispatch run`, body: `Closing this month's priority dispatch window tonight — grab ${p0.name} or ${p1.name} before cutoff.` }
     ];
     for (let i = 0; i < Math.min(counts.emailWaFlows, flowBlueprints.length); i += 1) {
       const fb = flowBlueprints[i];
       emailWaFlows.push({
         id: `FLOW #${pad2(i + 1)}`,
         sequenceType: fmt(fb.seq),
-        usageTip: 'Load into Klaviyo, Mailchimp, Shopify Email, or WhatsApp Business Broadcasts',
+        usageTip: 'Load into Klaviyo, Mailchimp, Shopify Email, or WhatsApp Broadcasts',
         subject: fmt(fb.subj),
-        copy: fmt(`Hi {{first_name}},\n\n${fb.body}\n\nShop direct: [Insert Checkout Link]\n— ${clientName}`)
+        copy: fmt(`Hi {{first_name}},\n\n${fb.body}\n\nShop direct: [Insert Store Link]\n— ${brand}`)
       });
     }
   }
 
-  // 8. COMPETITOR TEARDOWN, OFFER PSYCHOLOGY, 30-DAY CALENDAR & REVIEW/UGC SCRIPTS
+  // 8. COMPETITOR TEARDOWN (GROUNDED IN REAL REVENUE LEAKS), OFFER PSYCHOLOGY & 30-DAY CALENDAR
   let competitorAndCalendar = null;
   if (counts.competitorBreakdown || counts.calendar30Day || counts.reviewScripts) {
     const postingCalendar30Day = [];
-    const calFormats = ['Viral Reel (Mistake Hook)', 'Carousel Checklist', 'Paid Ad Test / Story Poll', 'Customer Proof Caption', 'Behind-the-Scenes Reel', 'Flash Offer / Bundle Push'];
+    const calFormats = [
+      'Viral Reel (Buyer Mistake Hook)',
+      '5-Slide Educational Carousel',
+      'Paid Ad Launch / Story Poll',
+      'Product Spotlight Caption',
+      'Unboxing / Craft Reel',
+      'Duo Bundle / Flash Push'
+    ];
     for (let day = 1; day <= 30; day += 1) {
+      const dayProd = getProd(day - 1);
       postingCalendar30Day.push({
         day: `Day ${pad2(day)}`,
-        format: calFormats[(day - 1) % calFormats.length],
+        format: `${calFormats[(day - 1) % calFormats.length]} — ${dayProd.name}`,
         assetRef: day % 2 === 1 ? `REEL #${pad2(((day - 1) % reelsScripts.length) + 1)}` : `CAPTION #${pad2(((day - 1) % captions.length) + 1)}`,
         goal: day % 5 === 0 ? 'Direct Flash Conversion / DM Close' : 'Reach + Comment-to-DM Lead Capture'
       });
     }
 
+    const leaks = bp.real_revenue_leaks || [];
     competitorAndCalendar = {
       competitorTeardown: [
         {
-          competitor: `Typical ${niche} Competitor #1 (Visual-Only Page)`,
-          weakness: fmt(`Posts aesthetic photos with 1-line feature captions and zero 3-second Reel hooks.`),
-          winningAngle: fmt(`${clientName} wins by leading every Reel with a 3-second problem/mistake hook + "Comment PRICE/INFO" trigger.`)
+          competitor: `${cleanNiche} Competitor Pattern #1 (Weak 0-3s Hooks)`,
+          weakness: fmt(leaks[0] || `Posts polished photos of ${cleanNiche.toLowerCase()} with zero 0-3 second problem hook, losing mobile scroll attention.`),
+          winningAngle: fmt(`${brand} leads Reels with ${heroProd.name} tackling ${heroProd.pain_point_solved.toLowerCase()} + a 1-word comment CTA.`)
         },
         {
-          competitor: `Typical ${niche} Competitor #2 (Slow DM Responder)`,
-          weakness: fmt(`Replies only with a bare number ("₹1,999") causing 70%+ prospects to ghost immediately.`),
-          winningAngle: fmt(`${clientName} deploys our 20-script DM Playbook anchoring value, trust & urgency before asking to reserve.`)
+          competitor: `${cleanNiche} Competitor Pattern #2 (Unstructured DM Replies)`,
+          weakness: fmt(leaks[2] || `Replies to "Price?" with a bare number, causing warm buyers to ghost immediately.`),
+          winningAngle: fmt(`${brand} deploys our ${dmPlaybook.length}-script DM Playbook anchoring ${heroProd.usp.toLowerCase()} before sharing the checkout link.`)
         },
         {
-          competitor: `Typical ${niche} Competitor #3 (No Retargeting Funnel)`,
-          weakness: fmt(`Relies only on cold organic reach with zero PAS retargeting ads or 7-day flash sale pushes.`),
-          winningAngle: fmt(`${clientName} turns warm viewers into buyers using our Paid Ads Vault + Flash Sale Broadcast Kit.`)
+          competitor: `${cleanNiche} Competitor Pattern #3 (No Bundle or Flash Funnel)`,
+          weakness: fmt(leaks[1] || `Relies strictly on cold organic reach with zero retargeting ads or 7-day urgency campaigns.`),
+          winningAngle: fmt(`${brand} pairs ${heroProd.name} + ${getAltProd(0).name} across our Paid Ads Vault and ${flashSaleDays.length}-Day Flash Sale Kit.`)
         }
       ],
       offerPsychology: [
-        fmt(`Tiered Bundle Anchor: Pair 1 signature ${niche} item with a complementary add-on at 15% bundle savings to raise Average Order Value.`),
-        fmt(`Batch Scarcity Trigger: Frame weekly restocks around real batch cutoffs ("Dispatch closes 6 PM today") instead of fake countdown timers.`),
-        fmt(`Frictionless DM Checkout: Always offer 2 clear options ("Option A vs Option B") in DMs to make buying a simple tap instead of open-ended thinking.`)
+        fmt(`Duo Bundle AOV Lift: Pair ${heroProd.name} with ${getAltProd(0).name} at a direct bundle price to raise Average Order Value without margin-killing storewide discounts.`),
+        fmt(`Small-Batch Cutoff Urgency: Frame dispatch around real daily packing cutoffs ("Ships today if ordered before 6 PM") instead of fake countdown timers.`),
+        fmt(`2-Choice DM Close: In every DM reply, offer two simple options ("${heroProd.name} single vs. ${getAltProd(0).name} duo") so saying yes takes one tap.`)
       ],
       postingCalendar30Day,
       reviewAndUgcScripts: [
@@ -684,72 +1418,65 @@ export function buildFallbackServicePackage({
           id: 'UGC #01',
           objective: 'Post-Delivery 5-Star Review Request (WhatsApp / Email)',
           copy: fmt(isHinglish
-            ? `Hi {{name}}! Ummeed hai aapka ${clientName} order safely pahunch gaya hoga. Agar aapko quality pasand aayi ho toh 10 seconds nikal kar ek short review / photo share karenge? Agle order par hamari taraf se priority perk milega!`
-            : `Hi {{name}}! Hope your ${clientName} order arrived safely. If you're loving it, would you mind sharing a quick 1-line review or photo? As a thank-you, we'll unlock a VIP perk on your next order!`)
+            ? `Hi {{name}}! Ummeed hai aapka ${brand} (${heroProd.name}) order safely pahunch gaya hoga. Agar aapko quality pasand aayi toh 10 second nikal kar ek short review ya photo share karenge? Agle order par special priority perk milega!`
+            : `Hi {{name}}! Hope your ${heroProd.name} from ${brand} arrived safely. If you are loving it, would you mind replying with a quick 1-line review or photo? As a thank-you, we will unlock a VIP perk on your next order!`)
         },
         {
           id: 'UGC #02',
           objective: 'Customer Referral Script (Turn 1 Buyer Into 2)',
           copy: fmt(isHinglish
-            ? `Hey {{name}} — thank you for loving ${clientName}! Agar aap kisi friend ko refer karein jo ${niche} pasand karta hai, dono ko next order par special combo bonus milega. Bas unhe apna naam mention karne ko bol dijiyega!`
-            : `Hey {{name}} — thank you for the kind words! Refer any friend who loves ${niche} and both of you unlock a special bundle bonus on your next ${clientName} order — just have them mention your name in DM!`)
+            ? `Hey {{name}} — ${heroProd.name} pasand karne ke liye dil se thank you! Agar aap kisi friend ko ${brand} refer karein, dono ko next order par combo bonus milega — bas unhe aapka naam DM mein mention karna hai!`
+            : `Hey {{name}} — thank you for loving ${heroProd.name}! Refer any friend who would enjoy ${brand} and both of you unlock a bundle bonus on your next order — just have them mention your name in DM!`)
         }
       ]
     };
   }
 
-  // 9. DYNAMIC CUSTOM ADD-ON SECTIONS (Persisted from AI Closer Upsell Engine!)
-  const customAddonsSections = buildCustomAddonDeliverables({
-    addons: customAddons,
-    clientName,
-    niche,
-    hl,
-    isHinglish,
-    isUk,
-    fmt
-  });
+  // 9. DYNAMIC CUSTOM ADD-ON SECTIONS
+  const customAddonsSections = buildCustomAddonDeliverables({ addons: customAddons, bp, isHinglish, fmt });
 
-  // Backward-compatible flat arrays for V1/V2 UI & Markdown consumers
-  const descriptions = productDescriptions.map((d) => cleanHumanCopy(d.copy, { maxWords: 65, britishEnglish: isUk }));
+  // Backward-compatible flat arrays
+  const descriptions = productDescriptions.map((d) => cleanHumanCopy(d.copy, { maxWords: 70, britishEnglish: isUk }));
   const captionsAndHooks = reelsScripts.map((r) => cleanHumanCopy(`${r.id}: ${r.hook0to3s} CTA: ${r.cta}`, { maxWords: 60, britishEnglish: isUk }));
   const salesScripts = dmPlaybook.map((s) => cleanHumanCopy(`${s.id} (${s.objective}): "${s.exactReply}"`, { maxWords: 65, britishEnglish: isUk }));
 
   const ctaSheet = isHinglish
     ? [
-        'Comment "PRICE" — instant DM mein direct catalog + aaj ka offer bhejenge.',
-        'Comment "SAMPLE" — 2-page brand preview + real quality proof paayein.',
-        'Bio link tap karein ya WhatsApp par "ORDER" bhejein — express dispatch.',
-        'Limited batch stock — apna preferred variant aaj hi reserve karein.',
-        'Save this Reel for later & share with a friend who loves standout quality.'
+        `Comment "PRICE" — ${heroProd.name} ka direct UPI/COD link turant DM mein bhejenge.`,
+        `Comment "COMBO" — ${heroProd.name} + ${getAltProd(0).name} ka special value bundle paayein.`,
+        `Bio link tap karein ya WhatsApp par "ORDER" bhejein — express pan-India dispatch.`,
+        `Aaj ka priority dispatch slot 6 PM close ho raha hai — apna piece abhi reserve karein.`,
+        `Save this Reel for later & share with a friend who loves quality ${cleanNiche.toLowerCase()}.`
       ]
     : [
-        fmt('Comment "INFO" and we will DM you the catalog and current bundle immediately.'),
-        fmt('Tap the link in bio to reserve your favorite color before this drop closes.'),
-        fmt('Reply "READY" on WhatsApp/DM for priority dispatch within 24–48 hours.'),
-        fmt('Save this post for your next upgrade and share it with a friend.'),
-        fmt('Order today to lock in direct-from-brand bundle pricing.')
+        fmt(`Comment "LINK" and we will DM you the direct ${heroProd.name} checkout page right away.`),
+        fmt(`Comment "BUNDLE" for our ${heroProd.name} + ${getAltProd(0).name} direct duo offer.`),
+        fmt(`Tap the link in bio to claim from this week's small batch before top options sell out.`),
+        fmt(`Save this post for your next upgrade and share it with a friend.`),
+        fmt(`Order before today's dispatch cutoff for fast tracked shipping direct from ${brand}.`)
       ];
 
   const customAddonsItemCount = customAddonsSections.reduce((sum, s) => sum + s.items.length, 0);
 
-  return {
+  const pkg = {
     id: `pkg-${Date.now()}`,
     mode: 'full',
     generatedAt: new Date().toISOString(),
-    source: 'zero_cost_fulfillment_engine',
-    agentName: '7. Service Fulfillment Agent (V2.2 Full-Funnel Suite)',
+    source: 'v3_product_anchored_fulfillment_engine',
+    agentName: '7. Service Fulfillment Agent (V3 Product-Anchored Suite)',
     directiveId: directive?.id || 'DIR-001',
-    clientName,
-    niche,
+    clientName: brand,
+    niche: cleanNiche,
     planId: plan.id || '',
     planName: plan.name || 'AI Sales Accelerator Pack',
-    currency: plan.currency || (isHinglish ? 'INR' : 'USD'),
+    currency,
     price: plan.price || (isHinglish ? 999 : 99),
     language: isHinglish ? 'hinglish' : isUk ? 'english_uk' : 'english_us',
     britishEnglishApplied: isUk,
-    clientBrief: hl.cleaned || `${clientName} (${niche})`,
+    clientBrief: scrubContactAndJunkText(clientBrief) || `${brand} (${cleanNiche})`,
     targetAudience: audience,
-    tone,
+    tone: bp.brand_tone,
+    brandProfile: bp,
     painPointBrief: painPointBrief || null,
     customAddons: Array.isArray(customAddons) ? customAddons : [],
     counts: {
@@ -762,7 +1489,6 @@ export function buildFallbackServicePackage({
       flashSaleDays: flashSaleDays.length,
       emailWaFlows: emailWaFlows.length,
       customAddonsCount: customAddonsItemCount,
-      // Backward-compatible keys
       descriptions: descriptions.length,
       captionsAndHooks: captionsAndHooks.length,
       salesScripts: salesScripts.length,
@@ -788,29 +1514,43 @@ export function buildFallbackServicePackage({
       ctaSheet
     }
   };
+
+  return validateAndSanitizeDeliverablePack(pkg, bp);
 }
 
 /**
- * Formats a complete V2.2 generated service package into a clean Markdown handoff document.
+ * Formats a complete V3 generated service package into a clean Markdown handoff document.
  */
 export function formatDeliveryPackAsMarkdown(pkg) {
   if (!pkg) return '';
   const v = pkg.v22 || {};
+  const bp = pkg.brandProfile || null;
   const lines = [
     `# ${pkg.clientName} — Content Studio Delivery Package`,
-    `Plan: ${pkg.planName} | Language: ${pkg.language} | Quality Directive: ${pkg.directiveId}`,
+    `Plan: ${pkg.planName} | Niche: ${pkg.niche} | Language: ${pkg.language} | Quality Directive: ${pkg.directiveId}`,
     `Generated By: ${pkg.agentName} (${pkg.source}) on ${pkg.generatedAt}`,
-    '',
-    `## Client Brief`,
-    pkg.clientBrief || 'N/A',
     ''
   ];
+
+  if (bp?.products?.length) {
+    lines.push('## Brand Intelligence & Featured Products');
+    lines.push(`- **Target Buyer Persona:** ${bp.target_audience}`);
+    lines.push(`- **Brand Tone:** ${bp.brand_tone}`);
+    for (const p of bp.products) {
+      lines.push(`- **${p.name}**${p.price ? ` (${p.price})` : ''}: ${p.key_ingredients_or_features} | USP: ${p.usp}`);
+    }
+    lines.push('');
+  }
+
+  lines.push('## Client Brief');
+  lines.push(pkg.clientBrief || 'N/A');
+  lines.push('');
 
   if (Array.isArray(v.reelsScripts) && v.reelsScripts.length > 0) {
     lines.push(`## 01. Viral Reels / Shorts / TikTok Sales Scripts (${v.reelsScripts.length})`);
     for (const r of v.reelsScripts) {
       lines.push(`### ${r.id} — ${r.angle}`);
-      lines.push(`- **HOOK (0–3s):** ${r.hook0to3s}`);
+      lines.push(`- **HOOK (0-3s):** ${r.hook0to3s}`);
       lines.push(`- **VISUAL CUE:** ${r.visualCue}`);
       lines.push(`- **SPOKEN SCRIPT / OVERLAY:** ${r.spokenScriptAndOverlay}`);
       lines.push(`- **CTA:** ${r.cta}`);
@@ -841,7 +1581,7 @@ export function formatDeliveryPackAsMarkdown(pkg) {
   if (Array.isArray(v.paidAds) && v.paidAds.length > 0) {
     lines.push(`## 04. Direct-Response Paid Ads Vault (${v.paidAds.length})`);
     for (const ad of v.paidAds) {
-      lines.push(`### ${ad.id} — ${ad.funnelStage} [${ad.framework}]`);
+      lines.push(`### ${ad.id} — ${ad.funnelStage} (${ad.framework} Framework)`);
       lines.push(`Headline: ${ad.headline}`);
       lines.push(`Creative Overlay: ${ad.creativeOverlay}`);
       lines.push(ad.primaryText);
@@ -863,7 +1603,7 @@ export function formatDeliveryPackAsMarkdown(pkg) {
 
   if (v.croCopy?.productDescriptions?.length > 0) {
     lines.push(`## 06. CRO Product Descriptions & Bio/Landing Copy (${v.croCopy.productDescriptions.length})`);
-    lines.push(`### Instagram Bio Rewrite`);
+    lines.push('### Instagram Bio Rewrite');
     lines.push(v.croCopy.igBioRewrite);
     lines.push('');
     for (const d of v.croCopy.productDescriptions) {
@@ -871,10 +1611,6 @@ export function formatDeliveryPackAsMarkdown(pkg) {
       lines.push(d.copy);
       lines.push('');
     }
-  } else if (pkg.deliverables?.descriptions?.length) {
-    lines.push(`## Product Descriptions (${pkg.deliverables.descriptions.length})`);
-    pkg.deliverables.descriptions.forEach((d, i) => lines.push(`${i + 1}. ${d}`));
-    lines.push('');
   }
 
   if (v.flashSaleAndFlows?.flashSaleDays?.length > 0) {
@@ -898,7 +1634,7 @@ export function formatDeliveryPackAsMarkdown(pkg) {
   }
 
   if (v.competitorAndCalendar) {
-    lines.push(`## 09. Competitor Teardown, Offer Blueprint & 30-Day Calendar`);
+    lines.push('## 09. Competitor Teardown, Offer Blueprint & 30-Day Calendar');
     for (const c of v.competitorAndCalendar.competitorTeardown || []) {
       lines.push(`- **${c.competitor}:** Leak: ${c.weakness} | Edge: ${c.winningAngle}`);
     }
@@ -910,7 +1646,7 @@ export function formatDeliveryPackAsMarkdown(pkg) {
   }
 
   if (Array.isArray(v.customAddonsSections) && v.customAddonsSections.length > 0) {
-    lines.push(`## 10. Custom Add-On Deliverables`);
+    lines.push('## 10. Custom Add-On Deliverables');
     for (const sec of v.customAddonsSections) {
       lines.push(`### ${sec.label} (${sec.items.length})`);
       for (const item of sec.items) {
@@ -929,10 +1665,43 @@ export function formatDeliveryPackAsMarkdown(pkg) {
   return lines.join('\n');
 }
 
+async function callGeminiJsonChunk({ apiKey, model, prompt, timeoutMs, fetchFn }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), safeNumber(timeoutMs, 16000, { min: 2500, max: 45000 }));
+  try {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const response = await fetchFn(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.65, responseMimeType: 'application/json' }
+      }),
+      signal: controller.signal
+    });
+    if (!response.ok) return { ok: false, status: response.status, error: `Gemini HTTP ${response.status}` };
+    const data = await response.json();
+    const rawJson = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
+    const parsed = JSON.parse(rawJson.replace(/^```json\s*|\s*```$/g, ''));
+    return { ok: true, data: parsed };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err?.name === 'AbortError' ? 'Gemini timed out' : (err?.message || 'Gemini JSON parse error')
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
- * Dedicated Service Fulfillment AI Agent (V2.2 Full-Funnel Suite):
- * Uses Live Gemini API (structured JSON enrichment, strict timeout) when an API key is provided,
- * and seamlessly merges into the complete matrix + Custom Add-Ons so delivery NEVER drops sections or hangs.
+ * V3 Dedicated Service Fulfillment AI Agent:
+ * 1. Builds/normalizes a strict sanitized `BrandProfile` (scraping client.website if present).
+ * 2. Generates a 100% unique, product-anchored baseline matrix (zero repeated loops!).
+ * 3. When `apiKey` is provided, runs parallel section-by-section Gemini JSON enrichment across Reels,
+ *    Captions, Carousels, Paid Ads, DM Scripts, CRO Descriptions, and 7-Day Flash Sale Kits.
+ * 4. Passes the final package through `validateAndSanitizeDeliverablePack` guaranteeing 0% junk,
+ *    0% LaTeX leakage, clean hashtags, and 100% card uniqueness!
  */
 export async function runServiceFulfillmentAgent({
   client = null,
@@ -940,7 +1709,7 @@ export async function runServiceFulfillmentAgent({
   niche,
   clientBrief,
   targetAudience = '',
-  tone = 'Premium & Conversion-Focused',
+  tone = '',
   planId,
   plans = [],
   currency = 'INR',
@@ -948,9 +1717,10 @@ export async function runServiceFulfillmentAgent({
   language = 'hinglish',
   britishEnglish = false,
   customAddons = null,
+  brandProfile = null,
   apiKey = '',
   model = 'gemini-2.5-flash',
-  timeoutMs = 15000,
+  timeoutMs = 18000,
   fetchFn = globalThis.fetch
 }) {
   const resolvedName = String(clientName || client?.name || 'Client Brand').trim();
@@ -968,22 +1738,48 @@ export async function runServiceFulfillmentAgent({
   const resolvedUk = Boolean(britishEnglish || client?.market === 'UK' || language === 'english_uk');
   const resolvedLang = resolvedUk ? 'english_uk' : (language || (resolvedCurrency === 'INR' ? 'hinglish' : 'english_us'));
   const resolvedAddons = Array.isArray(customAddons) ? customAddons : (Array.isArray(client?.customAddons) ? client.customAddons : []);
+  const cleanKey = String(apiKey ?? '').trim();
+
+  // Step 1: Build strict sanitized BrandProfile (with optional storefront enrichment when website is provided)
+  const resolvedBrandProfile = brandProfile || client?.brandProfile || client?.brand_profile
+    ? resolveBrandContext({
+        brandProfile: brandProfile || client?.brandProfile || client?.brand_profile,
+        clientName: resolvedName,
+        niche: niche || client?.niche || '',
+        clientBrief: resolvedBrief,
+        targetAudience,
+        tone,
+        currency: resolvedCurrency,
+        market: client?.market || (resolvedUk ? 'UK' : resolvedCurrency === 'INR' ? 'IN' : 'US'),
+        website: client?.website || ''
+      })
+    : await buildSanitizedBrandProfile({
+        rawBrandName: resolvedName,
+        website: client?.website || '',
+        clientBrief: resolvedBrief,
+        fallbackNiche: niche || client?.niche || '',
+        market: client?.market || (resolvedUk ? 'UK' : resolvedCurrency === 'INR' ? 'IN' : 'US'),
+        currency: resolvedCurrency,
+        env: { GEMINI_API_KEY: cleanKey, GEMINI_MODEL: model, GEMINI_TIMEOUT_MS: Math.min(timeoutMs, 9000) },
+        fetchFn
+      });
 
   const fallbackPkg = buildFallbackServicePackage({
-    clientName: resolvedName,
-    niche: niche || client?.niche || 'D2C Brand',
+    clientName: resolvedBrandProfile.brand_name,
+    niche: resolvedBrandProfile.niche,
     clientBrief: resolvedBrief,
-    targetAudience,
-    tone,
+    targetAudience: targetAudience || resolvedBrandProfile.target_audience,
+    tone: tone || resolvedBrandProfile.brand_tone,
     plan,
     directive,
     language: resolvedLang,
     britishEnglish: resolvedUk,
     customAddons: resolvedAddons,
-    painPointBrief: client?.painPointBrief || null
+    painPointBrief: client?.painPointBrief || null,
+    brandProfile: resolvedBrandProfile,
+    website: client?.website || ''
   });
 
-  const cleanKey = String(apiKey ?? '').trim();
   if (!cleanKey || typeof fetchFn !== 'function') {
     return {
       ok: true,
@@ -992,89 +1788,211 @@ export async function runServiceFulfillmentAgent({
     };
   }
 
-  const prompt = [
-    'You are the dedicated Service Fulfillment AI Agent for Content Studio (100% AI-generated full-funnel sales scripts, Reels hooks, paid ads, CRO descriptions & DM closing playbooks).',
-    `Client Name: ${resolvedName} | Niche: ${niche || client?.niche || 'D2C Brand'}`,
-    `Customer Brief: "${resolvedBrief.slice(0, 1500)}"`,
-    targetAudience ? `Target Audience: ${targetAudience}` : '',
-    `Brand Tone: ${tone}`,
-    `Language: ${resolvedLang === 'hinglish' ? 'Natural Roman Hinglish (or crisp Indian English)' : resolvedUk ? 'Strict British English (colour, optimise, catalogue, organisation, analyse)' : 'Clear persuasive US/Global English'}`,
-    `Plan: ${plan.name} (${plan.deliverables})`,
-    resolvedAddons.length > 0 ? `Custom Add-Ons to honor: ${resolvedAddons.map((a) => a.label).join(', ')}` : '',
+  const langSpec = resolvedLang === 'hinglish'
+    ? 'Natural Roman Hinglish (or crisp Indian D2C English)'
+    : resolvedUk
+      ? 'Strict British English (colour, optimise, catalogue, organisation, analyse)'
+      : 'Persuasive US/Global D2C direct-response English';
+
+  const brandContextBlock = [
+    `Brand: ${resolvedBrandProfile.brand_name} | Sub-Niche: ${resolvedBrandProfile.niche}`,
+    `Target Buyer Persona: ${resolvedBrandProfile.target_audience} | Tone: ${resolvedBrandProfile.brand_tone}`,
+    `Products: ${JSON.stringify(resolvedBrandProfile.products.slice(0, 5))}`,
+    `Real Revenue Leaks: ${JSON.stringify(resolvedBrandProfile.real_revenue_leaks)}`,
+    `Client Brief: "${smartTruncate(scrubContactAndJunkText(resolvedBrief), 900)}"`,
+    `Language: ${langSpec}`,
     directive?.qualitySpec ? `Quality Directive (${directive.id}): ${directive.qualitySpec}` : '',
-    `Return ONLY valid JSON matching this schema (no code fences, zero fake revenue guarantees):`,
-    `{"reelHooks":["5 ultra-punchy 3-second scroll-stopper hooks"],"paidAdBodies":["3 direct-response PAS/AIDA ad copies"],"dmClosers":["3 word-for-word Price/Objection DM replies"],"descriptions":["5 CRO product descriptions"]}`
+    'HARD RULES: Zero repetition across items. Every item MUST name specific products/features above. Zero phone numbers, zero emails, zero LaTeX/math syntax, zero markdown asterisks (**), zero fake revenue guarantees.'
   ].filter(Boolean).join('\n');
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), safeNumber(timeoutMs, 15000, { min: 2000, max: 45000 }));
+  const reelCount = fallbackPkg.v22.reelsScripts.length;
+  const capCount = fallbackPkg.v22.captions.length;
+  const carCount = fallbackPkg.v22.carousels.length;
+  const adCount = fallbackPkg.v22.paidAds.length;
+  const dmCount = fallbackPkg.v22.dmPlaybook.length;
+  const croCount = fallbackPkg.v22.croCopy.productDescriptions.length;
+  const saleCount = fallbackPkg.v22.flashSaleAndFlows.flashSaleDays.length;
 
-  try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-    const response = await fetchFn(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.55, responseMimeType: 'application/json' }
-      }),
-      signal: controller.signal
-    });
+  // Parallel Section-by-Section Structured Gemini Generation (3 focused prompts so NO item gets truncated or repeated!)
+  const [chunkA, chunkB, chunkC] = await Promise.all([
+    callGeminiJsonChunk({
+      apiKey: cleanKey,
+      model,
+      timeoutMs,
+      fetchFn,
+      prompt: [
+        'You are a Principal Direct-Response Video & Social Copywriter.',
+        brandContextBlock,
+        `Generate ${reelCount} UNIQUE Reels scripts (rotate across all products and distinct angles), ${capCount} UNIQUE social captions, and ${carCount} UNIQUE 5-slide carousel decks.`,
+        'Return ONLY valid JSON:',
+        `{"reels":[{"angle":"","hook0to3s":"","visualCue":"","spokenScriptAndOverlay":"","cta":""}],"captions":[{"angle":"","copy":"","cta":""}],"carousels":[{"title":"","slides":["Slide 1...","Slide 2...","Slide 3...","Slide 4...","Slide 5..."],"caption":""}]}`
+      ].join('\n')
+    }),
+    callGeminiJsonChunk({
+      apiKey: cleanKey,
+      model,
+      timeoutMs,
+      fetchFn,
+      prompt: [
+        'You are a Principal Paid Media & Shopify CRO Copywriter.',
+        brandContextBlock,
+        `Generate ${adCount} UNIQUE Paid Ads (varied Cold/Warm/Retargeting stages & PAS/AIDA/BAB/Comparison frameworks — NEVER duplicate framework in stage name), 1 crisp Instagram Bio (complete sentences, zero cut-off words), and ${croCount} UNIQUE CRO product descriptions.`,
+        'Return ONLY valid JSON:',
+        '{"paidAds":[{"funnelStage":"","framework":"PAS or AIDA or BAB","headline":"","creativeOverlay":"","primaryText":"","cta":""}],"igBioRewrite":"","descriptions":[{"title":"","copy":""}]}'
+      ].join('\n')
+    }),
+    callGeminiJsonChunk({
+      apiKey: cleanKey,
+      model,
+      timeoutMs,
+      fetchFn,
+      prompt: [
+        'You are a Principal DM Sales-Closing & Flash-Sale Campaign Strategist.',
+        brandContextBlock,
+        `Generate ${dmCount} UNIQUE WhatsApp/IG DM sales-closing & objection scripts and ${saleCount} DISTINCT Flash Sale Campaign Days (Day 1 Teaser through Day ${saleCount} Final Call).`,
+        'Return ONLY valid JSON:',
+        '{"dmPlaybook":[{"objective":"","customerSays":"","exactReply":"","followUpNudge":""}],"flashSaleDays":[{"theme":"","storySequence":"","broadcastCopy":""}]}'
+      ].join('\n')
+    })
+  ]);
 
-    if (!response.ok) {
-      return {
-        ok: true,
-        package: { ...fallbackPkg, fallbackReason: `Gemini HTTP ${response.status} — fulfilled via zero-cost engine` },
-        markdown: formatDeliveryPackAsMarkdown(fallbackPkg)
-      };
-    }
+  const anySuccess = chunkA.ok || chunkB.ok || chunkC.ok;
+  if (!anySuccess) {
+    const reason = chunkA.error || chunkB.error || chunkC.error || 'Gemini unavailable';
+    const recovered = {
+      ...fallbackPkg,
+      fallbackReason: `${reason} — fulfilled via V3 product-anchored engine`
+    };
+    return {
+      ok: true,
+      package: recovered,
+      markdown: formatDeliveryPackAsMarkdown(recovered)
+    };
+  }
 
-    const data = await response.json();
-    const rawJson = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
-    const parsed = JSON.parse(rawJson.replace(/^```json\s*|\s*```$/g, ''));
+  const livePkg = structuredClone(fallbackPkg);
+  livePkg.source = 'live_gemini_fulfillment_agent';
+  const fmtOut = (txt, maxW = 120) => cleanHumanCopy(String(txt || ''), { maxWords: maxW, britishEnglish: resolvedUk });
 
-    // Enrich top cards of our complete matrix with Gemini's live tailored copy while keeping exact tier counts!
-    const livePkg = structuredClone(fallbackPkg);
-    livePkg.source = 'live_gemini_fulfillment_agent';
-
-    if (Array.isArray(parsed?.reelHooks)) {
-      parsed.reelHooks.slice(0, livePkg.v22.reelsScripts.length).forEach((hook, idx) => {
-        const clean = cleanHumanCopy(String(hook || ''), { maxWords: 35, britishEnglish: resolvedUk });
+  // Merge Chunk A (Reels, Captions, Carousels + legacy test-mock compatibility for `reelHooks`)
+  if (chunkA.ok && chunkA.data) {
+    const d = chunkA.data;
+    if (Array.isArray(d.reels)) {
+      d.reels.slice(0, livePkg.v22.reelsScripts.length).forEach((r, idx) => {
+        if (!r || typeof r !== 'object') return;
+        if (r.angle) livePkg.v22.reelsScripts[idx].angle = fmtOut(r.angle, 14);
+        if (r.hook0to3s) livePkg.v22.reelsScripts[idx].hook0to3s = `"${fmtOut(r.hook0to3s, 36).replace(/^["']|["']$/g, '')}"`;
+        if (r.visualCue) livePkg.v22.reelsScripts[idx].visualCue = fmtOut(r.visualCue, 40);
+        if (r.spokenScriptAndOverlay) livePkg.v22.reelsScripts[idx].spokenScriptAndOverlay = fmtOut(r.spokenScriptAndOverlay, 95);
+        if (r.cta) livePkg.v22.reelsScripts[idx].cta = fmtOut(r.cta, 32);
+      });
+    } else if (Array.isArray(d.reelHooks)) {
+      d.reelHooks.slice(0, livePkg.v22.reelsScripts.length).forEach((hook, idx) => {
+        const clean = fmtOut(hook, 35);
         if (clean) livePkg.v22.reelsScripts[idx].hook0to3s = `"${clean.replace(/^["']|["']$/g, '')}"`;
       });
     }
-    if (Array.isArray(parsed?.paidAdBodies)) {
-      parsed.paidAdBodies.slice(0, livePkg.v22.paidAds.length).forEach((adText, idx) => {
-        const clean = cleanHumanCopy(String(adText || ''), { maxWords: 90, britishEnglish: resolvedUk });
+    if (Array.isArray(d.captions)) {
+      d.captions.slice(0, livePkg.v22.captions.length).forEach((c, idx) => {
+        if (!c || typeof c !== 'object') return;
+        if (c.angle) livePkg.v22.captions[idx].angle = fmtOut(c.angle, 14);
+        if (c.copy) livePkg.v22.captions[idx].copy = fmtOut(c.copy, 110);
+        if (c.cta) livePkg.v22.captions[idx].cta = fmtOut(c.cta, 28);
+      });
+    }
+    if (Array.isArray(d.carousels)) {
+      d.carousels.slice(0, livePkg.v22.carousels.length).forEach((car, idx) => {
+        if (!car || typeof car !== 'object') return;
+        if (car.title) livePkg.v22.carousels[idx].title = fmtOut(car.title, 20);
+        if (Array.isArray(car.slides) && car.slides.length >= 3) {
+          livePkg.v22.carousels[idx].slides = car.slides.slice(0, 7).map((s) => fmtOut(s, 36)).filter(Boolean);
+        }
+        if (car.caption) livePkg.v22.carousels[idx].caption = fmtOut(car.caption, 60);
+      });
+    }
+    // Also support single-response mock schemas that return paidAdBodies/dmClosers/descriptions inside chunkA
+    if (Array.isArray(d.paidAdBodies)) {
+      d.paidAdBodies.slice(0, livePkg.v22.paidAds.length).forEach((adText, idx) => {
+        const clean = fmtOut(adText, 95);
         if (clean) livePkg.v22.paidAds[idx].primaryText = clean;
       });
     }
-    if (Array.isArray(parsed?.dmClosers)) {
-      parsed.dmClosers.slice(0, livePkg.v22.dmPlaybook.length).forEach((dm, idx) => {
-        const clean = cleanHumanCopy(String(dm || ''), { maxWords: 70, britishEnglish: resolvedUk });
+    if (Array.isArray(d.dmClosers)) {
+      d.dmClosers.slice(0, livePkg.v22.dmPlaybook.length).forEach((dm, idx) => {
+        const clean = fmtOut(dm, 75);
         if (clean) livePkg.v22.dmPlaybook[idx].exactReply = clean;
       });
     }
-    if (Array.isArray(parsed?.descriptions)) {
-      parsed.descriptions.slice(0, livePkg.v22.croCopy.productDescriptions.length).forEach((desc, idx) => {
-        const clean = cleanHumanCopy(String(desc || ''), { maxWords: 75, britishEnglish: resolvedUk });
+    if (Array.isArray(d.descriptions)) {
+      d.descriptions.slice(0, livePkg.v22.croCopy.productDescriptions.length).forEach((desc, idx) => {
+        const rawText = typeof desc === 'string' ? desc : desc?.copy;
+        const clean = fmtOut(rawText, 90);
         if (clean) {
           livePkg.v22.croCopy.productDescriptions[idx].copy = clean;
           livePkg.deliverables.descriptions[idx] = clean;
         }
       });
     }
-
-    return { ok: true, package: livePkg, markdown: formatDeliveryPackAsMarkdown(livePkg) };
-  } catch (err) {
-    const recovered = {
-      ...fallbackPkg,
-      fallbackReason: err?.name === 'AbortError'
-        ? 'Gemini timed out — fulfilled via zero-cost engine'
-        : 'Gemini JSON fallback — fulfilled via zero-cost engine'
-    };
-    return { ok: true, package: recovered, markdown: formatDeliveryPackAsMarkdown(recovered) };
-  } finally {
-    clearTimeout(timer);
   }
+
+  // Merge Chunk B (Paid Ads, IG Bio, CRO Descriptions)
+  if (chunkB.ok && chunkB.data) {
+    const d = chunkB.data;
+    if (Array.isArray(d.paidAds)) {
+      d.paidAds.slice(0, livePkg.v22.paidAds.length).forEach((ad, idx) => {
+        if (!ad || typeof ad !== 'object') return;
+        if (ad.funnelStage) livePkg.v22.paidAds[idx].funnelStage = fmtOut(ad.funnelStage, 10);
+        if (ad.framework) livePkg.v22.paidAds[idx].framework = fmtOut(ad.framework, 4);
+        if (ad.headline) livePkg.v22.paidAds[idx].headline = fmtOut(ad.headline, 18);
+        if (ad.creativeOverlay) livePkg.v22.paidAds[idx].creativeOverlay = fmtOut(ad.creativeOverlay, 12);
+        if (ad.primaryText) livePkg.v22.paidAds[idx].primaryText = fmtOut(ad.primaryText, 110);
+        if (ad.cta) livePkg.v22.paidAds[idx].cta = fmtOut(ad.cta, 8);
+      });
+    }
+    if (typeof d.igBioRewrite === 'string' && d.igBioRewrite.trim().length >= 20) {
+      livePkg.v22.croCopy.igBioRewrite = fmtOut(d.igBioRewrite, 45);
+    }
+    if (Array.isArray(d.descriptions)) {
+      d.descriptions.slice(0, livePkg.v22.croCopy.productDescriptions.length).forEach((desc, idx) => {
+        const rawText = typeof desc === 'string' ? desc : desc?.copy;
+        const rawTitle = typeof desc === 'object' ? desc?.title : '';
+        const clean = fmtOut(rawText, 100);
+        if (clean) {
+          if (rawTitle) livePkg.v22.croCopy.productDescriptions[idx].title = fmtOut(rawTitle, 18);
+          livePkg.v22.croCopy.productDescriptions[idx].copy = clean;
+          livePkg.deliverables.descriptions[idx] = clean;
+        }
+      });
+    }
+  }
+
+  // Merge Chunk C (DM Playbook, Flash Sale Days)
+  if (chunkC.ok && chunkC.data) {
+    const d = chunkC.data;
+    if (Array.isArray(d.dmPlaybook)) {
+      d.dmPlaybook.slice(0, livePkg.v22.dmPlaybook.length).forEach((dm, idx) => {
+        if (!dm || typeof dm !== 'object') return;
+        if (dm.objective) livePkg.v22.dmPlaybook[idx].objective = fmtOut(dm.objective, 14);
+        if (dm.customerSays) livePkg.v22.dmPlaybook[idx].customerSays = fmtOut(dm.customerSays, 22);
+        if (dm.exactReply) livePkg.v22.dmPlaybook[idx].exactReply = fmtOut(dm.exactReply, 80);
+        if (dm.followUpNudge) livePkg.v22.dmPlaybook[idx].followUpNudge = fmtOut(dm.followUpNudge, 40);
+      });
+    }
+    if (Array.isArray(d.flashSaleDays)) {
+      d.flashSaleDays.slice(0, livePkg.v22.flashSaleAndFlows.flashSaleDays.length).forEach((day, idx) => {
+        if (!day || typeof day !== 'object') return;
+        if (day.theme) livePkg.v22.flashSaleAndFlows.flashSaleDays[idx].theme = fmtOut(day.theme, 16);
+        if (day.storySequence) livePkg.v22.flashSaleAndFlows.flashSaleDays[idx].storySequence = fmtOut(day.storySequence, 90);
+        if (day.broadcastCopy) livePkg.v22.flashSaleAndFlows.flashSaleDays[idx].broadcastCopy = fmtOut(day.broadcastCopy, 80);
+      });
+    }
+  }
+
+  // Final mandatory Quality Validation & Sanitization Gate (zero repetition, zero LaTeX/phone/email leaks!)
+  const validated = validateAndSanitizeDeliverablePack(livePkg, resolvedBrandProfile);
+  return {
+    ok: true,
+    package: validated,
+    markdown: formatDeliveryPackAsMarkdown(validated)
+  };
 }
