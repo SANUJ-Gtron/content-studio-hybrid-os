@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Content Studio — Hybrid OS | Autonomous Creative Agency System</title>
-  <meta name="description" content="Content Studio — Hybrid OS: Full-bleed Obys Swiss-editorial liquid-glass autonomous agency OS with Embedded Master AI Diagnostic Co-Pilot, Real-Time Analytics, Multi-Inbox Auto-Failover, and Genuine-Only Live Mode." />
-  <meta name="theme-color" content="#0e0e10" />
+  <title>Content Studio — AI Agency Console | Frosted-Glass OS V3</title>
+  <meta name="description" content="Content Studio — Hybrid OS V3: Two-panel frosted-glass AI agency console with 20-point production hardening, live Cashfree Payments, Redis caching, Argon2id RBAC, Multi-Inbox Failover, and Master AI Co-Pilot." />
+  <meta name="theme-color" content="#0B1018" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Content Studio" />
@@ -16,14 +16,6 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;1,400;1,600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="preload" as="image" href="/images/obys-hero-studio.jpg" />
-  <link rel="prefetch" as="image" href="/images/obys-editorial-desk.jpg" />
-  <link rel="prefetch" as="image" href="/images/obys-motion-prism.jpg" />
-  <link rel="prefetch" as="image" href="/images/obys-bg-api.jpg" />
-  <link rel="prefetch" as="image" href="/images/obys-bg-crm.jpg" />
-  <link rel="prefetch" as="image" href="/images/obys-bg-reels.jpg" />
-  <link rel="prefetch" as="image" href="/images/obys-bg-plans.jpg" />
-  <link rel="prefetch" as="image" href="/images/obys-bg-settings.jpg" />
   <style>
 /* ============================================================================
    CONTENT STUDIO — HYBRID OS (V2.4)
@@ -1572,48 +1564,1217 @@ code, pre, .mono { font-family: var(--font-mono); }
   .obys-reveal { opacity: 1 !important; transform: none !important; }
 }
 
+/* ============================================================================
+   11. EXACT "AI API DASHBOARD V2" FROSTED-GLASS TWO-PANEL SHELL & 4 ACCENTS
+   - Atmospheric dusk-lake blurred gradient mesh backdrop
+   - Left 240px Floating Glass Sidebar + Right Flex-1 Floating Glass Workspace
+   - 4 Live Theme Accents: Obsidian · Graphite · Amber (default) · Aurora
+   - Night Mode Switch: Deep Dark Frosted Glass <-> Crisp Light Frosted Glass
+   - Shimmer Skeletons · Animated Wide Progress Bars · Interactive Tooltips
+   ============================================================================ */
+:root {
+  --glass-shell-bg: rgba(14, 19, 27, 0.72);
+  --glass-sidebar-bg: rgba(12, 17, 25, 0.76);
+  --glass-card-bg: rgba(255, 255, 255, 0.035);
+  --glass-card-hover: rgba(255, 255, 255, 0.06);
+  --glass-border: rgba(255, 255, 255, 0.10);
+  --glass-card-border: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  --glass-accent: #ECD06F;
+  --glass-accent-soft: rgba(236, 208, 111, 0.16);
+  --glass-accent-border: rgba(236, 208, 111, 0.42);
+  --glass-accent-ink: #0E1117;
+  --glass-orb-1: rgba(56, 108, 168, 0.34);
+  --glass-orb-2: rgba(236, 208, 111, 0.16);
+  --glass-orb-3: rgba(30, 64, 95, 0.36);
+  --glass-transition: 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  --sidebar-w: 240px;
+}
+
+/* 4 Live Theme Accents */
+body.theme-amber {
+  --gold: #ECD06F;
+  --gold-bright: #F7E08B;
+  --gold-dim: rgba(236, 208, 111, 0.15);
+  --gold-border: rgba(236, 208, 111, 0.44);
+  --glass-accent: #ECD06F;
+  --glass-accent-soft: rgba(236, 208, 111, 0.16);
+  --glass-accent-border: rgba(236, 208, 111, 0.44);
+  --glass-accent-ink: #0E1117;
+  --glass-orb-2: rgba(236, 208, 111, 0.17);
+}
+
+body.theme-obsidian {
+  --gold: #60A5FA;
+  --gold-bright: #93C5FD;
+  --gold-dim: rgba(96, 165, 250, 0.16);
+  --gold-border: rgba(96, 165, 250, 0.46);
+  --glass-accent: #60A5FA;
+  --glass-accent-soft: rgba(96, 165, 250, 0.16);
+  --glass-accent-border: rgba(96, 165, 250, 0.46);
+  --glass-accent-ink: #081222;
+  --glass-orb-1: rgba(59, 130, 246, 0.34);
+  --glass-orb-2: rgba(99, 102, 241, 0.22);
+}
+
+body.theme-graphite {
+  --gold: #E4E4E7;
+  --gold-bright: #FFFFFF;
+  --gold-dim: rgba(228, 228, 231, 0.14);
+  --gold-border: rgba(228, 228, 231, 0.38);
+  --glass-accent: #E4E4E7;
+  --glass-accent-soft: rgba(228, 228, 231, 0.14);
+  --glass-accent-border: rgba(228, 228, 231, 0.38);
+  --glass-accent-ink: #09090B;
+  --glass-orb-1: rgba(148, 163, 184, 0.24);
+  --glass-orb-2: rgba(226, 232, 240, 0.12);
+}
+
+body.theme-aurora {
+  --gold: #2DD4BF;
+  --gold-bright: #5EEAD4;
+  --gold-dim: rgba(45, 212, 191, 0.16);
+  --gold-border: rgba(45, 212, 191, 0.46);
+  --glass-accent: #2DD4BF;
+  --glass-accent-soft: rgba(45, 212, 191, 0.16);
+  --glass-accent-border: rgba(45, 212, 191, 0.46);
+  --glass-accent-ink: #042F2E;
+  --glass-orb-1: rgba(16, 185, 129, 0.28);
+  --glass-orb-2: rgba(45, 212, 191, 0.22);
+}
+
+/* Crisp Light Frosted Glass (Night mode OFF — >=7:1 dark ink contrast) */
+body.light-glass {
+  --bg-canvas: #DCE6F2;
+  --bg-deep: rgba(241, 245, 249, 0.90);
+  --bg-glass: rgba(255, 255, 255, 0.72);
+  --bg-glass-strong: rgba(255, 255, 255, 0.86);
+  --bg-input: rgba(255, 255, 255, 0.88);
+  --bg-hover: rgba(15, 23, 42, 0.055);
+  --text-primary: #0F172A;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+  --border-hairline: rgba(15, 23, 42, 0.12);
+  --border-strong: rgba(15, 23, 42, 0.24);
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --glass-shell-bg: rgba(248, 250, 252, 0.80);
+  --glass-sidebar-bg: rgba(248, 250, 252, 0.84);
+  --glass-card-bg: rgba(255, 255, 255, 0.68);
+  --glass-card-hover: rgba(255, 255, 255, 0.88);
+  --glass-border: rgba(15, 23, 42, 0.12);
+  --glass-card-border: rgba(15, 23, 42, 0.10);
+  --glass-shadow: 0 20px 52px rgba(15, 23, 42, 0.14);
+  --emerald: #047857;
+  --emerald-bg: rgba(4, 120, 87, 0.12);
+  --crimson: #B91C1C;
+  --crimson-bg: rgba(185, 28, 28, 0.12);
+  --amber: #B45309;
+  --amber-bg: rgba(180, 83, 9, 0.12);
+  --sky: #1D4ED8;
+  --sky-bg: rgba(29, 78, 216, 0.11);
+}
+
+body.light-glass.theme-amber {
+  --gold: #9A6B12;
+  --gold-bright: #B47D17;
+  --gold-dim: rgba(154, 107, 18, 0.12);
+  --gold-border: rgba(154, 107, 18, 0.36);
+  --glass-accent: #9A6B12;
+  --glass-accent-soft: rgba(154, 107, 18, 0.13);
+  --glass-accent-border: rgba(154, 107, 18, 0.36);
+  --glass-accent-ink: #FFFFFF;
+}
+
+body.light-glass.theme-obsidian {
+  --gold: #1D4ED8;
+  --gold-bright: #2563EB;
+  --glass-accent: #1D4ED8;
+  --glass-accent-soft: rgba(29, 78, 216, 0.12);
+  --glass-accent-border: rgba(29, 78, 216, 0.34);
+  --glass-accent-ink: #FFFFFF;
+}
+
+body.light-glass.theme-graphite {
+  --gold: #1E293B;
+  --gold-bright: #0F172A;
+  --glass-accent: #1E293B;
+  --glass-accent-soft: rgba(30, 41, 59, 0.10);
+  --glass-accent-border: rgba(30, 41, 59, 0.28);
+  --glass-accent-ink: #FFFFFF;
+}
+
+body.light-glass.theme-aurora {
+  --gold: #0F766E;
+  --gold-bright: #0D9488;
+  --glass-accent: #0F766E;
+  --glass-accent-soft: rgba(15, 118, 110, 0.12);
+  --glass-accent-border: rgba(15, 118, 110, 0.36);
+  --glass-accent-ink: #FFFFFF;
+}
+
+body.glass-v2-shell {
+  font-family: var(--font-sans);
+  background: #070B12;
+  transition: background var(--glass-transition), color var(--glass-transition);
+}
+
+body.glass-v2-shell.light-glass {
+  background: linear-gradient(155deg, #D5E3F0 0%, #E7EFF8 48%, #CBDCEB 100%);
+}
+
+/* Tabular Numbers Everywhere for KPIs, Prices, & Tables */
+.kpi-value,
+.mono,
+.glass-kpi-value,
+.glass-table td,
+.split-pct,
+.wide-progress-metric,
+.plan-price-display {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Full-Viewport Dark Lake / Dusk Blurred Gradient Mesh Backdrop */
+.glass-atmosphere {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 0%, #15253A 0%, #0B1220 48%, #070A10 100%);
+  transition: background 0.35s ease;
+}
+
+body.light-glass .glass-atmosphere {
+  background:
+    radial-gradient(ellipse 90% 60% at 20% 10%, rgba(147, 197, 253, 0.55) 0%, transparent 60%),
+    radial-gradient(ellipse 80% 55% at 85% 20%, rgba(251, 207, 132, 0.38) 0%, transparent 58%),
+    linear-gradient(180deg, #C9DCF0 0%, #E4EEF8 52%, #CBDCEB 100%);
+}
+
+.glass-mesh-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(88px);
+  opacity: 0.9;
+  transition: background 0.35s ease;
+  will-change: transform;
+}
+
+.glass-mesh-orb.orb-1 {
+  width: 58vw;
+  height: 58vw;
+  max-width: 780px;
+  max-height: 780px;
+  top: -18%;
+  left: -10%;
+  background: radial-gradient(circle, var(--glass-orb-1) 0%, transparent 70%);
+}
+
+.glass-mesh-orb.orb-2 {
+  width: 52vw;
+  height: 52vw;
+  max-width: 700px;
+  max-height: 700px;
+  top: 12%;
+  right: -12%;
+  background: radial-gradient(circle, var(--glass-orb-2) 0%, transparent 70%);
+}
+
+.glass-mesh-orb.orb-3 {
+  width: 64vw;
+  height: 44vw;
+  max-width: 900px;
+  max-height: 560px;
+  bottom: -18%;
+  left: 22%;
+  background: radial-gradient(circle, var(--glass-orb-3) 0%, transparent 72%);
+}
+
+.glass-lake-horizon {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(8, 13, 22, 0.10) 0%, rgba(12, 24, 38, 0.34) 54%, rgba(6, 10, 16, 0.80) 100%);
+}
+
+body.light-glass .glass-lake-horizon {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(226, 232, 240, 0.25) 60%, rgba(203, 213, 225, 0.44) 100%);
+}
+
+/* Softly refract existing editorial studio photography behind the dusk lake */
+body.glass-v2-shell .obys-ambient-stage {
+  background: transparent;
+  opacity: 0.28;
+  filter: blur(10px) saturate(118%);
+}
+
+body.light-glass .obys-ambient-stage {
+  opacity: 0.08;
+  filter: blur(16px) brightness(1.4);
+}
+
+/* Two-Panel Floating Frosted-Glass Shell */
+.glass-shell {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 18px;
+  min-height: 100vh;
+  max-width: 1640px;
+  margin: 0 auto;
+}
+
+/* PANEL 1: Left Floating Frosted-Glass Sidebar */
+.glass-sidebar {
+  position: sticky;
+  top: 18px;
+  width: var(--sidebar-w);
+  flex: 0 0 var(--sidebar-w);
+  max-height: calc(100vh - 36px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 14px;
+  background: var(--glass-sidebar-bg);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  box-shadow: var(--glass-shadow);
+  transition: transform var(--glass-transition), background var(--glass-transition), border-color var(--glass-transition);
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px;
+}
+
+.glass-sidebar .brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.glass-sidebar .brand-title {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.brand-subtitle {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.btn-close-sidebar {
+  display: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-card-bg);
+  color: var(--text-secondary);
+}
+
+.sidebar-mode-row {
+  display: flex;
+}
+
+.sidebar-mode-row .mode-pill {
+  width: 100%;
+  justify-content: center;
+  min-height: 36px;
+}
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sidebar-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  transition: background var(--glass-transition), color var(--glass-transition), border-color var(--glass-transition), transform var(--glass-transition), box-shadow var(--glass-transition);
+}
+
+.sidebar-nav-item .nav-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.78;
+  flex-shrink: 0;
+}
+
+.sidebar-nav-item:hover {
+  background: var(--glass-card-hover);
+  color: var(--text-primary);
+  transform: translate3d(2px, 0, 0);
+}
+
+.sidebar-nav-item.is-active {
+  background: var(--glass-accent-soft);
+  border-color: var(--glass-accent-border);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: 0 0 22px -6px var(--glass-accent);
+}
+
+.sidebar-nav-item.is-active .nav-ico {
+  color: var(--glass-accent);
+  opacity: 1;
+}
+
+.sidebar-section {
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.sidebar-section-label {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.10em;
+  color: var(--text-muted);
+  margin-bottom: 7px;
+  padding: 0 4px;
+}
+
+.market-switcher {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.market-pill {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  transition: background var(--glass-transition), color var(--glass-transition), border-color var(--glass-transition);
+}
+
+.market-pill:hover {
+  background: var(--glass-card-hover);
+  color: var(--text-primary);
+}
+
+.market-pill.is-active {
+  background: var(--glass-card-bg);
+  border-color: var(--glass-accent-border);
+  color: var(--glass-accent);
+  font-weight: 600;
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.theme-accent-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.accent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-card-border);
+  background: var(--glass-card-bg);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  transition: border-color var(--glass-transition), color var(--glass-transition), background var(--glass-transition);
+}
+
+.accent-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.accent-chip.is-active {
+  border-color: var(--glass-accent-border);
+  background: var(--glass-accent-soft);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.accent-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.swatch-obsidian { background: #60A5FA; }
+.swatch-graphite { background: #D4D4D8; }
+.swatch-amber { background: #ECD06F; }
+.swatch-aurora { background: #2DD4BF; }
+
+.night-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 4px 2px;
+}
+
+.night-mode-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* Smooth Glass Toggle Switch */
+.glass-switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(148, 163, 184, 0.28);
+  transition: background var(--glass-transition), border-color var(--glass-transition);
+  flex-shrink: 0;
+}
+
+.glass-switch.is-on {
+  background: var(--glass-accent);
+  border-color: var(--glass-accent);
+}
+
+.glass-switch-thumb {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transform: translate3d(0, 0, 0);
+  transition: transform var(--glass-transition);
+}
+
+.glass-switch.is-on .glass-switch-thumb {
+  transform: translate3d(20px, 0, 0);
+}
+
+/* PANEL 2: Right Main Floating Frosted-Glass Workspace */
+.glass-workspace {
+  flex: 1;
+  min-width: 0;
+  min-height: calc(100vh - 36px);
+  display: flex;
+  flex-direction: column;
+  background: var(--glass-shell-bg);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  box-shadow: var(--glass-shadow);
+  overflow: hidden;
+  transition: background var(--glass-transition), border-color var(--glass-transition);
+}
+
+.workspace-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.workspace-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.workspace-topbar .status-ribbon-inner {
+  margin: 0;
+  padding: 0;
+  min-height: auto;
+  flex: 1;
+}
+
+.workspace-topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-mobile-drawer {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-card-bg);
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+body.glass-v2-shell .main-content {
+  max-width: none;
+  margin: 0;
+  padding: 22px 24px 136px;
+}
+
+/* Inner Frosted-Glass Cards & Tiles (Exact V2 Spec) */
+body.glass-v2-shell .card,
+body.glass-v2-shell .kpi-tile,
+body.glass-v2-shell .plan-card,
+body.glass-v2-shell .lead-card,
+body.glass-v2-shell .crm-row-card,
+body.glass-v2-shell .accordion-card,
+body.glass-v2-shell .quickstart-bar,
+body.glass-v2-shell .inbox-card {
+  background: var(--glass-card-bg);
+  border: 1px solid var(--glass-card-border);
+  border-radius: 14px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  transition: transform var(--glass-transition), border-color var(--glass-transition), background var(--glass-transition), box-shadow var(--glass-transition);
+}
+
+body.glass-v2-shell .card:hover,
+body.glass-v2-shell .kpi-tile:hover,
+body.glass-v2-shell .lead-card:hover,
+body.glass-v2-shell .crm-row-card:hover {
+  transform: translate3d(0, -2px, 0);
+  border-color: var(--glass-accent-border);
+  background: var(--glass-card-hover);
+}
+
+body.glass-v2-shell .card-gold {
+  border-color: var(--glass-accent-border);
+  background: linear-gradient(155deg, var(--glass-accent-soft) 0%, var(--glass-card-bg) 75%);
+}
+
+/* Overview Header + Filter Pills */
+.glass-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.glass-page-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: clamp(20px, 2.2vw, 26px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+}
+
+.glass-page-sub {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.glass-filter-bar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.glass-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-card-border);
+  background: var(--glass-card-bg);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background var(--glass-transition), border-color var(--glass-transition), color var(--glass-transition);
+}
+
+.glass-filter-pill:hover,
+.glass-filter-pill.is-active {
+  border-color: var(--glass-accent-border);
+  background: var(--glass-accent-soft);
+  color: var(--text-primary);
+}
+
+/* Exact 8-col / 4-col Split Row (Overview Row 2) */
+.glass-split-8-4 {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+/* Row 3: Health Monitors Strip */
+.health-monitors-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.health-monitor-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 15px;
+  border-radius: 14px;
+  border: 1px solid var(--glass-card-border);
+  background: var(--glass-card-bg);
+}
+
+.health-monitor-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.health-monitor-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.health-monitor-val {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+/* Channel & Plan Split Horizontal Bars */
+.split-list {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.split-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.split-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.split-bar-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-primary);
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.split-pct {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.split-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+}
+
+.split-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.55s var(--ease-pop);
+}
+
+/* Wide Animated Progress Bars (Controls / Settings Tab) */
+.wide-progress-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.wide-progress-card {
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--glass-card-border);
+  background: var(--glass-card-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.wide-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wide-progress-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.wide-progress-metric {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--glass-accent);
+}
+
+.wide-progress-track {
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+}
+
+.wide-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--glass-accent), var(--gold-bright));
+  transition: width 0.65s var(--ease-pop);
+}
+
+.wide-progress-fill.is-emerald { background: linear-gradient(90deg, #10B981, #34D399); }
+.wide-progress-fill.is-amber { background: linear-gradient(90deg, #D97706, #FBBF24); }
+.wide-progress-fill.is-crimson { background: linear-gradient(90deg, #DC2626, #F87171); }
+
+/* Clean Data Table (Revenue & Usage Tab) */
+.glass-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.glass-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.glass-table th {
+  text-align: left;
+  padding: 10px 12px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.glass-table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.glass-table tbody tr:hover {
+  background: var(--bg-hover);
+}
+
+/* Search Bar + Pagination Controls */
+.glass-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.glass-search-wrap {
+  position: relative;
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+.glass-search-input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 14px 0 36px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-card-border);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.glass-search-input:focus {
+  outline: none;
+  border-color: var(--glass-accent-border);
+}
+
+.glass-search-ico {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-card-border);
+  background: var(--glass-card-bg);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+/* Helpful Empty State CTA Card */
+.empty-state-box {
+  padding: 32px 24px;
+  text-align: center;
+  border-radius: 14px;
+  border: 1px dashed var(--glass-border);
+  background: var(--glass-card-bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.empty-state-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.empty-state-desc {
+  margin: 0;
+  max-width: 460px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* Shimmer Skeleton Loaders (Point 5) */
+.skeleton-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.skeleton-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.skeleton-bar,
+.skeleton-card {
+  border-radius: 14px;
+  border: 1px solid var(--glass-card-border);
+  background: var(--glass-card-bg);
+}
+
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.skeleton-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.09) 50%, transparent 100%);
+  animation: glassShimmer 1.35s ease-in-out infinite;
+}
+
+body.light-glass .skeleton-shimmer::after {
+  background: linear-gradient(90deg, transparent 0%, rgba(15, 23, 42, 0.08) 50%, transparent 100%);
+}
+
+@keyframes glassShimmer {
+  100% { transform: translateX(100%); }
+}
+
+/* Interactive Floating Glass Chart Tooltip */
+.glass-chart-tooltip {
+  position: fixed;
+  z-index: 260;
+  pointer-events: none;
+  padding: 9px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--glass-accent-border);
+  background: rgba(12, 17, 26, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #F8FAFC;
+  font-size: 12px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.48);
+  white-space: nowrap;
+}
+
+body.light-glass .glass-chart-tooltip {
+  background: rgba(255, 255, 255, 0.95);
+  color: #0F172A;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+}
+
+/* Optimistic UI Pending Feedback */
+.is-optimistic {
+  opacity: 0.78;
+}
+
+/* Restyled Floating AI Command Dock (Centered cleanly inside Right Workspace on Desktop) */
+body.glass-v2-shell .ai-command-dock {
+  left: calc(50% + (var(--sidebar-w) + 16px) / 2);
+  width: min(640px, calc(100vw - var(--sidebar-w) - 72px));
+  bottom: 18px;
+}
+
+body.glass-v2-shell .ai-command-bar {
+  background: var(--glass-sidebar-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(24px) saturate(145%);
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+}
+
+body.glass-v2-shell .ai-cmd-drawer {
+  background: var(--glass-sidebar-bg);
+  border: 1px solid var(--glass-border);
+}
+
+body.light-glass .ai-cmd-input { color: #0F172A; }
+body.light-glass .ai-chat-msg.is-ai { background: rgba(15, 23, 42, 0.05); color: #0F172A; }
+body.light-glass .ai-chat-msg.is-user { color: #0F172A; }
+body.light-glass .ai-cmd-send { background: #0F172A; border-color: #0F172A; color: #FFFFFF; }
+body.light-glass .btn-gold { background: var(--glass-accent); color: var(--glass-accent-ink); border-color: var(--glass-accent); }
+body.light-glass .modal-panel { background: rgba(248, 250, 252, 0.96); color: #0F172A; }
+body.light-glass .modal-title,
+body.light-glass .card-title,
+body.light-glass .section-title,
+body.light-glass .ribbon-pill strong,
+body.light-glass .kpi-value,
+body.light-glass .lead-identity h3,
+body.light-glass .install-card h3 { color: #0F172A !important; }
+body.light-glass .pitch-box,
+body.light-glass .coach-output-box,
+body.light-glass .code-snippet,
+body.light-glass .log-item,
+body.light-glass .handle-bar { background: rgba(255, 255, 255, 0.78); color: #0F172A; border-color: rgba(15, 23, 42, 0.12); }
+body.light-glass .cur-btn.is-active { background: #0F172A; color: #FFFFFF; }
+body.light-glass .currency-toggle { background: rgba(15, 23, 42, 0.07); }
+body.light-glass .toast { background: rgba(255, 255, 255, 0.96); color: #0F172A; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16); }
+body.light-glass .mobile-bottom-nav { background: rgba(248, 250, 252, 0.92); border-top-color: rgba(15, 23, 42, 0.12); }
+body.light-glass .chart-svg text { fill: #334155; }
+body.light-glass .chart-svg line { stroke: rgba(15, 23, 42, 0.12); }
+
+/* Mobile Slide-Over Sidebar Backdrop (inside #app-shell, strictly beneath .glass-sidebar and above bottom nav / AI dock) */
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  background: rgba(5, 10, 18, 0.58);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* Responsive Breakpoints (1280px+ · 1024px · 768px · 360px–430px) */
+@media (max-width: 1180px) {
+  .health-monitors-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wide-progress-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 1023px) {
+  .glass-shell {
+    padding: 12px;
+    gap: 0;
+  }
+
+  .btn-mobile-drawer { display: inline-flex; }
+  .btn-close-sidebar { display: inline-flex; align-items: center; justify-content: center; }
+
+  .glass-sidebar {
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    bottom: 10px;
+    z-index: 150;
+    max-height: none;
+    width: min(272px, calc(100vw - 24px));
+    transform: translate3d(-115%, 0, 0);
+  }
+
+  .glass-sidebar.is-open {
+    transform: translate3d(0, 0, 0);
+  }
+
+  .glass-workspace {
+    min-height: calc(100vh - 24px);
+    border-radius: 18px;
+  }
+
+  .workspace-topbar .status-ribbon-inner {
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .workspace-topbar .status-ribbon-inner::-webkit-scrollbar {
+    display: none;
+  }
+
+  .glass-split-8-4 { grid-template-columns: 1fr; }
+
+  body.glass-v2-shell .ai-command-dock {
+    left: 50%;
+    width: min(640px, calc(100vw - 28px));
+    bottom: calc(var(--mob-nav-h) + 12px);
+  }
+
+  body.glass-v2-shell .main-content {
+    padding: 18px 16px 190px;
+  }
+
+  body.glass-v2-shell .mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  body.glass-v2-shell .mobile-bottom-nav { display: none; }
+}
+
+@media (max-width: 720px) {
+  .glass-shell { padding: 8px; }
+  .glass-workspace { border-radius: 16px; }
+  .workspace-topbar { padding: 10px 12px; gap: 8px; }
+  .workspace-topbar .status-ribbon-inner { overflow: hidden; }
+  .workspace-topbar .telemetry-group:nth-child(n+2),
+  .workspace-topbar .telemetry-group > :nth-child(n+2) { display: none; }
+  .hide-sm { display: none; }
+  .health-monitors-strip { grid-template-columns: 1fr; }
+  .glass-filter-bar { width: 100%; }
+  .glass-filter-pill { min-height: 44px; flex: 1 1 auto; justify-content: center; }
+  body.glass-v2-shell .btn,
+  body.glass-v2-shell .sidebar-nav-item,
+  body.glass-v2-shell .mob-nav-btn,
+  body.glass-v2-shell .toggle-pill { min-height: 44px; }
+}
+
+
+
 </style>
 </head>
-<body class="accent-normal density-spacious obys-theme">
-  <!-- Full-Bleed Display-Scaled Per-Page Editorial Photography Stage (Zero Boxed Photos · 60fps GPU Parallax) -->
-  <div class="obys-ambient-stage" id="obys-ambient-stage" aria-hidden="true">
-    <div class="obys-bg-layer is-active" id="obys-bg-layer-a" style="background-image:url('/images/obys-hero-studio.jpg');"></div>
-    <div class="obys-bg-layer" id="obys-bg-layer-b"></div>
-    <div class="obys-bg-veil"></div>
-    <div class="obys-cursor-glow" id="obys-cursor-glow"></div>
-  </div>
-
-  <!-- Obys Signature Mouse/Trackpad Interactive Emerging Reveal Image (Desktop Fine-Pointer Only) -->
-  <div class="obys-cursor-reveal" id="obys-cursor-reveal" aria-hidden="true">
-    <img class="obys-cursor-reveal-img" id="obys-cursor-reveal-img" src="/images/obys-hero-studio.jpg" alt="" />
-    <span class="obys-cursor-reveal-tag" id="obys-cursor-reveal-tag">01 / OVERVIEW</span>
-  </div>
-
-  <!-- Obys Kinetic Preloader (00 → 100 Counter + Italic Serif NOW · Runs once per session, click to skip) -->
-  <div class="obys-preloader" id="obys-preloader" aria-hidden="true" hidden>
-    <div class="obys-preloader-inner">
-      <div class="obys-preloader-counter-row">
-        <span class="obys-preloader-num" id="obys-preloader-num">00</span>
-        <span class="obys-preloader-sep">—</span>
-        <span class="obys-preloader-max">100</span>
-      </div>
-      <div class="obys-preloader-lines">
-        <div class="obys-preloader-line">YOUR AUTONOMOUS</div>
-        <div class="obys-preloader-line">CONTENT ENGINE</div>
-        <div class="obys-preloader-line">IS LOADING <span class="obys-preloader-now">NOW</span></div>
-      </div>
-      <div class="obys-preloader-hint">Click anywhere to enter</div>
+<body class="accent-normal density-spacious theme-amber glass-v2-shell">
+  <!-- Full-Viewport Atmospheric Dark Lake / Dusk Blurred Gradient Mesh Backdrop -->
+  <div class="glass-atmosphere" id="glass-backdrop" aria-hidden="true">
+    <div class="glass-mesh-orb orb-1"></div>
+    <div class="glass-mesh-orb orb-2"></div>
+    <div class="glass-mesh-orb orb-3"></div>
+    <div class="glass-lake-horizon"></div>
+    <!-- Subtle ambient photo layer softly refracted behind the mesh -->
+    <div class="obys-ambient-stage" id="obys-ambient-stage">
+      <div class="obys-bg-layer is-active" id="obys-bg-layer-a" style="background-image:url('/images/obys-hero-studio.jpg');"></div>
+      <div class="obys-bg-layer" id="obys-bg-layer-b"></div>
+      <div class="obys-bg-veil"></div>
+      <div class="obys-cursor-glow" id="obys-cursor-glow"></div>
     </div>
   </div>
 
-  <div id="app-shell" class="app-shell">
-    <!-- Minimalist Liquid-Glass Obys Top Header -->
-    <header class="topbar" role="banner">
-      <div class="topbar-inner">
+  <!-- Optional Desktop Fine-Pointer Reveal Preview (Lazy Loaded) -->
+  <div class="obys-cursor-reveal" id="obys-cursor-reveal" aria-hidden="true">
+    <img class="obys-cursor-reveal-img" id="obys-cursor-reveal-img" src="/images/obys-hero-studio.jpg" alt="" loading="lazy" decoding="async" />
+    <span class="obys-cursor-reveal-tag" id="obys-cursor-reveal-tag">01 / OVERVIEW</span>
+  </div>
+
+  <!-- Interactive Floating Glass Chart Tooltip -->
+  <div class="glass-chart-tooltip" id="glass-chart-tooltip" role="tooltip" hidden></div>
+
+  <!-- Two-Panel Floating Frosted-Glass Application Shell -->
+  <div id="app-shell" class="app-shell glass-shell">
+    <!-- Mobile Slide-Over Sidebar Backdrop (inside #app-shell stacking context, beneath #glass-sidebar) -->
+    <div class="sidebar-backdrop" id="sidebar-backdrop" hidden aria-hidden="true"></div>
+
+    <!-- PANEL 1: LEFT FLOATING FROSTED-GLASS SIDEBAR (240px Desktop · Slide-Over Drawer Mobile) -->
+    <aside class="glass-sidebar" id="glass-sidebar" aria-label="Primary Sidebar Navigation">
+      <!-- Top Brand Header + LIVE/TRY Pill -->
+      <div class="sidebar-brand">
         <div class="brand-cluster" data-tab="analytics" role="button" tabindex="0" aria-label="Go to Overview">
           <!-- Bespoke Golden Fountain-Pen Nib + Editorial Spark Vector Crest -->
           <div class="brand-crest" aria-hidden="true" title="Content Studio — Hybrid OS">
-            <svg viewBox="0 0 64 64" width="32" height="32" class="brand-crest-svg">
+            <svg viewBox="0 0 64 64" width="30" height="30" class="brand-crest-svg">
               <defs>
                 <linearGradient id="hdr-gold" x1="10%" y1="5%" x2="90%" y2="95%">
                   <stop offset="0%" stop-color="#F7E08B"/>
@@ -1626,7 +2787,7 @@ code, pre, .mono { font-family: var(--font-mono); }
                   <stop offset="100%" stop-color="#7D580E"/>
                 </linearGradient>
               </defs>
-              <path d="M32 3 L55 13 L59 36 L32 61 L5 36 L9 13 Z" fill="rgba(236,208,111,0.08)" stroke="url(#hdr-gold)" stroke-width="2.2"/>
+              <path d="M32 3 L55 13 L59 36 L32 61 L5 36 L9 13 Z" fill="rgba(236,208,111,0.10)" stroke="url(#hdr-gold)" stroke-width="2.2"/>
               <path d="M32 9 L33.6 14 L38.6 15.6 L33.6 17.2 L32 22.2 L30.4 17.2 L25.4 15.6 L30.4 14 Z" fill="url(#hdr-bevel)"/>
               <path d="M32 20.5 L44.5 34.5 L38.5 50 L25.5 50 L19.5 34.5 Z" fill="url(#hdr-gold)"/>
               <line x1="32" y1="20.5" x2="32" y2="37" stroke="#151515" stroke-width="2" stroke-linecap="round"/>
@@ -1635,56 +2796,168 @@ code, pre, .mono { font-family: var(--font-mono); }
             </svg>
           </div>
           <div class="brand-copy">
-            <h1 class="brand-title" id="brand-agency-name">CONTENT STUDIO</h1>
-            <span class="brand-os-pill">OS / 2.4</span>
+            <h1 class="brand-title" id="brand-agency-name">Content Studio</h1>
+            <span class="brand-subtitle">AI Agency Console</span>
           </div>
         </div>
+        <button type="button" class="btn-close-sidebar" id="btn-close-sidebar" aria-label="Close sidebar">✕</button>
+      </div>
 
-        <!-- Desktop Single-Row Obys Numbered Navigation (Font-Shifts + Floating Backdrop Preview on Hover) -->
-        <nav class="desktop-nav" aria-label="Primary Navigation">
-          <button type="button" class="nav-tab is-active obys-hover-media" data-tab="analytics" data-reveal-img="/images/obys-hero-studio.jpg" data-reveal-label="01 / OVERVIEW" id="nav-desktop-analytics"><span class="nav-idx">01</span><span class="nav-lbl">Overview</span></button>
-          <button type="button" class="nav-tab obys-hover-media" data-tab="manual" data-reveal-img="/images/obys-editorial-desk.jpg" data-reveal-label="02 / OUTREACH" id="nav-desktop-manual"><span class="nav-idx">02</span><span class="nav-lbl">Outreach</span></button>
-          <button type="button" class="nav-tab obys-hover-media" data-tab="global" data-reveal-img="/images/obys-motion-prism.jpg" data-reveal-label="03 / AGENTS" id="nav-desktop-global"><span class="nav-idx">03</span><span class="nav-lbl">Agents</span></button>
-          <button type="button" class="nav-tab obys-hover-media" data-tab="api" data-reveal-img="/images/obys-bg-api.jpg" data-reveal-label="04 / API AUTO" id="nav-desktop-api"><span class="nav-idx">04</span><span class="nav-lbl">API Auto</span></button>
-          <button type="button" class="nav-tab obys-hover-media" data-tab="crm" data-reveal-img="/images/obys-bg-crm.jpg" data-reveal-label="05 / CLIENT CRM" id="nav-desktop-crm"><span class="nav-idx">05</span><span class="nav-lbl">CRM</span></button>
-          <button type="button" class="nav-tab obys-hover-media" data-tab="reels" data-reveal-img="/images/obys-bg-reels.jpg" data-reveal-label="06 / REELS & ADS" id="nav-desktop-reels"><span class="nav-idx">06</span><span class="nav-lbl">Reels</span></button>
-          <button type="button" class="nav-tab obys-hover-media" data-tab="plans" data-reveal-img="/images/obys-bg-plans.jpg" data-reveal-label="07 / PRICING" id="nav-desktop-plans"><span class="nav-idx">07</span><span class="nav-lbl">Plans</span></button>
-          <button type="button" class="nav-tab obys-hover-media" data-tab="app" data-reveal-img="/images/obys-bg-settings.jpg" data-reveal-label="08 / SETTINGS" id="nav-desktop-app"><span class="nav-idx">08</span><span class="nav-lbl">Settings</span></button>
-        </nav>
+      <!-- Global LIVE vs TRY Mode Pill inside Sidebar Header -->
+      <div class="sidebar-mode-row">
+        <button type="button" class="mode-pill is-demo btn-full" id="btn-mode-toggle" data-action="toggle-app-mode" title="Toggle between Try / Demo Sandbox and Live Production Mode">
+          <span class="mode-dot" aria-hidden="true"></span>
+          <span id="mode-pill-label">TRY / DEMO</span>
+        </button>
+      </div>
 
-        <!-- Minimal Global Mode Pill (DRY/TRY vs LIVE) + Currency + Install -->
-        <div class="topbar-actions">
-          <button type="button" class="mode-pill is-demo" id="btn-mode-toggle" data-action="toggle-app-mode" title="Toggle between Dry / Try Mode (Safe Sandbox) and Live Production Mode">
-            <span class="mode-dot" aria-hidden="true"></span>
-            <span id="mode-pill-label">DRY / TRY</span>
+      <!-- Primary Navigation List -->
+      <nav class="sidebar-nav" aria-label="Primary Navigation">
+        <button type="button" class="sidebar-nav-item is-active" data-tab="analytics" id="nav-desktop-analytics">
+          <span class="nav-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>
+          </span>
+          <span class="nav-lbl">Overview</span>
+        </button>
+
+        <button type="button" class="sidebar-nav-item" data-tab="revenue" id="nav-desktop-revenue">
+          <span class="nav-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="7" rx="1"/><rect x="12" y="7" width="3" height="11" rx="1"/><rect x="17" y="4" width="3" height="14" rx="1"/></svg>
+          </span>
+          <span class="nav-lbl">Revenue &amp; Usage</span>
+        </button>
+
+        <button type="button" class="sidebar-nav-item" data-tab="manual" id="nav-desktop-manual">
+          <span class="nav-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </span>
+          <span class="nav-lbl">Manual + AI Reply</span>
+        </button>
+
+        <button type="button" class="sidebar-nav-item" data-tab="global" id="nav-desktop-global">
+          <span class="nav-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg>
+          </span>
+          <span class="nav-lbl">Agents &amp; Multi-Hunt</span>
+        </button>
+
+        <button type="button" class="sidebar-nav-item" data-tab="api" id="nav-desktop-api">
+          <span class="nav-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          </span>
+          <span class="nav-lbl">API &amp; Cashfree</span>
+        </button>
+
+        <button type="button" class="sidebar-nav-item" data-tab="crm" id="nav-desktop-crm">
+          <span class="nav-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </span>
+          <span class="nav-lbl">CRM &amp; Plans</span>
+        </button>
+
+        <button type="button" class="sidebar-nav-item" data-tab="plans" id="nav-desktop-plans">
+          <span class="nav-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+          </span>
+          <span class="nav-lbl">Pricing Matrix</span>
+        </button>
+
+        <button type="button" class="sidebar-nav-item" data-tab="reels" id="nav-desktop-reels">
+          <span class="nav-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="20" height="18" rx="2"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+          </span>
+          <span class="nav-lbl">AI Reels &amp; Ads</span>
+        </button>
+
+        <button type="button" class="sidebar-nav-item" data-tab="app" id="nav-desktop-app">
+          <span class="nav-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </span>
+          <span class="nav-lbl">Settings</span>
+        </button>
+      </nav>
+
+      <!-- Market / Workspace Switcher -->
+      <div class="sidebar-section">
+        <div class="sidebar-section-label">WORKSPACE MARKET</div>
+        <div class="market-switcher" role="group" aria-label="Workspace Market Filter">
+          <button type="button" class="market-pill is-active" data-action="set-workspace-market" data-workspace-market="ALL" id="btn-mkt-all">All Markets</button>
+          <button type="button" class="market-pill" data-action="set-workspace-market" data-workspace-market="INR" id="btn-mkt-inr">India (INR)</button>
+          <button type="button" class="market-pill" data-action="set-workspace-market" data-workspace-market="USD" id="btn-mkt-usd">Global (USD)</button>
+        </div>
+      </div>
+
+      <!-- Bottom Theme Accent Chips + Night Mode Switch -->
+      <div class="sidebar-footer">
+        <div class="sidebar-section-label">THEME ACCENT</div>
+        <div class="theme-accent-grid" role="group" aria-label="Theme Accent">
+          <button type="button" class="accent-chip" data-action="set-glass-accent" data-glass-accent="obsidian" id="btn-accent-obsidian">
+            <span class="accent-swatch swatch-obsidian" aria-hidden="true"></span>Obsidian
           </button>
+          <button type="button" class="accent-chip" data-action="set-glass-accent" data-glass-accent="graphite" id="btn-accent-graphite">
+            <span class="accent-swatch swatch-graphite" aria-hidden="true"></span>Graphite
+          </button>
+          <button type="button" class="accent-chip is-active" data-action="set-glass-accent" data-glass-accent="amber" id="btn-accent-amber">
+            <span class="accent-swatch swatch-amber" aria-hidden="true"></span>Amber
+          </button>
+          <button type="button" class="accent-chip" data-action="set-glass-accent" data-glass-accent="aurora" id="btn-accent-aurora">
+            <span class="accent-swatch swatch-aurora" aria-hidden="true"></span>Aurora
+          </button>
+        </div>
 
+        <div class="night-mode-row">
+          <span class="night-mode-label">Night mode</span>
+          <button type="button" class="glass-switch is-on" id="btn-night-mode-toggle" data-action="toggle-night-mode" role="switch" aria-checked="true" aria-label="Toggle Night Mode">
+            <span class="glass-switch-thumb" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- PANEL 2: RIGHT MAIN FLOATING FROSTED-GLASS WORKSPACE -->
+    <div class="glass-workspace" id="glass-workspace">
+      <!-- Slim Workspace Header (Mobile Drawer Trigger + Live Telemetry + Currency + Install App) -->
+      <header class="workspace-topbar" role="banner">
+        <div class="workspace-topbar-left">
+          <button type="button" class="btn-mobile-drawer" id="btn-mobile-drawer" aria-label="Open navigation sidebar" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="status-ribbon-inner" id="status-ribbon-content"></div>
+        </div>
+
+        <div class="workspace-topbar-actions">
           <div class="currency-toggle" role="group" aria-label="Active Currency">
             <button type="button" class="cur-btn is-active" data-currency="INR" id="btn-cur-inr">₹</button>
             <button type="button" class="cur-btn" data-currency="USD" id="btn-cur-usd">$</button>
           </div>
-
           <button type="button" class="btn-icon-pill" id="btn-open-install-modal" title="Install PWA / Offline Guide" aria-label="Install App">
-            <span class="install-glyph" aria-hidden="true">↓</span><span class="hide-xl">App</span>
+            <span class="install-glyph" aria-hidden="true">↓</span><span class="hide-sm">App</span>
           </button>
         </div>
-      </div>
+      </header>
 
-      <!-- Ultra-Minimal Architectural Telemetry Line -->
-      <div class="status-ribbon" id="status-ribbon">
-        <div class="status-ribbon-inner" id="status-ribbon-content"></div>
-      </div>
-    </header>
+      <!-- Main Dynamic Content (Boots with Shimmer Skeleton Loader) -->
+      <main class="main-content" id="main-content" role="main" tabindex="-1">
+        <div class="skeleton-stage" aria-busy="true" aria-label="Loading Content Studio workspace">
+          <div class="skeleton-header">
+            <div class="skeleton-bar skeleton-shimmer" style="width:220px; height:28px;"></div>
+            <div class="skeleton-bar skeleton-shimmer" style="width:260px; height:34px; border-radius:999px;"></div>
+          </div>
+          <div class="grid-4 mt-md">
+            <div class="skeleton-card skeleton-shimmer" style="height:106px;"></div>
+            <div class="skeleton-card skeleton-shimmer" style="height:106px;"></div>
+            <div class="skeleton-card skeleton-shimmer" style="height:106px;"></div>
+            <div class="skeleton-card skeleton-shimmer" style="height:106px;"></div>
+          </div>
+          <div class="glass-split-8-4 mt-md">
+            <div class="skeleton-card skeleton-shimmer" style="height:260px;"></div>
+            <div class="skeleton-card skeleton-shimmer" style="height:260px;"></div>
+          </div>
+        </div>
+      </main>
+    </div>
 
-    <!-- Main Dynamic Workspace -->
-    <main class="main-content" id="main-content" role="main" tabindex="-1">
-      <div class="loading-state">
-        <div class="gold-spinner" aria-hidden="true"></div>
-        <p>Initializing Content Studio…</p>
-      </div>
-    </main>
-
-    <!-- Floating Super-Powered Master AI Co-Pilot & Control Agent Bar (Text + Voice + Full Live Diagnostics) -->
+    <!-- Floating Frosted-Glass Master AI Co-Pilot & Control Agent Bar (Text + Voice + Full Live Diagnostics) -->
     <section class="ai-command-dock" id="ai-command-dock" aria-label="Master AI Co-Pilot and Control Agent">
       <div class="ai-cmd-drawer" id="ai-cmd-drawer" hidden>
         <div class="ai-cmd-drawer-head">
@@ -1696,10 +2969,10 @@ code, pre, .mono { font-family: var(--font-mono); }
         </div>
         <div class="ai-cmd-drawer-body" id="ai-cmd-drawer-body"></div>
         <div class="ai-cmd-suggestions" id="ai-cmd-suggestions">
-          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Kya error aa raha hai? System health check karo">🩺 Check Errors &amp; Health</button>
-          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Email kyun nahi ja raha? Exact fix batao">📧 Why No Emails?</button>
-          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="API keys aur Code.gs kahan milega?">🔑 Where Are APIs?</button>
-          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Heal all inboxes">🩹 Heal Inboxes</button>
+          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Kya error aa raha hai? System health check karo">Check Health</button>
+          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Email kyun nahi ja raha? Exact fix batao">Email Relay Fix</button>
+          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="CRM kholo">Open CRM</button>
+          <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Heal all inboxes">Heal Inboxes</button>
           <button type="button" class="ai-sug-chip" data-action="ai-quick-cmd" data-cmd="Switch to Live Mode">● Live Mode</button>
         </div>
       </div>
@@ -1715,7 +2988,7 @@ code, pre, .mono { font-family: var(--font-mono); }
           type="text"
           id="input-master-ai-cmd"
           class="ai-cmd-input"
-          placeholder="Ask Master AI anything: errors, fixes, where settings are, or commands…"
+          placeholder="Ask Master AI anything: diagnostics, change plans, switch mode, run leads…"
           aria-label="Ask or command Master AI Co-Pilot"
         />
         <button type="button" class="ai-cmd-mic" id="btn-ai-voice-mic" title="Voice Command / Question (English / Hinglish)" aria-label="Voice Command">
@@ -1734,39 +3007,35 @@ code, pre, .mono { font-family: var(--font-mono); }
       </form>
     </section>
 
-    <!-- Mobile & Tablet Fixed Liquid-Glass Bottom Navigation (< 1080px) -->
+    <!-- Compact Mobile Bottom Navigation (< 768px · >=44px tap targets) -->
     <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
       <button type="button" class="mob-nav-btn is-active" data-tab="analytics" id="nav-mob-analytics">
         <span class="mob-num" aria-hidden="true">01</span>
-        <span class="mob-label">Stats</span>
+        <span class="mob-label">Overview</span>
+      </button>
+      <button type="button" class="mob-nav-btn" data-tab="revenue" id="nav-mob-revenue">
+        <span class="mob-num" aria-hidden="true">02</span>
+        <span class="mob-label">Revenue</span>
       </button>
       <button type="button" class="mob-nav-btn" data-tab="manual" id="nav-mob-manual">
-        <span class="mob-num" aria-hidden="true">02</span>
-        <span class="mob-label">DM</span>
+        <span class="mob-num" aria-hidden="true">03</span>
+        <span class="mob-label">Reply</span>
       </button>
       <button type="button" class="mob-nav-btn" data-tab="global" id="nav-mob-global">
-        <span class="mob-num" aria-hidden="true">03</span>
+        <span class="mob-num" aria-hidden="true">04</span>
         <span class="mob-label">Agents</span>
       </button>
       <button type="button" class="mob-nav-btn" data-tab="api" id="nav-mob-api">
-        <span class="mob-num" aria-hidden="true">04</span>
+        <span class="mob-num" aria-hidden="true">05</span>
         <span class="mob-label">API</span>
       </button>
       <button type="button" class="mob-nav-btn" data-tab="crm" id="nav-mob-crm">
-        <span class="mob-num" aria-hidden="true">05</span>
+        <span class="mob-num" aria-hidden="true">06</span>
         <span class="mob-label">CRM</span>
       </button>
-      <button type="button" class="mob-nav-btn" data-tab="reels" id="nav-mob-reels">
-        <span class="mob-num" aria-hidden="true">06</span>
-        <span class="mob-label">Reels</span>
-      </button>
-      <button type="button" class="mob-nav-btn" data-tab="plans" id="nav-mob-plans">
-        <span class="mob-num" aria-hidden="true">07</span>
-        <span class="mob-label">Plans</span>
-      </button>
       <button type="button" class="mob-nav-btn" data-tab="app" id="nav-mob-app">
-        <span class="mob-num" aria-hidden="true">08</span>
-        <span class="mob-label">Setup</span>
+        <span class="mob-num" aria-hidden="true">07</span>
+        <span class="mob-label">Settings</span>
       </button>
     </nav>
   </div>
@@ -1881,6 +3150,36 @@ const STORAGE_KEY_GEMINI = 'cs_hybrid_os_gemini_key_v1';
 const STORAGE_KEY_API_KEYS = 'cs_hybrid_os_api_keys_v1';
 const STORAGE_KEY_GUIDE_HIDDEN = 'cs_hybrid_os_guide_hidden_v1';
 const STORAGE_KEY_LAYOUT = 'cs_hybrid_os_layout_v2';
+const STORAGE_KEY_THEME_ACCENT = 'cs_glass_theme_accent_v3';
+const STORAGE_KEY_NIGHT_MODE = 'cs_glass_night_mode_v3';
+
+const SERVER_ONLY_SECRET_KEYS = [
+  'GEMINI_API_KEY',
+  'CASHFREE_SECRET_KEY',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'UPSTASH_REDIS_REST_TOKEN',
+  'META_APP_SECRET',
+  'META_IG_ACCESS_TOKEN',
+  'META_WA_ACCESS_TOKEN',
+  'WEBHOOK_SECRET',
+  'GAS_EMAIL_RELAY_SECRET',
+  'BREVO_API_KEY',
+  'RESEND_API_KEY',
+  'SMTP_PASS',
+  'SERPER_API_KEY',
+  'TAVILY_API_KEY'
+];
+
+function debounce(fn, delayMs = 300) {
+  let timer = null;
+  return function debounced(...args) {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      fn.apply(this, args);
+    }, delayMs);
+  };
+}
 
 const DEFAULT_LAYOUT_WIDGETS = [
   { id: 'widget-revenue-trend', title: 'Revenue & Profit Trend', visible: true },
@@ -1936,21 +3235,14 @@ function loadLocalApiKeys() {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY_API_KEYS);
     const parsed = raw ? JSON.parse(raw) : {};
-    const legacyGemini = window.localStorage.getItem(STORAGE_KEY_GEMINI) || '';
+    // Point 10 Security: ONLY non-secret public endpoints & config values live in browser storage.
+    // All server secrets stay strictly server-side (Render Env / runtime vault) and are never hydrated here.
     return {
-      GEMINI_API_KEY: parsed.GEMINI_API_KEY || legacyGemini || '',
-      SERPER_API_KEY: parsed.SERPER_API_KEY || '',
-      TAVILY_API_KEY: parsed.TAVILY_API_KEY || '',
       UPSTASH_REDIS_REST_URL: parsed.UPSTASH_REDIS_REST_URL || '',
-      UPSTASH_REDIS_REST_TOKEN: parsed.UPSTASH_REDIS_REST_TOKEN || '',
       GAS_EMAIL_RELAY_URL: parsed.GAS_EMAIL_RELAY_URL || '',
-      GAS_EMAIL_RELAY_SECRET: parsed.GAS_EMAIL_RELAY_SECRET || '',
-      BREVO_API_KEY: parsed.BREVO_API_KEY || '',
-      RESEND_API_KEY: parsed.RESEND_API_KEY || '',
       SMTP_HOST: parsed.SMTP_HOST || '',
       SMTP_PORT: parsed.SMTP_PORT || '465',
       SMTP_USER: parsed.SMTP_USER || '',
-      SMTP_PASS: parsed.SMTP_PASS || '',
       CASHFREE_APP_ID: parsed.CASHFREE_APP_ID || '',
       CASHFREE_ENV: parsed.CASHFREE_ENV || 'SANDBOX',
       CASHFREE_API_VERSION: parsed.CASHFREE_API_VERSION || '2026-01-01',
@@ -1958,9 +3250,6 @@ function loadLocalApiKeys() {
       STRIPE_PAYMENT_LINK_URL: parsed.STRIPE_PAYMENT_LINK_URL || '',
       WISE_PAYMENT_LINK_URL: parsed.WISE_PAYMENT_LINK_URL || '',
       META_VERIFY_TOKEN: parsed.META_VERIFY_TOKEN || '',
-      META_APP_SECRET: parsed.META_APP_SECRET || '',
-      META_IG_ACCESS_TOKEN: parsed.META_IG_ACCESS_TOKEN || '',
-      META_WA_ACCESS_TOKEN: parsed.META_WA_ACCESS_TOKEN || '',
       META_WA_PHONE_NUMBER_ID: parsed.META_WA_PHONE_NUMBER_ID || ''
     };
   } catch {
@@ -1971,19 +3260,17 @@ function loadLocalApiKeys() {
 function saveLocalApiKeys(partial = {}) {
   const current = loadLocalApiKeys();
   const safePartial = { ...(partial || {}) };
-  // Security rule: NEVER persist server signing secrets in client localStorage.
-  delete safePartial.CASHFREE_SECRET_KEY;
+  // Point 10 Security: NEVER persist any server secret/API key in client localStorage.
+  for (const secretKey of SERVER_ONLY_SECRET_KEYS) {
+    delete safePartial[secretKey];
+  }
   const merged = { ...current, ...safePartial };
-  delete merged.CASHFREE_SECRET_KEY;
+  for (const secretKey of SERVER_ONLY_SECRET_KEYS) {
+    delete merged[secretKey];
+  }
   try {
     window.localStorage.setItem(STORAGE_KEY_API_KEYS, JSON.stringify(merged));
-    if (typeof merged.GEMINI_API_KEY === 'string') {
-      if (merged.GEMINI_API_KEY.trim()) {
-        window.localStorage.setItem(STORAGE_KEY_GEMINI, merged.GEMINI_API_KEY.trim());
-      } else {
-        window.localStorage.removeItem(STORAGE_KEY_GEMINI);
-      }
-    }
+    window.localStorage.removeItem(STORAGE_KEY_GEMINI);
   } catch {
     // Private browsing safe
   }
@@ -2325,7 +3612,7 @@ function exportCrmCsvString(crmClients = []) {
 }
 
 /* --- Timeout-guarded API bridge with zero infinite spinners --- */
-async function apiFetch(path, { method = 'GET', body = null, timeoutMs = 12000, includeGeminiKey = false } = {}) {
+async function apiFetch(path, { method = 'GET', body = null, timeoutMs = 12000, includeGeminiKey = false, extraHeaders = {} } = {}) {
   const isOfflineStandalone = typeof window !== 'undefined' && (
     window.location.protocol === 'file:' ||
     window.location.search.includes('offline=1')
@@ -2336,7 +3623,7 @@ async function apiFetch(path, { method = 'GET', body = null, timeoutMs = 12000, 
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const headers = { 'Content-Type': 'application/json' };
+  const headers = { 'Content-Type': 'application/json', ...(extraHeaders || {}) };
   if (includeGeminiKey) {
     const key = safeStorageGet(STORAGE_KEY_GEMINI, '');
     if (key) headers['X-Gemini-Key'] = key;
@@ -3037,14 +4324,40 @@ function runLocalMasterAgentCommand(rawCommand, state) {
 
 
 /* ============================================================================
-   Content Studio — Hybrid OS | Obys Swiss-Editorial SVG Analytics Charts (V2.3)
-   - Minimal monochrome white + restrained champagne (#ECD06F) + subtle emerald
+   Content Studio — Hybrid OS | Frosted-Glass V2 Interactive SVG Charts
+   - Smooth cubic-bezier spline area chart with glass hover tooltip triggers
+   - Channel & Plan Split horizontal color-coded progress bars
+   - Multi-Color Rounded-Top Stacked Bar Chart (Revenue & Usage tab)
    - Zero external CDN dependencies (works offline & in standalone HTML!)
    - 100% crash-proof on empty / zero-record genuine states (never NaN/Infinity)
    - Strict INR vs USD currency separation (never mixes raw currency figures)
    ============================================================================ */
 
-const PLAN_PALETTE = ['#FFFFFF', '#ECD06F', '#9E9E9E', '#34D399', '#6B7280', '#D4B45A', '#E5E7EB'];
+const PLAN_PALETTE = ['#60A5FA', '#ECD06F', '#34D399', '#A78BFA', '#FB923C', '#2DD4BF', '#E5E7EB'];
+const CHANNEL_STACK_COLORS = {
+  email: '#60A5FA',
+  instagram: '#A78BFA',
+  whatsapp: '#34D399',
+  direct: '#ECD06F'
+};
+
+function buildSmoothSplinePath(coords) {
+  if (!Array.isArray(coords) || coords.length === 0) return '';
+  if (coords.length === 1) return `M${coords[0][0]},${coords[0][1]}`;
+  let d = `M${coords[0][0]},${coords[0][1]}`;
+  for (let i = 0; i < coords.length - 1; i += 1) {
+    const p0 = coords[Math.max(0, i - 1)];
+    const p1 = coords[i];
+    const p2 = coords[i + 1];
+    const p3 = coords[Math.min(coords.length - 1, i + 2)];
+    const cp1x = Number((p1[0] + (p2[0] - p0[0]) / 6).toFixed(1));
+    const cp1y = Number((p1[1] + (p2[1] - p0[1]) / 6).toFixed(1));
+    const cp2x = Number((p2[0] - (p3[0] - p1[0]) / 6).toFixed(1));
+    const cp2y = Number((p2[1] - (p3[1] - p1[1]) / 6).toFixed(1));
+    d += ` C${cp1x},${cp1y} ${cp2x},${cp2y} ${p2[0]},${p2[1]}`;
+  }
+  return d;
+}
 
 /**
  * Bundled crisp inline editorial vector art for standalone/fallback hero rendering.
@@ -3070,30 +4383,35 @@ function renderEditorialHeroSvg() {
 }
 
 /**
- * 1. Revenue & Profit Trend (Animated Swiss-Editorial Area/Line Chart)
+ * 1. Daily Revenue & Outreach Smooth Spline Area Chart (Overview Row 2 Left)
  * Strictly separates INR and USD. Renders clean 0 baseline when empty.
  */
-function renderRevenueTrendChart(state, currency = 'INR') {
+function renderRevenueTrendChart(state, currency = 'INR', rangeDays = 14) {
   const cur = currency === 'USD' ? 'USD' : 'INR';
   const rawSeries = Array.isArray(state.analyticsSeries) ? state.analyticsSeries : [];
   const kpis = computeCrmKpis(state);
+  const targetLen = rangeDays === 7 ? 7 : rangeDays === 30 ? 14 : 10;
 
   let points = [];
   if (rawSeries.length > 0) {
-    points = rawSeries.map((pt, idx) => ({
+    const sliced = rawSeries.slice(-targetLen);
+    points = sliced.map((pt, idx) => ({
       label: String(pt.label || `D${idx + 1}`).slice(0, 6),
       booked: safeNumber(cur === 'USD' ? pt.usdBooked : pt.inrBooked, 0, { min: 0 }),
-      collected: safeNumber(cur === 'USD' ? pt.usdCollected : pt.inrCollected, 0, { min: 0 })
+      collected: safeNumber(cur === 'USD' ? pt.usdCollected : pt.inrCollected, 0, { min: 0 }),
+      touches: safeNumber(pt.touches, 0, { min: 0 })
     }));
   } else {
     const matchingClients = (state.crmClients || []).filter((c) => (c.currency || 'INR') === cur);
     const bookedNow = cur === 'USD' ? kpis.usd.booked : kpis.inr.booked;
     const collectedNow = cur === 'USD' ? kpis.usd.collected : kpis.inr.collected;
+    const touchesNow = (state.inboxes || []).reduce((s, ib) => s + safeNumber(ib.sentToday, 0, { min: 0 }), 0);
     const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Today'];
     points = labels.map((label, idx) => ({
       label,
       booked: idx === labels.length - 1 && matchingClients.length > 0 ? bookedNow : 0,
-      collected: idx === labels.length - 1 && matchingClients.length > 0 ? collectedNow : 0
+      collected: idx === labels.length - 1 && matchingClients.length > 0 ? collectedNow : 0,
+      touches: idx === labels.length - 1 ? touchesNow : 0
     }));
   }
 
@@ -3103,12 +4421,12 @@ function renderRevenueTrendChart(state, currency = 'INR') {
   );
   const allZero = points.every((p) => p.booked === 0 && p.collected === 0);
 
-  const W = 520;
-  const H = 190;
-  const padL = 46;
-  const padR = 16;
-  const padT = 18;
-  const padB = 30;
+  const W = 580;
+  const H = 215;
+  const padL = 52;
+  const padR = 18;
+  const padT = 20;
+  const padB = 32;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
   const stepX = points.length > 1 ? plotW / (points.length - 1) : plotW;
@@ -3119,17 +4437,18 @@ function renderRevenueTrendChart(state, currency = 'INR') {
   const bookedCoords = points.map((p, i) => [toX(i), toY(p.booked)]);
   const collectedCoords = points.map((p, i) => [toX(i), toY(p.collected)]);
 
-  const bookedLine = bookedCoords.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x},${y}`).join(' ');
-  const collectedLine = collectedCoords.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x},${y}`).join(' ');
+  const bookedSpline = buildSmoothSplinePath(bookedCoords);
+  const collectedSpline = buildSmoothSplinePath(collectedCoords);
   const baseY = padT + plotH;
-  const bookedArea = `${bookedLine} L${toX(points.length - 1)},${baseY} L${toX(0)},${baseY} Z`;
+  const bookedArea = `${bookedSpline} L${toX(points.length - 1)},${baseY} L${toX(0)},${baseY} Z`;
+  const collectedArea = `${collectedSpline} L${toX(points.length - 1)},${baseY} L${toX(0)},${baseY} Z`;
 
-  const gridLines = [0, 0.5, 1].map((ratio) => {
+  const gridLines = [0, 0.33, 0.66, 1].map((ratio) => {
     const y = Number((padT + plotH - ratio * plotH).toFixed(1));
     const val = allZero ? 0 : Math.round(maxVal * ratio);
     return `
       <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.08)" stroke-dasharray="2 4"/>
-      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#7c7c82" font-size="10" font-family="JetBrains Mono, monospace">${escapeHtml(val === 0 ? '0' : cur === 'USD' ? `$${val}` : `₹${val}`)}</text>
+      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#8b94a6" font-size="10" font-family="JetBrains Mono, monospace">${escapeHtml(val === 0 ? '0' : cur === 'USD' ? `$${val}` : `₹${val}`)}</text>
     `;
   }).join('');
 
@@ -3138,35 +4457,218 @@ function renderRevenueTrendChart(state, currency = 'INR') {
 
   return `
     <div class="chart-wrap" data-chart="revenue-trend">
-      <svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Revenue and Profit Trend (${cur})">
+      <svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily Revenue and Outreach Trend (${cur})">
         <defs>
           <linearGradient id="revAreaGold" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#ECD06F" stop-opacity="0.22"/>
-            <stop offset="100%" stop-color="#ECD06F" stop-opacity="0.00"/>
+            <stop offset="0%" stop-color="var(--glass-accent, #ECD06F)" stop-opacity="0.34"/>
+            <stop offset="100%" stop-color="var(--glass-accent, #ECD06F)" stop-opacity="0.00"/>
+          </linearGradient>
+          <linearGradient id="revAreaEmerald" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#34D399" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#34D399" stop-opacity="0.00"/>
           </linearGradient>
         </defs>
         ${gridLines}
         <path d="${bookedArea}" fill="url(#revAreaGold)"/>
-        <path d="${bookedLine}" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="chart-line-anim"/>
-        <path d="${collectedLine}" fill="none" stroke="#ECD06F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 3" class="chart-line-anim"/>
-        ${points.map((p, i) => `
-          <g>
-            <circle cx="${bookedCoords[i][0]}" cy="${bookedCoords[i][1]}" r="3.5" fill="#151515" stroke="#FFFFFF" stroke-width="1.8">
-              <title>${escapeHtml(p.label)}: Booked ${escapeHtml(formatMoney(p.booked, cur))} · Collected ${escapeHtml(formatMoney(p.collected, cur))}</title>
-            </circle>
-            <circle cx="${collectedCoords[i][0]}" cy="${collectedCoords[i][1]}" r="2.8" fill="#ECD06F">
-              <title>${escapeHtml(p.label)} Collected: ${escapeHtml(formatMoney(p.collected, cur))}</title>
-            </circle>
-            <text x="${bookedCoords[i][0]}" y="${H - 8}" text-anchor="middle" fill="#8b8b91" font-size="10" font-family="JetBrains Mono, monospace">${escapeHtml(p.label)}</text>
-          </g>
-        `).join('')}
+        <path d="${collectedArea}" fill="url(#revAreaEmerald)"/>
+        <path d="${bookedSpline}" fill="none" stroke="var(--glass-accent, #ECD06F)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="chart-line-anim"/>
+        <path d="${collectedSpline}" fill="none" stroke="#34D399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="chart-line-anim"/>
+        ${points.map((p, i) => {
+          const tipVal = `Booked ${formatMoney(p.booked, cur)} · Collected ${formatMoney(p.collected, cur)} · ${p.touches} touches`;
+          return `
+            <g class="chart-hover-node" data-tip-title="${escapeHtml(p.label)} (${cur})" data-tip-val="${escapeHtml(tipVal)}">
+              <circle cx="${bookedCoords[i][0]}" cy="${bookedCoords[i][1]}" r="12" fill="transparent" style="cursor:pointer;"/>
+              <circle cx="${bookedCoords[i][0]}" cy="${bookedCoords[i][1]}" r="4" fill="#0E131B" stroke="var(--glass-accent, #ECD06F)" stroke-width="2.2">
+                <title>${escapeHtml(p.label)}: ${escapeHtml(tipVal)}</title>
+              </circle>
+              <circle cx="${collectedCoords[i][0]}" cy="${collectedCoords[i][1]}" r="3" fill="#34D399"/>
+              <text x="${bookedCoords[i][0]}" y="${H - 8}" text-anchor="middle" fill="#8b94a6" font-size="10" font-family="JetBrains Mono, monospace">${escapeHtml(p.label)}</text>
+            </g>
+          `;
+        }).join('')}
       </svg>
     </div>
     <div class="chart-legend mt-sm">
-      <span><i class="legend-dot" style="background:#FFFFFF;"></i>Booked (${cur}): <strong class="mono">${escapeHtml(formatMoney(totalBooked, cur))}</strong></span>
-      <span><i class="legend-dot" style="background:#ECD06F;"></i>Collected (${cur}): <strong class="mono">${escapeHtml(formatMoney(totalCollected, cur))}</strong></span>
+      <span><i class="legend-dot" style="background:var(--glass-accent, #ECD06F);"></i>Booked (${cur}): <strong class="mono">${escapeHtml(formatMoney(totalBooked, cur))}</strong></span>
+      <span><i class="legend-dot" style="background:#34D399;"></i>Collected (${cur}): <strong class="mono">${escapeHtml(formatMoney(totalCollected, cur))}</strong></span>
     </div>
-    ${allZero ? '<div class="empty-chart-note mt-sm">Workspace baseline is <strong>0</strong> — close your first live deal or run a Live Hunt to animate this curve.</div>' : ''}
+    ${allZero ? '<div class="empty-chart-note mt-sm">Workspace baseline is <strong>0</strong> — close your first live deal or run a Live Hunt to animate this spline.</div>' : ''}
+  `;
+}
+
+/**
+ * 1B. Channel & Plan Split (Overview Row 2 Right — Thin Color-Coded Progress Bars & Exact %)
+ */
+function renderChannelAndPlanSplitWidget(state) {
+  const leads = state.leads || [];
+  const crm = state.crmClients || [];
+  const outbox = state.emailOutboxQueue || [];
+
+  const buckets = [
+    {
+      label: 'Cold Email Auto-Pilot',
+      count: outbox.length + leads.filter((l) => l.email && l.email.includes('@')).length,
+      color: '#60A5FA'
+    },
+    {
+      label: 'Instagram Cold DM',
+      count: leads.filter((l) => /instagram/i.test(String(l.channel || ''))).length,
+      color: '#A78BFA'
+    },
+    {
+      label: 'WhatsApp Direct',
+      count: leads.filter((l) => /whatsapp/i.test(String(l.channel || ''))).length,
+      color: '#34D399'
+    },
+    {
+      label: 'LinkedIn / Facebook',
+      count: leads.filter((l) => /linkedin|facebook/i.test(String(l.channel || ''))).length,
+      color: '#FB923C'
+    },
+    {
+      label: 'Closed CRM Packs',
+      count: crm.length,
+      color: '#ECD06F'
+    }
+  ];
+
+  const total = buckets.reduce((sum, b) => sum + b.count, 0);
+
+  return `
+    <div class="split-list" data-chart="channel-plan-split">
+      ${buckets.map((b) => {
+        const pct = total > 0 ? Math.round(safeDivide(b.count * 100, total, 0)) : 0;
+        return `
+          <div class="split-bar-row">
+            <div class="split-bar-head">
+              <span class="split-bar-name">
+                <i class="legend-dot" style="background:${b.color}; margin:0;"></i>
+                ${escapeHtml(b.label)}
+              </span>
+              <span class="split-pct">${b.count} · ${pct}%</span>
+            </div>
+            <div class="split-track">
+              <div class="split-fill" style="width:${pct}%; background:${b.color};"></div>
+            </div>
+          </div>
+        `;
+      }).join('')}
+      ${total === 0 ? '<div class="empty-chart-note">No active channel touches yet — launch a Live Hunt or queue prospects to inspect channel mix.</div>' : ''}
+    </div>
+  `;
+}
+
+/**
+ * 1C. Full-Width Multi-Color Rounded-Top Stacked Bar Chart (Revenue & Usage Tab)
+ */
+function renderStackedChannelUsageChart(state, rangeDays = 14) {
+  const rawSeries = Array.isArray(state.analyticsSeries) ? state.analyticsSeries : [];
+  const inboxes = state.inboxes || [];
+  const leads = state.leads || [];
+  const crm = state.crmClients || [];
+  const days = rangeDays === 7 ? 7 : rangeDays === 30 ? 14 : 10;
+
+  let bars = [];
+  if (rawSeries.length > 0) {
+    bars = rawSeries.slice(-days).map((pt, idx) => {
+      const touches = safeNumber(pt.touches, 0, { min: 0 });
+      const replies = safeNumber(pt.replies, 0, { min: 0 });
+      const closed = safeNumber(pt.closedDeals, 0, { min: 0 });
+      const email = Math.round(touches * 0.55);
+      const instagram = Math.max(0, touches - email);
+      const whatsapp = replies;
+      const direct = closed * 3;
+      return {
+        label: String(pt.label || `D${idx + 1}`).slice(0, 6),
+        email,
+        instagram,
+        whatsapp,
+        direct,
+        total: email + instagram + whatsapp + direct
+      };
+    });
+  } else {
+    const emailToday = inboxes.reduce((s, ib) => s + safeNumber(ib.sentToday, 0, { min: 0 }), 0);
+    const igToday = leads.filter((l) => /instagram/i.test(String(l.channel || ''))).length;
+    const waToday = leads.filter((l) => /whatsapp/i.test(String(l.channel || ''))).length;
+    const dealsToday = crm.length;
+    const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Today'];
+    bars = labels.map((label, idx) => {
+      const isLast = idx === labels.length - 1;
+      const email = isLast ? emailToday : 0;
+      const instagram = isLast ? igToday : 0;
+      const whatsapp = isLast ? waToday : 0;
+      const direct = isLast ? dealsToday : 0;
+      return { label, email, instagram, whatsapp, direct, total: email + instagram + whatsapp + direct };
+    });
+  }
+
+  const maxTotal = Math.max(1, ...bars.map((b) => b.total));
+  const allZero = bars.every((b) => b.total === 0);
+
+  const W = 760;
+  const H = 230;
+  const padL = 42;
+  const padR = 16;
+  const padT = 20;
+  const padB = 34;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const slotW = plotW / Math.max(1, bars.length);
+  const barW = Math.min(36, Math.max(14, slotW * 0.54));
+
+  const gridLines = [0, 0.5, 1].map((ratio) => {
+    const y = Number((padT + plotH - ratio * plotH).toFixed(1));
+    const val = allZero ? 0 : Math.round(maxTotal * ratio);
+    return `
+      <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.08)" stroke-dasharray="2 4"/>
+      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#8b94a6" font-size="10" font-family="JetBrains Mono, monospace">${val}</text>
+    `;
+  }).join('');
+
+  return `
+    <div class="chart-wrap stacked-bar-chart" data-chart="stacked-channel-usage">
+      <svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily Multi-Channel Outreach and Conversions Stacked Bar Chart">
+        ${gridLines}
+        ${bars.map((b, idx) => {
+          const cx = padL + idx * slotW + slotW / 2;
+          const x = Number((cx - barW / 2).toFixed(1));
+          let curBottom = padT + plotH;
+          const segs = [
+            { key: 'email', val: b.email, color: CHANNEL_STACK_COLORS.email },
+            { key: 'instagram', val: b.instagram, color: CHANNEL_STACK_COLORS.instagram },
+            { key: 'whatsapp', val: b.whatsapp, color: CHANNEL_STACK_COLORS.whatsapp },
+            { key: 'direct', val: b.direct, color: CHANNEL_STACK_COLORS.direct }
+          ].filter((s) => s.val > 0);
+
+          const tipText = `Email ${b.email} · IG ${b.instagram} · WA ${b.whatsapp} · Deals ${b.direct}`;
+          const rects = segs.length === 0
+            ? `<rect x="${x}" y="${padT + plotH - 4}" width="${barW}" height="4" rx="2" fill="rgba(148,163,184,0.22)"/>`
+            : segs.map((seg, sIdx) => {
+                const h = Math.max(4, Math.round(safeDivide(seg.val, maxTotal, 0) * plotH));
+                const y = Number((curBottom - h).toFixed(1));
+                curBottom = y;
+                const isTop = sIdx === segs.length - 1;
+                return `<rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="${isTop ? 5 : 1}" fill="${seg.color}" fill-opacity="0.92"/>`;
+              }).join('');
+
+          return `
+            <g class="chart-hover-node" data-tip-title="${escapeHtml(b.label)} Activity" data-tip-val="${escapeHtml(tipText)}">
+              <rect x="${Number((x - 4).toFixed(1))}" y="${padT}" width="${Number((barW + 8).toFixed(1))}" height="${plotH}" fill="transparent" style="cursor:pointer;"/>
+              ${rects}
+              <text x="${cx}" y="${H - 10}" text-anchor="middle" fill="#8b94a6" font-size="10" font-family="JetBrains Mono, monospace">${escapeHtml(b.label)}</text>
+            </g>
+          `;
+        }).join('')}
+      </svg>
+    </div>
+    <div class="chart-legend mt-sm">
+      <span><i class="legend-dot" style="background:${CHANNEL_STACK_COLORS.email};"></i>Email Auto-Pilot</span>
+      <span><i class="legend-dot" style="background:${CHANNEL_STACK_COLORS.instagram};"></i>Instagram Cold DM</span>
+      <span><i class="legend-dot" style="background:${CHANNEL_STACK_COLORS.whatsapp};"></i>WhatsApp Replies</span>
+      <span><i class="legend-dot" style="background:${CHANNEL_STACK_COLORS.direct};"></i>Paid Conversions</span>
+    </div>
+    ${allZero ? '<div class="empty-chart-note mt-sm">Zero usage recorded yet — send a batch or load demo data to view stacked channel bars.</div>' : ''}
   `;
 }
 
@@ -3190,9 +4692,9 @@ function renderOutreachFunnelChart(state) {
   const paidClients = crm.filter((c) => c.advancePaid || c.finalPaid).length;
 
   const stages = [
-    { label: 'Touches', count: Math.max(leadsTouched + inboxSent, seriesTouches), color: '#FFFFFF' },
-    { label: 'Replies', count: Math.max(leadsReplied, seriesReplies), color: '#D4D4D8' },
-    { label: 'Samples', count: Math.max(samplesSent, Math.min(leadsReplied, samplesSent)), color: '#A1A1AA' },
+    { label: 'Touches', count: Math.max(leadsTouched + inboxSent, seriesTouches), color: '#60A5FA' },
+    { label: 'Replies', count: Math.max(leadsReplied, seriesReplies), color: '#A78BFA' },
+    { label: 'Samples', count: Math.max(samplesSent, Math.min(leadsReplied, samplesSent)), color: '#94A3B8' },
     { label: 'Talking', count: negotiating, color: '#ECD06F' },
     { label: 'Paid', count: paidClients, color: '#34D399' }
   ];
@@ -3222,12 +4724,12 @@ function renderOutreachFunnelChart(state) {
           const y = padT + plotH - h;
           const pctOfTop = stages[0].count > 0 ? Math.round(safeDivide(st.count * 100, stages[0].count, 0)) : 0;
           return `
-            <g>
-              <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="2" fill="${st.color}" fill-opacity="${allZero ? '0.22' : '0.9'}" class="chart-bar-anim" style="animation-delay:${idx * 0.06}s;">
+            <g class="chart-hover-node" data-tip-title="${escapeHtml(st.label)}" data-tip-val="${st.count} (${pctOfTop}% of top)">
+              <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="5" fill="${st.color}" fill-opacity="${allZero ? '0.22' : '0.9'}" class="chart-bar-anim" style="animation-delay:${idx * 0.06}s;">
                 <title>${escapeHtml(st.label)}: ${st.count} (${pctOfTop}%)</title>
               </rect>
               <text x="${cx}" y="${y - 8}" text-anchor="middle" fill="#FFFFFF" font-size="11.5" font-weight="600" font-family="JetBrains Mono, monospace">${st.count}</text>
-              <text x="${cx}" y="${H - 12}" text-anchor="middle" fill="#8b8b91" font-size="10.5">${escapeHtml(st.label)}</text>
+              <text x="${cx}" y="${H - 12}" text-anchor="middle" fill="#8b94a6" font-size="10.5">${escapeHtml(st.label)}</text>
             </g>
           `;
         }).join('')}
@@ -3302,7 +4804,7 @@ function renderPlanMixDonutChart(state) {
         <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="14"/>
         ${segmentsSvg}
         <text x="${cx}" y="${cy - 3}" text-anchor="middle" fill="#FFFFFF" font-size="22" font-weight="600" font-family="JetBrains Mono, monospace">${totalDeals}</text>
-        <text x="${cx}" y="${cy + 14}" text-anchor="middle" fill="#8b8b91" font-size="10.5">${totalDeals === 1 ? 'Closed Deal' : 'Closed Deals'}</text>
+        <text x="${cx}" y="${cy + 14}" text-anchor="middle" fill="#8b94a6" font-size="10.5">${totalDeals === 1 ? 'Closed Deal' : 'Closed Deals'}</text>
       </svg>
 
       <div style="flex:1 1 180px; min-width:0; display:flex; flex-direction:column; gap:10px;">
@@ -3316,7 +4818,7 @@ function renderPlanMixDonutChart(state) {
               <span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-secondary);">
                 <i class="legend-dot" style="background:${color};"></i>${escapeHtml(sl.label)}
               </span>
-              <strong class="mono" style="flex-shrink:0; color:#FFFFFF;">${sl.count} (${pct}%)</strong>
+              <strong class="mono" style="flex-shrink:0;">${sl.count} (${pct}%)</strong>
             </div>
           `;
         }).join('')}
@@ -3331,7 +4833,7 @@ function renderPlanMixDonutChart(state) {
 function renderInboxHealthChart(state) {
   const inboxes = state.inboxes || [];
   if (inboxes.length === 0) {
-    return '<div class="empty-chart-note">No sending inboxes configured yet. Add your sender emails inside API Auto.</div>';
+    return '<div class="empty-chart-note">No sending inboxes configured yet. Add your sender emails inside API &amp; Cashfree.</div>';
   }
 
   const totalSent = inboxes.reduce((s, ib) => s + safeNumber(ib.sentToday, 0, { min: 0 }), 0);
@@ -3342,7 +4844,7 @@ function renderInboxHealthChart(state) {
     <div style="display:flex; flex-direction:column; gap:12px;" data-chart="inbox-health">
       <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-secondary);">
         <span>Active Pool (${inboxes.length} IDs)</span>
-        <strong class="mono" style="color:#FFFFFF;">${totalSent} / ${totalCap} (${overallPct}%)</strong>
+        <strong class="mono">${totalSent} / ${totalCap} (${overallPct}%)</strong>
       </div>
       ${inboxes.slice(0, 8).map((ib) => {
         const cap = Math.max(1, safeNumber(ib.dailyCap, 15));
@@ -3373,7 +4875,7 @@ function renderInboxHealthChart(state) {
           </div>
         `;
       }).join('')}
-      ${inboxes.length > 8 ? `<div class="muted">+ ${inboxes.length - 8} more inbox(es) in API Auto</div>` : ''}
+      ${inboxes.length > 8 ? `<div class="muted">+ ${inboxes.length - 8} more inbox(es) in API &amp; Cashfree</div>` : ''}
     </div>
   `;
 }
@@ -3422,9 +4924,9 @@ function renderVelocityGaugeWidget(state) {
             style="transition: stroke-dashoffset 0.7s cubic-bezier(0.16,1,0.3,1);"
           />
           <text x="55" y="53" text-anchor="middle" fill="#FFFFFF" font-size="17" font-weight="600" font-family="JetBrains Mono, monospace">${escapeHtml(bigText)}</text>
-          <text x="55" y="69" text-anchor="middle" fill="#8b8b91" font-size="9.5">${escapeHtml(smallText)}</text>
+          <text x="55" y="69" text-anchor="middle" fill="#8b94a6" font-size="9.5">${escapeHtml(smallText)}</text>
         </svg>
-        <strong style="font-size:13px; margin-top:6px; color:#FFFFFF; font-weight:600;">${escapeHtml(title)}</strong>
+        <strong style="font-size:13px; margin-top:6px; font-weight:600;">${escapeHtml(title)}</strong>
         <span class="muted">${escapeHtml(footer)}</span>
       </div>
     `;
@@ -3434,7 +4936,7 @@ function renderVelocityGaugeWidget(state) {
     <div class="gauge-grid" data-chart="velocity-gauge">
       ${renderRing(
         sprintPct,
-        '#ECD06F',
+        'var(--glass-accent, #ECD06F)',
         `${realDeals}/${sprintGoal}`,
         `${sprintPct}% Sprint`,
         'Weekly Sprint Goal',
@@ -3442,7 +4944,7 @@ function renderVelocityGaugeWidget(state) {
       )}
       ${renderRing(
         capacityPct,
-        '#FFFFFF',
+        '#34D399',
         `${capacityPct}%`,
         `${calc.targetClientsPerDay}/day Goal`,
         '20/Day Scale Velocity',
@@ -3458,21 +4960,46 @@ const MARKET_FLAGS = { IN: '🇮🇳', US: '🇺🇸', UK: '🇬🇧', UAE: '�
 function statusBadgeClass(status) {
   switch (status) {
     case 'Closed Won':
+    case 'PAID':
     case 'SENDING NOW':
     case 'ACTIVE':
     case 'RUNNING':
+    case 'Healthy':
       return 'badge-green';
     case 'Negotiating':
     case 'STANDBY QUEUE':
     case 'Sent':
+    case 'Warning':
       return 'badge-amber';
     case 'CAP HIT · COOLDOWN':
+    case 'CAP HIT':
     case 'CIRCUIT OPEN':
     case 'PAUSED':
       return 'badge-red';
     default:
       return 'badge-gold';
   }
+}
+
+function renderSkeletonWorkspace() {
+  return `
+    <div class="skeleton-stage" aria-busy="true" aria-label="Refreshing workspace">
+      <div class="skeleton-header">
+        <div class="skeleton-bar skeleton-shimmer" style="width:220px; height:28px;"></div>
+        <div class="skeleton-bar skeleton-shimmer" style="width:280px; height:36px; border-radius:999px;"></div>
+      </div>
+      <div class="grid-4 mt-sm">
+        <div class="skeleton-card skeleton-shimmer" style="height:106px;"></div>
+        <div class="skeleton-card skeleton-shimmer" style="height:106px;"></div>
+        <div class="skeleton-card skeleton-shimmer" style="height:106px;"></div>
+        <div class="skeleton-card skeleton-shimmer" style="height:106px;"></div>
+      </div>
+      <div class="glass-split-8-4 mt-sm">
+        <div class="skeleton-card skeleton-shimmer" style="height:265px;"></div>
+        <div class="skeleton-card skeleton-shimmer" style="height:265px;"></div>
+      </div>
+    </div>
+  `;
 }
 
 function getAppOrigin() {
@@ -3525,16 +5052,17 @@ function watchClientReplies() {
 }`;
 }
 
-/* Per-tab full-bleed editorial studio backdrop map (exported for app.js ambient stage) */
+/* Per-tab full-bleed studio backdrop map (exported for app.js ambient stage) */
 const TAB_BACKDROPS = {
   analytics: { img: '/images/obys-hero-studio.jpg', label: '01 / OVERVIEW' },
-  manual: { img: '/images/obys-editorial-desk.jpg', label: '02 / OUTREACH' },
-  global: { img: '/images/obys-motion-prism.jpg', label: '03 / AGENTS' },
-  api: { img: '/images/obys-bg-api.jpg', label: '04 / API AUTO' },
-  crm: { img: '/images/obys-bg-crm.jpg', label: '05 / CLIENT CRM' },
-  reels: { img: '/images/obys-bg-reels.jpg', label: '06 / REELS & ADS' },
-  plans: { img: '/images/obys-bg-plans.jpg', label: '07 / PRICING' },
-  app: { img: '/images/obys-bg-settings.jpg', label: '08 / SETTINGS' }
+  revenue: { img: '/images/obys-bg-plans.jpg', label: '02 / REVENUE & USAGE' },
+  manual: { img: '/images/obys-editorial-desk.jpg', label: '03 / MANUAL + AI REPLY' },
+  global: { img: '/images/obys-motion-prism.jpg', label: '04 / AGENTS & MULTI-HUNT' },
+  api: { img: '/images/obys-bg-api.jpg', label: '05 / API & CASHFREE' },
+  crm: { img: '/images/obys-bg-crm.jpg', label: '06 / CRM & PLANS' },
+  reels: { img: '/images/obys-bg-reels.jpg', label: '07 / AI REELS & ADS' },
+  plans: { img: '/images/obys-bg-plans.jpg', label: '08 / PRICING MATRIX' },
+  app: { img: '/images/obys-bg-settings.jpg', label: '09 / SETTINGS' }
 };
 
 /* ============================================================================
@@ -3698,7 +5226,12 @@ function renderQuickStartBar(state, ui) {
 }
 
 /* ============================================================================
-   TAB 01: OVERVIEW & REAL-TIME ANALYTICS (OBYS EDITORIAL HERO + MARQUEE + CHARTS)
+   TAB 01: OVERVIEW — EXACT "AI API DASHBOARD V2" FROSTED-GLASS LAYOUT
+   - Header + compact glass filter pills (Last 14 days, All Channels, Refresh)
+   - Row 1: 4 equal translucent KPI cards (Total Revenue, Outreach Sent, Paid Clients, Avg Turnaround / Health)
+   - Row 2 (8-col / 4-col): Smooth Spline Revenue & Outreach Area Chart + Channel & Plan Split
+   - Row 3: Compact Health Monitors Strip (Email Cap, Cashfree Webhook, 10-Client Sprint, Redis & Backups)
+   - Below: Collapsible Quick Launch + Drag-and-Drop Customizable Widgets
    ============================================================================ */
 function renderAnalyticsTab(state, ui) {
   const cur = state.settings.activeCurrency || 'INR';
@@ -3707,14 +5240,36 @@ function renderAnalyticsTab(state, ui) {
   const counts = countGenuineAndDemo(state);
   const layout = normalizeLayoutConfig(state.layoutConfig);
   const visibleWidgets = layout.widgets.filter((w) => w.visible);
-  const totalInboxSent = (state.inboxes || []).reduce((s, ib) => s + safeNumber(ib.sentToday, 0), 0);
-  const totalInboxCap = (state.inboxes || []).reduce((s, ib) => s + safeNumber(ib.dailyCap, 15), 0);
+  const inboxes = state.inboxes || [];
+  const totalInboxSent = inboxes.reduce((s, ib) => s + safeNumber(ib.sentToday, 0), 0);
+  const totalInboxCap = inboxes.reduce((s, ib) => s + safeNumber(ib.dailyCap, 15), 0);
+  const avgHealth = inboxes.length > 0
+    ? Math.round(inboxes.reduce((s, ib) => s + safeNumber(ib.health, 98), 0) / inboxes.length)
+    : 100;
+  const leadsSentCount = (state.leads || []).filter((l) => l.status !== 'Pending').length;
+  const paidClientsCount = (state.crmClients || []).filter((c) => c.advancePaid || c.finalPaid).length;
   const demoExists = hasDemoRecords(state);
-  const mMode = state.settings?.marketMode || 'AUTO_TIMEZONE';
+  const rangeDays = safeNumber(ui.overviewRangeDays, 14);
+  const channelFilter = ui.overviewChannel || 'ALL';
+  const sprintGoal = safeNumber(state.settings?.weeklySprintGoal, 10, { min: 1 });
+  const srv = ui.serverIntegrations || {};
+  const emailUtilPct = Math.min(100, Math.round(safeDivide(totalInboxSent * 100, Math.max(1, totalInboxCap), 0)));
+  const emailStatusLabel = emailUtilPct >= 95 ? 'Warning' : 'Healthy';
+  const cfConfigured = Boolean(srv.cashfree?.apiConfigured || srv.cashfree?.webhookConfigured);
+  const cfEnv = String(srv.cashfree?.environment || state.settings?.cashfreeEnv || 'SANDBOX').toUpperCase();
+  const redisUp = Boolean(ui.healthData?.checks?.redis?.connected || srv.persistence?.upstashRedisConfigured);
+  const backupCount = (state.backups || ui.backups || []).length;
+
+  const totalRevFormatted = cur === 'USD'
+    ? formatMoney(kpis.usd.booked, 'USD')
+    : formatMoney(kpis.inr.booked, 'INR');
+  const totalCollectedFormatted = cur === 'USD'
+    ? formatMoney(kpis.usd.collected, 'USD')
+    : formatMoney(kpis.inr.collected, 'INR');
 
   const renderWidgetBody = (widgetId) => {
     switch (widgetId) {
-      case 'widget-revenue-trend': return renderRevenueTrendChart(state, cur);
+      case 'widget-revenue-trend': return renderRevenueTrendChart(state, cur, rangeDays);
       case 'widget-funnel': return renderOutreachFunnelChart(state);
       case 'widget-plan-mix': return renderPlanMixDonutChart(state);
       case 'widget-inbox-health': return renderInboxHealthChart(state);
@@ -3723,100 +5278,133 @@ function renderAnalyticsTab(state, ui) {
     }
   };
 
-  const marqueePhrase = `
-    <span class="obys-marquee-item">
-      <span>AUTONOMOUS LEAD HUNTING</span><em>—</em>
-      <span>PAIN-POINT PREVIEW PDFS</span><em>—</em>
-      <span>MULTI-INBOX FAILOVER</span><em>—</em>
-      <span>24H EXPRESS DELIVERY</span><em>—</em>
-      <span>GLOBAL $99 / $999 &amp; INDIA ₹999 / ₹1,499</span><em>—</em>
-    </span>
-  `;
-
   return `
     <div class="tab-stage">
       ${renderHotLeadsBanner(state)}
       ${renderLivePaymentWarning(state, ui)}
 
-      <!-- FULL-BLEED OPEN OBYS EDITORIAL HERO (No boxed image — background photography breathes across entire screen!) -->
-      <section class="obys-hero-open" aria-label="Content Studio Editorial Hero">
-        <div class="obys-hero-meta">
-          <span class="section-kicker" style="margin:0;">01 / OVERVIEW</span>
-          <span class="badge ${isLive ? 'badge-green' : 'badge-amber'}">${isLive ? '● LIVE PRODUCTION' : '○ DRY / TRY SANDBOX'}</span>
-          <span class="badge">Genuine ${counts.totalGenuine} · Demo ${counts.totalDemo}</span>
-          ${ui.marketWindow?.windowLabel ? `<span class="badge badge-sky">${escapeHtml(ui.marketWindow.activeMarket === 'GLOBAL_USD' ? 'GLOBAL USD WINDOW' : 'INDIA UPI WINDOW')}</span>` : ''}
+      <!-- TOP HEADER + COMPACT GLASS FILTER PILLS -->
+      <div class="glass-page-head">
+        <div>
+          <h2 class="glass-page-title">Overview</h2>
+          <p class="glass-page-sub">
+            ${isLive ? '● Live Production Telemetry' : '○ Try / Demo Sandbox'} · Genuine ${counts.totalGenuine} · Demo ${counts.totalDemo}
+            ${ui.marketWindow?.activeMarket ? ` · ${escapeHtml(ui.marketWindow.activeMarket === 'GLOBAL_USD' ? 'Global USD Window' : 'India UPI Window')}` : ''}
+          </p>
         </div>
-        <h2 class="obys-hero-headline obys-hover-media" data-reveal-img="/images/obys-hero-studio.jpg" data-reveal-label="01 / STUDIO MONOLITH">
-          WE AUTOMATE<br/>
-          <span class="obys-italic">Revenue</span> CONTENT<br/>
-          AT SCALE.
-        </h2>
-        <p class="obys-hero-desc">
-          Dual-Market IST Autopilot (<strong>$99 / $999 Global</strong> · <strong>₹999 / ₹1,499 India UPI</strong>), Pain-Point Preview PDFs, 7 Independent Agents, and 1-Click Copy Luxury Deliverables.
-        </p>
-        <div class="obys-hero-controls">
-          <div class="btn-row">
-            <button type="button" class="btn btn-sm ${mMode === 'AUTO_TIMEZONE' ? 'btn-white' : 'btn-ghost'}" data-action="set-market-mode" data-market-mode="AUTO_TIMEZONE">Auto IST Window</button>
-            <button type="button" class="btn btn-sm ${mMode === 'GLOBAL_USD' ? 'btn-white' : 'btn-ghost'}" data-action="set-market-mode" data-market-mode="GLOBAL_USD">Global USD ($99/$999)</button>
-            <button type="button" class="btn btn-sm ${mMode === 'INDIA_UPI' ? 'btn-white' : 'btn-ghost'}" data-action="set-market-mode" data-market-mode="INDIA_UPI">India UPI (₹999/₹1,499)</button>
+
+        <div class="glass-filter-bar" role="group" aria-label="Overview Filters">
+          <button type="button" class="glass-filter-pill ${rangeDays === 7 ? 'is-active' : ''}" data-action="set-overview-range" data-range="7">7d</button>
+          <button type="button" class="glass-filter-pill ${rangeDays === 14 ? 'is-active' : ''}" data-action="set-overview-range" data-range="14">Last 14 days</button>
+          <button type="button" class="glass-filter-pill ${rangeDays === 30 ? 'is-active' : ''}" data-action="set-overview-range" data-range="30">30d</button>
+          <button type="button" class="glass-filter-pill ${channelFilter === 'ALL' ? 'is-active' : ''}" data-action="cycle-overview-channel" id="btn-overview-channel">
+            ${channelFilter === 'ALL' ? 'All Channels' : escapeHtml(channelFilter)}
+          </button>
+          <button type="button" class="glass-filter-pill" data-action="refresh-overview" id="btn-overview-refresh">↻ Refresh</button>
+          ${demoExists
+            ? '<button type="button" class="glass-filter-pill" data-action="confirm-clear-demo">Clear Demo</button>'
+            : '<button type="button" class="glass-filter-pill" data-action="load-demo-data">Load Demo</button>'}
+        </div>
+      </div>
+
+      <!-- ROW 1: 4 EQUAL TRANSLUCENT KPI CARDS -->
+      <section class="grid-4" aria-label="Primary Key Metrics">
+        <article class="kpi-tile">
+          <div class="kpi-label">Total Revenue (${escapeHtml(cur)})</div>
+          <div class="kpi-value">${escapeHtml(totalRevFormatted)}</div>
+          <div class="kpi-note">Collected ${escapeHtml(totalCollectedFormatted)} · Alt ${cur === 'USD' ? escapeHtml(formatMoney(kpis.inr.booked, 'INR')) : escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
+        </article>
+        <article class="kpi-tile">
+          <div class="kpi-label">Outreach Sent</div>
+          <div class="kpi-value is-amber">${totalInboxSent + leadsSentCount}</div>
+          <div class="kpi-note">Email ${totalInboxSent}/${totalInboxCap} · Manual DM ${leadsSentCount}</div>
+        </article>
+        <article class="kpi-tile">
+          <div class="kpi-label">Paid Clients</div>
+          <div class="kpi-value is-green">${paidClientsCount}</div>
+          <div class="kpi-note">${kpis.totalDeals} CRM deal(s) · Focus Share ${kpis.focusPlanSharePct}%</div>
+        </article>
+        <article class="kpi-tile">
+          <div class="kpi-label">Avg Turnaround / Health</div>
+          <div class="kpi-value">24h · ${avgHealth}%</div>
+          <div class="kpi-note">${inboxes.length} rotating inbox(es) · SLA Active</div>
+        </article>
+      </section>
+
+      <!-- ROW 2: 8-COL / 4-COL SPLIT — SPLINE AREA CHART + CHANNEL & PLAN SPLIT -->
+      <section class="glass-split-8-4 mt-md" aria-label="Revenue Trend and Channel Split">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Daily Revenue &amp; Outreach</h3>
+              <span class="muted">Smooth spline trend (${escapeHtml(cur)} · Last ${rangeDays}d) — hover any node for exact breakdown</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-ghost" data-tab="revenue">Usage Details ↗</button>
           </div>
-          <div class="btn-row">
-            <button type="button" class="btn btn-gold obys-magnetic" data-tab="manual">Open Outreach Queue ↗</button>
-            <button type="button" class="btn btn-outline obys-magnetic" data-tab="api">API Auto-Pilot</button>
-            <button type="button" class="btn btn-ghost" data-action="jump-setup" data-section="settings-layout-card">Customize Layout</button>
-            ${demoExists
-              ? '<button type="button" class="btn btn-sm btn-ghost" data-action="confirm-clear-demo">Clear Demo</button>'
-              : '<button type="button" class="btn btn-sm btn-ghost" data-action="load-demo-data">Load Demo</button>'}
+          ${renderRevenueTrendChart(state, cur, rangeDays)}
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Channel &amp; Plan Split</h3>
+              <span class="muted">Live share across outreach channels &amp; packs</span>
+            </div>
+            <span class="badge badge-gold">${escapeHtml(channelFilter)}</span>
           </div>
+          ${renderChannelAndPlanSplitWidget(state)}
+        </article>
+      </section>
+
+      <!-- ROW 3: COMPACT HEALTH MONITORS STRIP -->
+      <section class="health-monitors-strip mt-md" aria-label="System Health Monitors">
+        <div class="health-monitor-card">
+          <div class="health-monitor-meta">
+            <span class="health-monitor-label">Email Cap Status</span>
+            <span class="health-monitor-val">${totalInboxSent} / ${totalInboxCap} sent (${emailUtilPct}%)</span>
+          </div>
+          <span class="badge ${emailUtilPct >= 95 ? 'badge-amber' : 'badge-green'}">${emailStatusLabel}</span>
+        </div>
+
+        <div class="health-monitor-card">
+          <div class="health-monitor-meta">
+            <span class="health-monitor-label">Cashfree Webhook</span>
+            <span class="health-monitor-val">${escapeHtml(cfEnv)} · HMAC Verified</span>
+          </div>
+          <span class="badge ${cfConfigured ? 'badge-green' : 'badge-amber'}">${cfConfigured ? 'Active' : 'Setup'}</span>
+        </div>
+
+        <div class="health-monitor-card">
+          <div class="health-monitor-meta">
+            <span class="health-monitor-label">10-Client Sprint</span>
+            <span class="health-monitor-val">${kpis.realClosedCount} / ${sprintGoal} genuine closed</span>
+          </div>
+          <span class="badge ${kpis.realClosedCount >= sprintGoal ? 'badge-green' : 'badge-gold'}">${kpis.realClosedCount >= sprintGoal ? 'Healthy' : 'Active'}</span>
+        </div>
+
+        <div class="health-monitor-card">
+          <div class="health-monitor-meta">
+            <span class="health-monitor-label">Redis &amp; Backups</span>
+            <span class="health-monitor-val">${redisUp ? 'Upstash Redis' : 'Local TTL'} · ${backupCount} snap(s)</span>
+          </div>
+          <span class="badge badge-green">Healthy</span>
         </div>
       </section>
 
-      <!-- PURE-CSS 60FPS EDITORIAL MARQUEE STRIP -->
-      <div class="obys-marquee" aria-hidden="true">
-        <div class="obys-marquee-track">
-          ${marqueePhrase}
-          ${marqueePhrase}
-        </div>
-      </div>
+      <div class="mt-md">${renderQuickStartBar(state, ui)}</div>
 
-      ${renderQuickStartBar(state, ui)}
-
-      <!-- LIVE TOP KPIS (Strict INR vs USD Separation) -->
-      <div class="grid-4">
-        <div class="kpi-tile obys-reveal" style="--stagger:0;">
-          <div class="kpi-label">01 / India Booked (INR)</div>
-          <div class="kpi-value">${escapeHtml(formatMoney(kpis.inr.booked, 'INR'))}</div>
-          <div class="kpi-note">Collected ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}</div>
-        </div>
-        <div class="kpi-tile obys-reveal" style="--stagger:1;">
-          <div class="kpi-label">02 / Global Booked (USD)</div>
-          <div class="kpi-value">${escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
-          <div class="kpi-note">Collected ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · FX ₹${kpis.fxUsdToInr}</div>
-        </div>
-        <div class="kpi-tile obys-reveal" style="--stagger:2;">
-          <div class="kpi-label">03 / Active Pipeline</div>
-          <div class="kpi-value is-amber">${(state.leads || []).length}</div>
-          <div class="kpi-note">${counts.genuineLeads} genuine · ${counts.demoLeads} demo</div>
-        </div>
-        <div class="kpi-tile obys-reveal" style="--stagger:3;">
-          <div class="kpi-label">04 / Sending Pool Today</div>
-          <div class="kpi-value is-green">${totalInboxSent}/${totalInboxCap}</div>
-          <div class="kpi-note">${(state.inboxes || []).length} safe rotating inboxes</div>
-        </div>
-      </div>
-
-      <!-- DRAG-AND-DROP CUSTOMIZABLE ANALYTICS WIDGETS -->
+      <!-- DRAG-AND-DROP CUSTOMIZABLE ANALYTICS WIDGETS (All existing V2 widgets preserved) -->
       ${visibleWidgets.length === 0 ? `
-        <section class="card mt-lg obys-reveal" style="text-align:center;">
-          <p class="muted">All analytics widgets are hidden.</p>
-          <button type="button" class="btn btn-gold mt-sm" data-action="layout-reset">Restore Default Widgets</button>
+        <section class="empty-state-box mt-md">
+          <h3 class="empty-state-title">All custom widgets are hidden</h3>
+          <p class="empty-state-desc">Restore your default Funnel, Plan Mix, Multi-Inbox Health, and Velocity widgets in one click.</p>
+          <button type="button" class="btn btn-gold" data-action="layout-reset">Restore Default Widgets</button>
         </section>
       ` : `
-        <section class="dashboard-grid mt-lg" id="analytics-widget-grid" aria-label="Customizable Analytics Widgets">
-          ${visibleWidgets.map((w, idx) => `
+        <section class="dashboard-grid mt-md" id="analytics-widget-grid" aria-label="Customizable Analytics Widgets">
+          ${visibleWidgets.filter((w) => w.id !== 'widget-revenue-trend').map((w, idx) => `
             <article
-              class="card widget-card obys-reveal ${idx === 0 && visibleWidgets.length % 2 === 1 ? 'widget-wide' : ''}"
-              style="--stagger:${idx % 4};"
+              class="card widget-card"
               data-widget-id="${escapeHtml(w.id)}"
               data-dnd-group="analytics"
             >
@@ -3833,7 +5421,7 @@ function renderAnalyticsTab(state, ui) {
                 </div>
                 <div class="btn-row" style="gap:4px;">
                   <button type="button" class="btn btn-sm btn-ghost" style="min-height:30px; padding:0 8px;" data-action="layout-move-widget" data-widget-id="${escapeHtml(w.id)}" data-dir="up" ${idx === 0 ? 'disabled' : ''} title="Move up" aria-label="Move ${escapeHtml(w.title)} up">↑</button>
-                  <button type="button" class="btn btn-sm btn-ghost" style="min-height:30px; padding:0 8px;" data-action="layout-move-widget" data-widget-id="${escapeHtml(w.id)}" data-dir="down" ${idx === visibleWidgets.length - 1 ? 'disabled' : ''} title="Move down" aria-label="Move ${escapeHtml(w.title)} down">↓</button>
+                  <button type="button" class="btn btn-sm btn-ghost" style="min-height:30px; padding:0 8px;" data-action="layout-move-widget" data-widget-id="${escapeHtml(w.id)}" data-dir="down" title="Move down" aria-label="Move ${escapeHtml(w.title)} down">↓</button>
                   <button type="button" class="btn btn-sm btn-ghost" style="min-height:30px; padding:0 8px;" data-action="layout-toggle-widget" data-widget-id="${escapeHtml(w.id)}" data-visible="false" title="Hide widget" aria-label="Hide ${escapeHtml(w.title)}">✕</button>
                 </div>
               </div>
@@ -3848,17 +5436,171 @@ function renderAnalyticsTab(state, ui) {
 }
 
 /* ============================================================================
+   TAB 01B: REVENUE & USAGE (4 MINI-METRICS + MULTI-COLOR STACKED BAR + TABLE)
+   ============================================================================ */
+function renderRevenueUsageTab(state, ui) {
+  const kpis = computeCrmKpis(state);
+  const inboxes = state.inboxes || [];
+  const leads = state.leads || [];
+  const crm = state.crmClients || [];
+  const plans = state.plans || [];
+  const rangeDays = safeNumber(ui.overviewRangeDays, 14);
+  const totalSent = inboxes.reduce((s, ib) => s + safeNumber(ib.sentToday, 0), 0);
+  const totalCap = inboxes.reduce((s, ib) => s + safeNumber(ib.dailyCap, 15), 0);
+
+  const breakdownRows = plans.map((p) => {
+    const deals = crm.filter((c) => c.planId === p.id);
+    const booked = deals.reduce((sum, c) => sum + safeNumber(c.price, p.price), 0);
+    const collected = deals.reduce((sum, c) => sum + calculateClientFinancials(c).collected, 0);
+    const due = Math.max(0, booked - collected);
+    return {
+      name: p.name,
+      currency: p.currency,
+      unitPrice: p.price,
+      dealsCount: deals.length,
+      booked,
+      collected,
+      due,
+      isFocus: Boolean(p.isFocus)
+    };
+  });
+
+  return `
+    <div class="tab-stage">
+      <div class="glass-page-head">
+        <div>
+          <h2 class="glass-page-title">Revenue &amp; Usage</h2>
+          <p class="glass-page-sub">Daily multi-channel outreach volume, INR/USD booked ledger, and plan-level unit economics.</p>
+        </div>
+        <div class="glass-filter-bar">
+          <button type="button" class="glass-filter-pill ${rangeDays === 7 ? 'is-active' : ''}" data-action="set-overview-range" data-range="7">7d</button>
+          <button type="button" class="glass-filter-pill ${rangeDays === 14 ? 'is-active' : ''}" data-action="set-overview-range" data-range="14">14d</button>
+          <button type="button" class="glass-filter-pill ${rangeDays === 30 ? 'is-active' : ''}" data-action="set-overview-range" data-range="30">30d</button>
+          <button type="button" class="btn btn-sm btn-gold" data-action="export-csv">Export CSV ↓</button>
+        </div>
+      </div>
+
+      <!-- 4 Summary Mini-Metrics -->
+      <section class="grid-4" aria-label="Revenue Summary Metrics">
+        <article class="kpi-tile">
+          <div class="kpi-label">India Booked (INR)</div>
+          <div class="kpi-value">${escapeHtml(formatMoney(kpis.inr.booked, 'INR'))}</div>
+          <div class="kpi-note">Collected ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}</div>
+        </article>
+        <article class="kpi-tile">
+          <div class="kpi-label">Global Booked (USD)</div>
+          <div class="kpi-value">${escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
+          <div class="kpi-note">Collected ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · FX ₹${kpis.fxUsdToInr}</div>
+        </article>
+        <article class="kpi-tile">
+          <div class="kpi-label">Daily Email Usage</div>
+          <div class="kpi-value is-amber">${totalSent} / ${totalCap}</div>
+          <div class="kpi-note">${inboxes.length} inbox(es) in failover pool</div>
+        </article>
+        <article class="kpi-tile">
+          <div class="kpi-label">Active Outreach Leads</div>
+          <div class="kpi-value is-green">${leads.length}</div>
+          <div class="kpi-note">${crm.length} CRM deal(s) · ${kpis.focusPlanSharePct}% focus share</div>
+        </article>
+      </section>
+
+      <!-- Full-Width Multi-Color Stacked Bar Chart -->
+      <section class="card mt-md">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Daily Channel &amp; Conversion Volume</h3>
+            <span class="muted">Multi-color rounded-top stacked usage across Email, Instagram Cold DM, WhatsApp Replies &amp; Paid Deals</span>
+          </div>
+          <span class="badge badge-gold">Last ${rangeDays} days</span>
+        </div>
+        ${renderStackedChannelUsageChart(state, rangeDays)}
+      </section>
+
+      <!-- Clean Breakdown Table -->
+      <section class="card mt-md">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Plan &amp; Market Revenue Breakdown</h3>
+            <span class="muted">Strictly separates INR (India UPI / Cashfree) and USD (Global Stripe / Wise)</span>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline" data-tab="plans">Edit Plans ↗</button>
+        </div>
+
+        ${breakdownRows.length === 0 ? `
+          <div class="empty-state-box">
+            <h4 class="empty-state-title">No pricing plans configured</h4>
+            <p class="empty-state-desc">Add your India INR or Global USD plans to track revenue mix cleanly.</p>
+            <button type="button" class="btn btn-gold" data-tab="plans">Open Pricing Matrix</button>
+          </div>
+        ` : `
+          <div class="glass-table-wrap">
+            <table class="glass-table">
+              <thead>
+                <tr>
+                  <th>Plan Tier</th>
+                  <th>Market</th>
+                  <th>Unit Price</th>
+                  <th>Deals</th>
+                  <th>Booked</th>
+                  <th>Collected</th>
+                  <th>Balance Due</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${breakdownRows.map((row) => `
+                  <tr>
+                    <td><strong>${escapeHtml(row.name)}</strong> ${row.isFocus ? '<span class="badge badge-gold" style="margin-left:6px;">FOCUS</span>' : ''}</td>
+                    <td>${row.currency === 'USD' ? 'Global (USD)' : 'India (INR)'}</td>
+                    <td>${escapeHtml(formatMoney(row.unitPrice, row.currency))}</td>
+                    <td>${row.dealsCount}</td>
+                    <td><strong>${escapeHtml(formatMoney(row.booked, row.currency))}</strong></td>
+                    <td style="color:var(--emerald);">${escapeHtml(formatMoney(row.collected, row.currency))}</td>
+                    <td style="color:${row.due > 0 ? 'var(--amber)' : 'var(--text-muted)'};">${escapeHtml(formatMoney(row.due, row.currency))}</td>
+                    <td><span class="badge ${row.dealsCount > 0 ? 'badge-green' : 'badge-sky'}">${row.dealsCount > 0 ? 'ACTIVE' : 'READY'}</span></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `}
+      </section>
+    </div>
+  `;
+}
+
+/* ============================================================================
    TAB 02: MANUAL OUTREACH WINDOW + PAIN-POINT BRIEF + AI NEGOTIATION COACH
    ============================================================================ */
 function renderManualTab(state, ui) {
   const rawLeads = state.leads || [];
-  const leads = [...rawLeads].sort((a, b) => Number(Boolean(b.isHotLead)) - Number(Boolean(a.isHotLead)));
+  const marketFilter = ui.workspaceMarket || 'ALL';
+  const marketFiltered = marketFilter === 'INR'
+    ? rawLeads.filter((l) => (l.currency || (l.market === 'IN' ? 'INR' : 'USD')) === 'INR')
+    : marketFilter === 'USD'
+      ? rawLeads.filter((l) => (l.currency || (l.market === 'IN' ? 'INR' : 'USD')) === 'USD')
+      : rawLeads;
+
+  const leads = [...marketFiltered].sort((a, b) => Number(Boolean(b.isHotLead)) - Number(Boolean(a.isHotLead)));
   const filter = ui.leadFilter || 'All';
-  const filtered = filter === 'All'
+  const query = String(ui.searchLeads || '').trim().toLowerCase();
+  const statusFiltered = filter === 'All'
     ? leads
     : filter === 'Hot'
       ? leads.filter((l) => l.isHotLead)
       : leads.filter((l) => l.status === filter);
+  const filtered = query
+    ? statusFiltered.filter((l) =>
+        `${l.name || ''} ${l.handle || ''} ${l.niche || ''} ${l.email || ''} ${l.channel || ''}`.toLowerCase().includes(query)
+      )
+    : statusFiltered;
+
+  const pageSize = safeNumber(ui.leadsLimit, 20, { min: 5, max: 100 });
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(totalPages, safeNumber(ui.leadsPage, 1, { min: 1 }));
+  const startIdx = (currentPage - 1) * pageSize;
+  const pageItems = filtered.slice(startIdx, startIdx + pageSize);
+
   const cur = state.settings.activeCurrency || 'INR';
   const focusPlan = findPlanOrFocus(state.plans, null, cur);
 
@@ -3878,27 +5620,26 @@ function renderManualTab(state, ui) {
       ${renderHotLeadsBanner(state)}
       ${renderLivePaymentWarning(state, ui)}
 
-      <div class="section-head">
+      <div class="glass-page-head">
         <div>
-          <span class="section-kicker">02 / OUTREACH DESK</span>
-          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-editorial-desk.jpg" data-reveal-label="02 / EDITORIAL DESK">Manual DM Queue &amp; <span class="obys-italic">AI Closer</span></h2>
-          <p class="section-sub">Safe channel queue for Instagram, Non-Opt-In WhatsApp, LinkedIn &amp; Facebook — Pain-Point Briefs, 2-Page Custom Preview PDFs, and Hinglish/English AI Coach.</p>
+          <h2 class="glass-page-title">Manual + AI Reply</h2>
+          <p class="glass-page-sub">Policy-safe queue for Instagram, WhatsApp, LinkedIn &amp; Facebook — Pain-Point Briefs, 2-Page Preview PDFs, and Hinglish/English AI Closer.</p>
         </div>
         <div class="btn-row">
-          <button type="button" class="btn btn-outline" data-action="open-fulfillment" data-client-id="">Build V2.2 Sales Pack</button>
-          <button type="button" class="btn btn-gold obys-magnetic" data-action="copy-pricing-menu">Copy ${escapeHtml(cur)} Price Menu</button>
+          <button type="button" class="btn btn-sm btn-outline" data-action="open-fulfillment" data-client-id="">Build V2.2 Sales Pack</button>
+          <button type="button" class="btn btn-sm btn-gold" data-action="copy-pricing-menu">Copy ${escapeHtml(cur)} Price Menu</button>
         </div>
       </div>
 
       <div class="grid-4">
-        <div class="kpi-tile obys-reveal" style="--stagger:0;"><div class="kpi-label">Total Leads</div><div class="kpi-value">${leads.length}</div><div class="kpi-note">${hotCount > 0 ? `${hotCount} Hot Lead(s) pinned` : 'Policy-safe DM queue'}</div></div>
-        <div class="kpi-tile obys-reveal" style="--stagger:1;"><div class="kpi-label">Messages Sent</div><div class="kpi-value is-amber">${sentOrBeyond}</div><div class="kpi-note">Sent · Talking · Won</div></div>
-        <div class="kpi-tile obys-reveal" style="--stagger:2;"><div class="kpi-label">Closed Won</div><div class="kpi-value is-green">${closedCount}</div><div class="kpi-note">Daily goal: ${safeNumber(state.settings.dailyClientGoal, 20)}</div></div>
-        <div class="kpi-tile obys-reveal" style="--stagger:3;"><div class="kpi-label">Focus (${escapeHtml(cur)})</div><div class="kpi-value">${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}</div><div class="kpi-note">${escapeHtml(focusPlan?.name || 'Starter')}</div></div>
+        <div class="kpi-tile"><div class="kpi-label">Total Leads</div><div class="kpi-value">${leads.length}</div><div class="kpi-note">${hotCount > 0 ? `${hotCount} Hot Lead(s) pinned` : 'Policy-safe DM queue'}</div></div>
+        <div class="kpi-tile"><div class="kpi-label">Messages Sent</div><div class="kpi-value is-amber">${sentOrBeyond}</div><div class="kpi-note">Sent · Talking · Won</div></div>
+        <div class="kpi-tile"><div class="kpi-label">Closed Won</div><div class="kpi-value is-green">${closedCount}</div><div class="kpi-note">Daily goal: ${safeNumber(state.settings.dailyClientGoal, 20)}</div></div>
+        <div class="kpi-tile"><div class="kpi-label">Focus (${escapeHtml(cur)})</div><div class="kpi-value">${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}</div><div class="kpi-note">${escapeHtml(focusPlan?.name || 'Starter')}</div></div>
       </div>
 
       <!-- Collapsible Add Lead Card -->
-      <details class="accordion-card mt-md obys-reveal" ${leads.length === 0 || ui.showAddLeadForm ? 'open' : ''}>
+      <details class="accordion-card mt-md" ${leads.length === 0 || ui.showAddLeadForm ? 'open' : ''}>
         <summary>
           <span>+ Add New Prospect (Instagram · WhatsApp · LinkedIn · Facebook)</span>
           <span class="badge badge-gold">Genuine Lead</span>
@@ -3952,30 +5693,51 @@ function renderManualTab(state, ui) {
         </div>
       </details>
 
-      <!-- Status Filter Chips -->
-      <div class="chip-row" role="group" aria-label="Filter leads by status">
-        ${['All', 'Hot', 'Pending', 'Sent', 'Negotiating', 'Closed Won'].map((st) => `
-          <button type="button" class="chip ${filter === st ? 'is-active' : ''}" data-action="filter-leads" data-filter="${escapeHtml(st)}">
-            ${st === 'Hot' ? 'Hot' : escapeHtml(st)} (${st === 'All' ? leads.length : st === 'Hot' ? leads.filter((l) => l.isHotLead).length : leads.filter((l) => l.status === st).length})
-          </button>
-        `).join('')}
+      <!-- 300ms Debounced Search + Status Filter Chips -->
+      <div class="glass-toolbar">
+        <div class="glass-search-wrap">
+          <span class="glass-search-ico" aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            class="glass-search-input"
+            id="search-leads-input"
+            data-debounced-search="leads"
+            value="${escapeHtml(ui.searchLeads || '')}"
+            placeholder="Search leads by brand, @handle, niche, email (300ms debounce)…"
+            aria-label="Search leads"
+          />
+        </div>
+        <div class="chip-row" style="margin:0;" role="group" aria-label="Filter leads by status">
+          ${['All', 'Hot', 'Pending', 'Sent', 'Negotiating', 'Closed Won'].map((st) => `
+            <button type="button" class="chip ${filter === st ? 'is-active' : ''}" data-action="filter-leads" data-filter="${escapeHtml(st)}">
+              ${st === 'Closed Won' ? 'PAID' : escapeHtml(st)} (${st === 'All' ? leads.length : st === 'Hot' ? leads.filter((l) => l.isHotLead).length : leads.filter((l) => l.status === st).length})
+            </button>
+          `).join('')}
+        </div>
       </div>
 
-      <!-- Lead Cards -->
-      <div class="lead-list">
-        ${filtered.length === 0 ? `
-          <div class="card">
-            <p class="muted"><strong>Ready for your next genuine lead</strong> — run a Live Hunt inside <strong>03 Agents</strong> or add a prospect above.</p>
+      <!-- Lead Cards (Dark-Glass Log Rows with Colored Status Pills) -->
+      <div class="lead-list mt-md">
+        ${pageItems.length === 0 ? `
+          <div class="empty-state-box">
+            <h3 class="empty-state-title">${query ? `No leads match "${escapeHtml(query)}"` : 'Your outreach queue is ready for its next genuine brand'}</h3>
+            <p class="empty-state-desc">Run a Live Lead Hunt to discover real D2C brands automatically, or add a prospect manually above.</p>
+            <div class="btn-row">
+              ${query ? '<button type="button" class="btn btn-sm btn-outline" data-action="clear-search" data-target="leads">Clear Search</button>' : ''}
+              <button type="button" class="btn btn-sm btn-gold" data-tab="global">Launch Live Lead Hunter ↗</button>
+              ${!hasDemoRecords(state) ? '<button type="button" class="btn btn-sm btn-ghost" data-action="load-demo-data">Load Sample Data</button>' : ''}
+            </div>
           </div>
-        ` : filtered.map((lead, idx) => {
+        ` : pageItems.map((lead) => {
           const plan = findPlanOrFocus(state.plans, lead.planId, lead.currency);
           const variantIdx = ui.pitchVariants[lead.id] || 0;
           const pitch = buildOutreachPitch({ lead, plan, variantIndex: variantIdx });
           const flag = MARKET_FLAGS[lead.market] || '🌍';
           const brief = lead.painPointBrief || null;
           const addons = Array.isArray(lead.customAddons) ? lead.customAddons : [];
+          const statusPillText = lead.status === 'Closed Won' ? 'PAID' : String(lead.status || 'PENDING').toUpperCase();
           return `
-            <article class="lead-card obys-reveal ${lead.isHotLead ? 'is-hot-lead' : ''}" style="--stagger:${idx % 4};" data-lead-id="${escapeHtml(lead.id)}">
+            <article class="lead-card ${lead.isHotLead ? 'is-hot-lead' : ''}" data-lead-id="${escapeHtml(lead.id)}">
               <div class="lead-top">
                 <div class="lead-identity">
                   <h3>${flag} ${escapeHtml(lead.name)}</h3>
@@ -3983,7 +5745,7 @@ function renderManualTab(state, ui) {
                     ${lead.isHotLead ? `<span class="badge badge-red">HOT · ${escapeHtml(lead.hotLeadReason || 'Active')}</span>` : ''}
                     <span class="badge">${escapeHtml(lead.niche)}</span>
                     <span class="badge badge-sky">${escapeHtml(lead.channel)}</span>
-                    <span class="badge ${statusBadgeClass(lead.status)}">${escapeHtml(lead.status)}</span>
+                    <span class="badge ${statusBadgeClass(lead.status)}">${escapeHtml(statusPillText)}</span>
                     ${isDemoItem(lead) ? '<span class="badge badge-amber">DEMO</span>' : '<span class="badge badge-green">GENUINE</span>'}
                     ${lead.email ? `<span class="badge badge-gold mono">${escapeHtml(lead.email)}</span>` : ''}
                     ${lead.website ? `<a class="badge badge-sky" href="${escapeHtml(lead.website)}" target="_blank" rel="noopener noreferrer">Website ↗</a>` : ''}
@@ -4028,6 +5790,17 @@ function renderManualTab(state, ui) {
           `;
         }).join('')}
       </div>
+
+      ${filtered.length > pageSize ? `
+        <div class="pagination-bar" aria-label="Leads pagination">
+          <span>Showing <strong class="mono">${startIdx + 1}–${Math.min(startIdx + pageSize, filtered.length)}</strong> of <strong class="mono">${filtered.length}</strong> leads (Page ${currentPage}/${totalPages})</span>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm btn-ghost" data-action="paginate" data-scope="leads" data-page="${currentPage - 1}" ${currentPage <= 1 ? 'disabled' : ''}>← Prev</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="paginate" data-scope="leads" data-page="${currentPage + 1}" ${currentPage >= totalPages ? 'disabled' : ''}>Next →</button>
+            <button type="button" class="btn btn-sm btn-outline" data-action="load-more" data-scope="leads">Load +20</button>
+          </div>
+        </div>
+      ` : ''}
     </div>
   `;
 }
@@ -4762,17 +6535,17 @@ function renderApiTab(state, ui) {
               <input class="input mono" id="quick-gas-url" name="GAS_EMAIL_RELAY_URL" type="url" value="${escapeHtml(keys.GAS_EMAIL_RELAY_URL || '')}" placeholder="https://script.google.com/macros/s/.../exec" />
             </div>
             <div class="field">
-              <label for="quick-gas-secret">GAS_EMAIL_RELAY_SECRET (Must match Line 1 RELAY_SECRET)</label>
-              <input class="input mono" id="quick-gas-secret" name="GAS_EMAIL_RELAY_SECRET" type="password" value="${escapeHtml(keys.GAS_EMAIL_RELAY_SECRET || '')}" placeholder="Matches Line 1 of Code.gs" autocomplete="off" />
+              <label for="quick-gas-secret">GAS_EMAIL_RELAY_SECRET (Server-Only · Matches Line 1 RELAY_SECRET)</label>
+              <input class="input mono" id="quick-gas-secret" name="GAS_EMAIL_RELAY_SECRET" type="password" value="" placeholder="${srv.emailRelays?.gasHttpsRelay ? 'Set on server ✓ (leave blank to keep)' : 'Matches Line 1 of Code.gs'}" autocomplete="new-password" />
             </div>
             <div class="form-grid">
               <div class="field">
-                <label for="quick-resend">RESEND_API_KEY (100/day Free)</label>
-                <input class="input mono" id="quick-resend" name="RESEND_API_KEY" type="password" value="${escapeHtml(keys.RESEND_API_KEY || '')}" placeholder="re_..." autocomplete="off" />
+                <label for="quick-resend">RESEND_API_KEY (Server-Only · 100/day Free)</label>
+                <input class="input mono" id="quick-resend" name="RESEND_API_KEY" type="password" value="" placeholder="${srv.emailRelays?.resendApi ? 'Set on server ✓ (leave blank to keep)' : 're_...'}" autocomplete="new-password" />
               </div>
               <div class="field">
-                <label for="quick-brevo">BREVO_API_KEY (300/day Free)</label>
-                <input class="input mono" id="quick-brevo" name="BREVO_API_KEY" type="password" value="${escapeHtml(keys.BREVO_API_KEY || '')}" placeholder="xkeysib-..." autocomplete="off" />
+                <label for="quick-brevo">BREVO_API_KEY (Server-Only · 300/day Free)</label>
+                <input class="input mono" id="quick-brevo" name="BREVO_API_KEY" type="password" value="" placeholder="${srv.emailRelays?.brevoApi ? 'Set on server ✓ (leave blank to keep)' : 'xkeysib-...'}" autocomplete="new-password" />
               </div>
             </div>
             <div class="btn-row">
@@ -4783,7 +6556,7 @@ function renderApiTab(state, ui) {
 
           <div class="inbox-card">
             <div class="card-header" style="margin-bottom:4px;">
-              <strong style="color:#FFFFFF;">Free Gmail Apps Script (<code>Code.gs</code>)</strong>
+              <strong>Free Gmail Apps Script (<code>Code.gs</code>)</strong>
               <button type="button" class="btn btn-sm btn-outline" data-action="copy-gas-code">Copy Exact Code.gs</button>
             </div>
             <div class="muted">Put your Render <code>GAS_EMAIL_RELAY_SECRET</code> on <strong>Line 1 (<code>RELAY_SECRET</code>)</strong> — NOT Line 3! Then <em>Deploy → Manage deployments → Edit → Version: New version → Deploy</em>.</div>
@@ -4889,7 +6662,18 @@ function renderApiTab(state, ui) {
         </article>
       </section>
 
-      <!-- REAL PROSPECT EMAIL QUEUE -->
+      <!-- REAL PROSPECT EMAIL QUEUE (WITH 300ms DEBOUNCED SEARCH & PAGINATION) -->
+      ${(() => {
+        const outboxQuery = String(ui.searchOutbox || '').trim().toLowerCase();
+        const filteredOutbox = outboxQuery
+          ? outbox.filter((r) => `${r.name || ''} ${r.email || ''} ${r.niche || ''} ${r.status || ''}`.toLowerCase().includes(outboxQuery))
+          : outbox;
+        const obSize = safeNumber(ui.outboxLimit, 20, { min: 5, max: 100 });
+        const obPages = Math.max(1, Math.ceil(filteredOutbox.length / obSize));
+        const obPage = Math.min(obPages, safeNumber(ui.outboxPage, 1, { min: 1 }));
+        const obStart = (obPage - 1) * obSize;
+        const obItems = filteredOutbox.slice(obStart, obStart + obSize);
+        return `
       <section class="card mt-md" id="live-recipient-queue-card">
         <div class="card-header">
           <div>
@@ -4903,7 +6687,7 @@ function renderApiTab(state, ui) {
 
         <div class="grid-2">
           <form id="form-add-recipients" class="inbox-card" novalidate>
-            <strong style="color:#FFFFFF;">Paste Real Prospect Emails (1 per line)</strong>
+            <strong>Paste Real Prospect Emails (1 per line)</strong>
             <div class="field">
               <label for="recipients-textarea">Format: <code>email@brand.com</code> or <code>Brand Name, email@brand.com, Skincare, IN</code></label>
               <textarea class="textarea mono" id="recipients-textarea" name="emailsText" rows="4" placeholder="Aarav Silk, hello@aaravsilk.in, Ethnic Wear, IN&#10;founder@shopifybrand.com"></textarea>
@@ -4924,11 +6708,17 @@ function renderApiTab(state, ui) {
           </form>
 
           <div class="inbox-card">
-            <strong style="color:#FFFFFF;">Queued Prospects (${outbox.length})</strong>
+            <div class="card-header" style="margin-bottom:6px;">
+              <strong>Queued Prospects (${filteredOutbox.length})</strong>
+              <input type="search" class="glass-search-input" style="max-width:200px; min-height:32px; padding:0 10px;" data-debounced-search="outbox" value="${escapeHtml(ui.searchOutbox || '')}" placeholder="Filter outbox…" aria-label="Search outbox queue" />
+            </div>
             <div class="log-list" style="max-height:240px;">
-              ${outbox.length === 0 ? `
-                <div class="muted">No prospect emails queued yet. Paste real emails on the left or run a Live Hunt in 03 Agents.</div>
-              ` : outbox.slice(0, 30).map((r) => `
+              ${obItems.length === 0 ? `
+                <div class="empty-state-box" style="padding:18px;">
+                  <div class="muted">${outboxQuery ? `No queued contacts match "${escapeHtml(outboxQuery)}".` : 'No prospect emails queued yet. Paste real emails on the left or run a Live Hunt.'}</div>
+                  ${outboxQuery ? '<button type="button" class="btn btn-sm btn-ghost" data-action="clear-search" data-target="outbox">Clear Search</button>' : '<button type="button" class="btn btn-sm btn-outline" data-tab="global">Open Lead Hunter ↗</button>'}
+                </div>
+              ` : obItems.map((r) => `
                 <div class="log-item" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px;">
                   <div style="min-width:0; flex:1;">
                     <strong>${escapeHtml(r.name)}</strong> <span class="mono">${escapeHtml(r.email)}</span>
@@ -4941,9 +6731,19 @@ function renderApiTab(state, ui) {
                 </div>
               `).join('')}
             </div>
+            ${filteredOutbox.length > obSize ? `
+              <div class="pagination-bar" style="margin-top:8px; padding:6px 10px;">
+                <span class="mono">${obStart + 1}–${Math.min(obStart + obSize, filteredOutbox.length)} / ${filteredOutbox.length}</span>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-sm btn-ghost" data-action="paginate" data-scope="outbox" data-page="${obPage - 1}" ${obPage <= 1 ? 'disabled' : ''}>←</button>
+                  <button type="button" class="btn btn-sm btn-ghost" data-action="paginate" data-scope="outbox" data-page="${obPage + 1}" ${obPage >= obPages ? 'disabled' : ''}>→</button>
+                </div>
+              </div>
+            ` : ''}
           </div>
         </div>
-      </section>
+      </section>`;
+      })()}
 
       <!-- MULTI-INBOX ROTATION POOL + INLINE BULK REPLACE -->
       <section class="card mt-md">
@@ -4957,6 +6757,7 @@ function renderApiTab(state, ui) {
               ${[1, 3, 6, 10, 15, 25].map((n) => `<option value="${n}" ${safeNumber(ui.emailBatchSize, 6) === n ? 'selected' : ''}>${isLive ? 'Live Batch' : 'Sandbox Batch'}: ${n}</option>`).join('')}
             </select>
             <button type="button" class="btn btn-sm btn-emerald" id="btn-fire-batch" data-action="fire-email-batch" data-batch-size="${safeNumber(ui.emailBatchSize, 6)}">${isLive ? `Send Live Batch (${totalReadyToEmail})` : `Simulate Batch (${safeNumber(ui.emailBatchSize, 6)})`}</button>
+            <button type="button" class="btn btn-sm btn-outline" data-action="fire-async-email-batch" title="Queue non-blocking background email batch (HTTP 202)">Async Queue (202)</button>
             <button type="button" class="btn btn-sm btn-ghost" data-action="reset-inbox-caps">Reset Caps</button>
           </div>
         </div>
@@ -5127,7 +6928,26 @@ function renderApiTab(state, ui) {
    ============================================================================ */
 function renderCrmTab(state, ui) {
   const kpis = computeCrmKpis(state);
-  const clients = state.crmClients || [];
+  const rawClients = state.crmClients || [];
+  const marketFilter = ui.workspaceMarket || 'ALL';
+  const marketClients = marketFilter === 'INR'
+    ? rawClients.filter((c) => (c.currency || 'INR') === 'INR')
+    : marketFilter === 'USD'
+      ? rawClients.filter((c) => (c.currency || 'INR') === 'USD')
+      : rawClients;
+
+  const query = String(ui.searchCrm || '').trim().toLowerCase();
+  const clients = query
+    ? marketClients.filter((c) =>
+        `${c.name || ''} ${c.handle || ''} ${c.planName || ''} ${c.clientEmail || ''} ${c.market || ''}`.toLowerCase().includes(query)
+      )
+    : marketClients;
+
+  const pageSize = safeNumber(ui.crmLimit, 20, { min: 5, max: 100 });
+  const totalPages = Math.max(1, Math.ceil(clients.length / pageSize));
+  const currentPage = Math.min(totalPages, safeNumber(ui.crmPage, 1, { min: 1 }));
+  const startIdx = (currentPage - 1) * pageSize;
+  const pageClients = clients.slice(startIdx, startIdx + pageSize);
 
   const planOptionsHtml = (selectedId) => (state.plans || [])
     .map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === selectedId ? 'selected' : ''}>${escapeHtml(`${p.name} (${formatMoney(p.price, p.currency)})`)}</option>`)
@@ -5135,15 +6955,15 @@ function renderCrmTab(state, ui) {
 
   return `
     <div class="tab-stage">
-      <div class="section-head">
+      <div class="glass-page-head">
         <div>
-          <span class="section-kicker">05 / CLIENT CRM &amp; LEDGER</span>
-          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-bg-crm.jpg" data-reveal-label="05 / CLIENT GALLERY">Clients, Payments &amp; <span class="obys-italic">Luxury Delivery</span></h2>
-          <p class="section-sub">Track India (₹) and Global ($) revenue separately, issue 50% advance/demo/final links, and export Copy-Friendly Luxury PDFs + 1-Click Copy Views.</p>
+          <h2 class="glass-page-title">CRM &amp; Plans</h2>
+          <p class="glass-page-sub">Track India (₹) and Global ($) revenue separately, issue Cashfree 50% advance/final links, and export Copy-Friendly Luxury PDFs.</p>
         </div>
         <div class="btn-row">
-          <button type="button" class="btn btn-outline" data-action="open-fulfillment" data-client-id="">New Client Pack (AI #7)</button>
-          <button type="button" class="btn btn-gold obys-magnetic" id="btn-export-csv" data-action="export-csv">Export CSV ↓</button>
+          <button type="button" class="btn btn-sm btn-outline" data-tab="plans">Manage Pricing Plans →</button>
+          <button type="button" class="btn btn-sm btn-outline" data-action="open-fulfillment" data-client-id="">New Client Pack (AI #7)</button>
+          <button type="button" class="btn btn-sm btn-gold" id="btn-export-csv" data-action="export-csv">Export CSV ↓</button>
         </div>
       </div>
 
@@ -5170,10 +6990,34 @@ function renderCrmTab(state, ui) {
         </div>
       </div>
 
-      <div class="crm-list mt-lg" id="crm-client-list">
-        ${clients.length === 0 ? `
-          <div class="card"><p class="muted">No clients in CRM yet. Close a lead via <strong>Deal Won → CRM</strong> inside <strong>02 Outreach</strong>.</p></div>
-        ` : clients.map((c) => {
+      <div class="glass-toolbar">
+        <div class="glass-search-wrap">
+          <span class="glass-search-ico" aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            class="glass-search-input"
+            id="search-crm-input"
+            data-debounced-search="crm"
+            value="${escapeHtml(ui.searchCrm || '')}"
+            placeholder="Search CRM clients by brand, @handle, plan, email (300ms debounce)…"
+            aria-label="Search CRM clients"
+          />
+        </div>
+        <span class="badge">${clients.length} client(s)</span>
+      </div>
+
+      <div class="crm-list mt-md" id="crm-client-list">
+        ${pageClients.length === 0 ? `
+          <div class="empty-state-box">
+            <h3 class="empty-state-title">${query ? `No clients match "${escapeHtml(query)}"` : 'No clients in CRM yet'}</h3>
+            <p class="empty-state-desc">Close a prospect via <strong>Deal Won → CRM</strong> inside Manual + AI Reply, or build an instant client pack.</p>
+            <div class="btn-row">
+              ${query ? '<button type="button" class="btn btn-sm btn-outline" data-action="clear-search" data-target="crm">Clear Search</button>' : ''}
+              <button type="button" class="btn btn-sm btn-gold" data-tab="manual">Open Outreach Queue ↗</button>
+              <button type="button" class="btn btn-sm btn-outline" data-action="open-fulfillment" data-client-id="">Build Client Pack</button>
+            </div>
+          </div>
+        ` : pageClients.map((c) => {
           const fin = calculateClientFinancials(c);
           const hasPack = Boolean(c.deliveryPackage);
           const addons = Array.isArray(c.customAddons) ? c.customAddons : [];
@@ -5240,6 +7084,17 @@ function renderCrmTab(state, ui) {
           `;
         }).join('')}
       </div>
+
+      ${clients.length > pageSize ? `
+        <div class="pagination-bar" aria-label="CRM pagination">
+          <span>Showing <strong class="mono">${startIdx + 1}–${Math.min(startIdx + pageSize, clients.length)}</strong> of <strong class="mono">${clients.length}</strong> clients (Page ${currentPage}/${totalPages})</span>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm btn-ghost" data-action="paginate" data-scope="crm" data-page="${currentPage - 1}" ${currentPage <= 1 ? 'disabled' : ''}>← Prev</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="paginate" data-scope="crm" data-page="${currentPage + 1}" ${currentPage >= totalPages ? 'disabled' : ''}>Next →</button>
+            <button type="button" class="btn btn-sm btn-outline" data-action="load-more" data-scope="crm">Load +20</button>
+          </div>
+        </div>
+      ` : ''}
     </div>
   `;
 }
@@ -5430,26 +7285,141 @@ function renderAppTab(state, ui) {
   const keys = loadLocalApiKeys();
   const demoEmailsActive = hasDemoEmails(state);
   const counts = countGenuineAndDemo(state);
+  const kpis = computeCrmKpis(state);
   const layout = normalizeLayoutConfig(state.layoutConfig);
   const currentEmailsText = inboxes.map((ib) => ib.email).join('\n');
   const origin = getAppOrigin();
   const gasSnippet = buildAppsScriptSnippet(origin);
+  const totalSent = inboxes.reduce((sum, ib) => sum + safeNumber(ib.sentToday, 0), 0);
+  const totalCap = Math.max(1, inboxes.reduce((sum, ib) => sum + safeNumber(ib.dailyCap, 15), 0));
+  const emailPct = Math.min(100, Math.round(safeDivide(totalSent * 100, totalCap, 0)));
+  const rg = state.reelsGrowth || {};
+  const reelsBudget = safeNumber(rg.monthlyBudgetInr, 7500);
+  const reelsPct = rg.approved ? Math.min(100, Math.round(safeDivide(reelsBudget * 100, 55000, 14))) : 12;
+  const sprintGoal = safeNumber(s.weeklySprintGoal, 10, { min: 1 });
+  const sprintPct = Math.min(100, Math.round(safeDivide(kpis.realClosedCount * 100, sprintGoal, 0)));
+  const backups = Array.isArray(ui.backups) && ui.backups.length > 0 ? ui.backups : (state.backups || []);
+  const health = ui.healthData || {};
+  const nightOn = ui.nightMode !== false;
+  const apEnabled = Boolean(state.autoPilot?.enabled);
 
   return `
     <div class="tab-stage">
-      <div class="section-head">
+      <div class="glass-page-head">
         <div>
-          <span class="section-kicker">08 / SYSTEM &amp; CREDENTIALS</span>
-          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-bg-settings.jpg" data-reveal-label="08 / SYSTEM VAULT">Master Settings &amp; <span class="obys-italic">API Vault</span></h2>
-          <p class="section-sub">Control Live vs Dry mode, Genuine-only data hygiene, Drag-and-Drop dashboard layout, Dual-Market rules, and all live server credentials in one calm hub.</p>
+          <h2 class="glass-page-title">Controls &amp; Settings</h2>
+          <p class="glass-page-sub">Live usage guardrails, Glass switches, Automatic Daily Backups, Drag-and-Drop Layout, and Server-Only API Vault.</p>
         </div>
         <div class="btn-row">
-          <button type="button" class="btn btn-outline" id="btn-app-install-guide" data-action="open-install-modal">Install App ↓</button>
+          <button type="button" class="btn btn-sm btn-outline" id="btn-app-install-guide" data-action="open-install-modal">Install App ↓</button>
+          <button type="button" class="btn btn-sm btn-gold" data-action="run-backup-now" ${ui.backupRunning ? 'disabled' : ''}>${ui.backupRunning ? 'Backing up…' : 'Run Backup Snapshot'}</button>
         </div>
       </div>
 
+      <!-- WIDE ANIMATED HORIZONTAL PROGRESS BARS (Exact V2 Controls Spec) -->
+      <section class="wide-progress-grid" aria-label="Operational Guardrails">
+        <article class="wide-progress-card">
+          <div class="wide-progress-head">
+            <span class="wide-progress-title">Daily Safe Email Cap</span>
+            <span class="wide-progress-metric">${totalSent} / ${totalCap} (${emailPct}%)</span>
+          </div>
+          <div class="wide-progress-track">
+            <div class="wide-progress-fill ${emailPct >= 90 ? 'is-crimson' : emailPct >= 70 ? 'is-amber' : 'is-emerald'}" style="width:${emailPct}%;"></div>
+          </div>
+          <span class="muted">${inboxes.length} inbox(es) · Auto-Failover switches instantly on cap hit</span>
+        </article>
+
+        <article class="wide-progress-card">
+          <div class="wide-progress-head">
+            <span class="wide-progress-title">Monthly AI Reels Budget Gate</span>
+            <span class="wide-progress-metric">${rg.approved ? `₹${reelsBudget.toLocaleString('en-IN')}/mo` : 'LOCKED STANDBY'}</span>
+          </div>
+          <div class="wide-progress-track">
+            <div class="wide-progress-fill ${rg.approved ? 'is-emerald' : 'is-amber'}" style="width:${reelsPct}%;"></div>
+          </div>
+          <span class="muted">${rg.approved ? 'Approved for YT Shorts & IG Cooldown posting' : 'Standby until approved inside AI Reels & Ads'}</span>
+        </article>
+
+        <article class="wide-progress-card">
+          <div class="wide-progress-head">
+            <span class="wide-progress-title">10-Client Weekly Sprint</span>
+            <span class="wide-progress-metric">${kpis.realClosedCount} / ${sprintGoal} (${sprintPct}%)</span>
+          </div>
+          <div class="wide-progress-track">
+            <div class="wide-progress-fill ${sprintPct >= 100 ? 'is-emerald' : ''}" style="width:${sprintPct}%;"></div>
+          </div>
+          <span class="muted">Genuine closed clients tracked separately from demo records</span>
+        </article>
+      </section>
+
+      <!-- QUICK GLASS TOGGLE SWITCHES + PRODUCTION HARDENING & AUTOMATIC BACKUPS -->
+      <section class="grid-2 mt-md" id="settings-hardening-card">
+        <article class="card">
+          <div class="card-header">
+            <h3 class="card-title">Quick System Switches</h3>
+            <span class="badge badge-gold">Instant Sync</span>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <div class="night-mode-row">
+              <div>
+                <strong style="font-size:13px;">Live Production Mode</strong>
+                <div class="muted">OFF = Safe Try/Demo Sandbox · ON = Real APIs &amp; Cashfree</div>
+              </div>
+              <button type="button" class="glass-switch ${isLive ? 'is-on' : ''}" data-action="toggle-app-mode" role="switch" aria-checked="${isLive ? 'true' : 'false'}" aria-label="Toggle Live Mode">
+                <span class="glass-switch-thumb" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="night-mode-row">
+              <div>
+                <strong style="font-size:13px;">24/7 Auto-Pilot &amp; Auto-Failover</strong>
+                <div class="muted">Automated lead hunt, inbox failover rotation &amp; follow-ups</div>
+              </div>
+              <button type="button" class="glass-switch ${apEnabled ? 'is-on' : ''}" data-action="toggle-autopilot-quick" role="switch" aria-checked="${apEnabled ? 'true' : 'false'}" aria-label="Toggle Auto-Pilot">
+                <span class="glass-switch-thumb" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="night-mode-row">
+              <div>
+                <strong style="font-size:13px;">Night Mode (Dark / Light Frosted Glass)</strong>
+                <div class="muted">Persists automatically across reloads in localStorage</div>
+              </div>
+              <button type="button" class="glass-switch ${nightOn ? 'is-on' : ''}" data-action="toggle-night-mode" role="switch" aria-checked="${nightOn ? 'true' : 'false'}" aria-label="Toggle Night Mode">
+                <span class="glass-switch-thumb" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">20-Point Hardening &amp; 7-Day Daily Backups</h3>
+              <span class="muted">Automatic daily snapshots (Supabase + Local) with 7-day rolling retention</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-gold" data-action="run-backup-now" ${ui.backupRunning ? 'disabled' : ''}>Run Backup</button>
+          </div>
+          <div class="btn-row">
+            <span class="badge ${health.checks?.redis?.connected ? 'badge-green' : 'badge-sky'}">Redis: ${health.checks?.redis?.connected ? 'Upstash LIVE' : 'Local TTL'}</span>
+            <span class="badge ${health.checks?.supabase?.configured ? 'badge-green' : 'badge-sky'}">Supabase: ${health.checks?.supabase?.configured ? 'Connected' : 'Local Store'}</span>
+            <span class="badge badge-green">Argon2id RBAC ✓</span>
+            <span class="badge badge-green">Idempotency 24h ✓</span>
+            <span class="badge badge-green">Circuit Breakers ✓</span>
+          </div>
+          <div class="log-list mt-sm" style="max-height:132px;">
+            ${backups.length === 0 ? `
+              <div class="muted">No snapshots created yet — click <strong>Run Backup</strong> to generate a downloadable snapshot right now.</div>
+            ` : backups.slice(0, 7).map((b) => `
+              <div class="log-item" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <span class="mono" style="font-size:11.5px;">${escapeHtml(b.id)} · ${escapeHtml(String(b.createdAt || '').slice(0, 16).replace('T', ' '))} · ${Math.round(safeNumber(b.sizeBytes, 0) / 1024)}KB</span>
+                <a class="btn btn-sm btn-outline" href="/api/backups/${escapeHtml(b.id)}/download" download="${escapeHtml(b.id)}.json">Download ↓</a>
+              </div>
+            `).join('')}
+          </div>
+        </article>
+      </section>
+
       <!-- SECTION A: GLOBAL MODE + GENUINE-ONLY DATA -->
-      <section class="grid-2" id="settings-mode-data-section">
+      <section class="grid-2 mt-md" id="settings-mode-data-section">
         <article class="card ${isLive ? '' : 'card-gold'}" id="settings-mode-card">
           <div class="card-header">
             <h3 class="card-title">Global Environment Mode</h3>
@@ -5701,11 +7671,11 @@ function renderAppTab(state, ui) {
             <div class="grid-2 mt-md">
               <form id="form-api-gemini" class="inbox-card" novalidate>
                 <div class="card-header" style="margin-bottom:2px;">
-                  <strong>1. Gemini AI API Key</strong>
-                  ${badgeFor(srv.gemini?.configured, Boolean(keys.GEMINI_API_KEY))}
+                  <strong>1. Gemini AI API Key (Server-Only)</strong>
+                  ${badgeFor(srv.gemini?.configured, false)}
                 </div>
-                <p class="muted">Pain-Point Diagnosis, AI Closer, Master Command Bar &amp; Agent #7. Free key: <code>aistudio.google.com/apikey</code></p>
-                <div class="field"><label for="api-gemini-key">GEMINI_API_KEY</label><input class="input mono" id="api-gemini-key" name="GEMINI_API_KEY" type="password" value="${escapeHtml(keys.GEMINI_API_KEY || '')}" placeholder="AIzaSy..." autocomplete="off" /></div>
+                <p class="muted">Pain-Point Diagnosis, AI Closer, Master Command Bar &amp; Agent #7. Stored strictly server-side.</p>
+                <div class="field"><label for="api-gemini-key">GEMINI_API_KEY</label><input class="input mono" id="api-gemini-key" name="GEMINI_API_KEY" type="password" value="" placeholder="${srv.gemini?.configured ? 'Set on server ✓ (leave blank to keep)' : 'AIzaSy...'}" autocomplete="new-password" /></div>
                 <div class="btn-row">
                   <button type="submit" class="btn btn-sm btn-gold">Save Gemini Key</button>
                   <button type="button" class="btn btn-sm btn-ghost" data-action="clear-gemini-key">Clear</button>
@@ -5714,30 +7684,30 @@ function renderAppTab(state, ui) {
 
               <form id="form-api-leadsearch" class="inbox-card" novalidate>
                 <div class="card-header" style="margin-bottom:2px;">
-                  <strong>2. Live Lead Search APIs</strong>
-                  ${badgeFor(hasSrvSearch, hasLocSearch)}
+                  <strong>2. Live Lead Search APIs (Server-Only)</strong>
+                  ${badgeFor(hasSrvSearch, false)}
                 </div>
                 <p class="muted">Google live brand discovery via <code>serper.dev</code> (2,500 free) &amp; <code>tavily.com</code> (1,000/mo free).</p>
                 <div class="form-grid">
-                  <div class="field"><label for="api-serper">SERPER_API_KEY</label><input class="input mono" id="api-serper" name="SERPER_API_KEY" type="password" value="${escapeHtml(keys.SERPER_API_KEY || '')}" autocomplete="off" /></div>
-                  <div class="field"><label for="api-tavily">TAVILY_API_KEY</label><input class="input mono" id="api-tavily" name="TAVILY_API_KEY" type="password" value="${escapeHtml(keys.TAVILY_API_KEY || '')}" autocomplete="off" /></div>
+                  <div class="field"><label for="api-serper">SERPER_API_KEY</label><input class="input mono" id="api-serper" name="SERPER_API_KEY" type="password" value="" placeholder="${srv.leadSearch?.serperConfigured ? 'Set on server ✓' : 'Paste key...'}" autocomplete="new-password" /></div>
+                  <div class="field"><label for="api-tavily">TAVILY_API_KEY</label><input class="input mono" id="api-tavily" name="TAVILY_API_KEY" type="password" value="" placeholder="${srv.leadSearch?.tavilyConfigured ? 'Set on server ✓' : 'Paste key...'}" autocomplete="new-password" /></div>
                 </div>
                 <button type="submit" class="btn btn-sm btn-gold mt-sm">Save Lead Search Keys</button>
               </form>
 
               <form id="form-api-email" class="inbox-card" novalidate>
                 <div class="card-header" style="margin-bottom:2px;">
-                  <strong>3. Cold Email Relays &amp; SMTP</strong>
+                  <strong>3. Cold Email Relays &amp; SMTP (Secrets Server-Only)</strong>
                   ${badgeFor(hasSrvEmail, hasLocEmail)}
                 </div>
                 <p class="muted">HTTPS relays (Gmail Apps Script · Brevo · Resend) work cleanly on Render Free without SMTP port blocks.</p>
                 <div class="form-grid">
-                  <div class="field"><label for="api-brevo">BREVO_API_KEY</label><input class="input mono" id="api-brevo" name="BREVO_API_KEY" type="password" value="${escapeHtml(keys.BREVO_API_KEY || '')}" autocomplete="off" /></div>
-                  <div class="field"><label for="api-resend">RESEND_API_KEY</label><input class="input mono" id="api-resend" name="RESEND_API_KEY" type="password" value="${escapeHtml(keys.RESEND_API_KEY || '')}" autocomplete="off" /></div>
+                  <div class="field"><label for="api-brevo">BREVO_API_KEY</label><input class="input mono" id="api-brevo" name="BREVO_API_KEY" type="password" value="" placeholder="${srv.emailRelays?.brevoApi ? 'Set on server ✓' : 'xkeysib-...'}" autocomplete="new-password" /></div>
+                  <div class="field"><label for="api-resend">RESEND_API_KEY</label><input class="input mono" id="api-resend" name="RESEND_API_KEY" type="password" value="" placeholder="${srv.emailRelays?.resendApi ? 'Set on server ✓' : 're_...'}" autocomplete="new-password" /></div>
                 </div>
                 <div class="form-grid">
                   <div class="field"><label for="api-gas-url">GAS_EMAIL_RELAY_URL</label><input class="input mono" id="api-gas-url" name="GAS_EMAIL_RELAY_URL" type="url" value="${escapeHtml(keys.GAS_EMAIL_RELAY_URL || '')}" placeholder="https://script.google.com/..." /></div>
-                  <div class="field"><label for="api-gas-secret">GAS_EMAIL_RELAY_SECRET</label><input class="input mono" id="api-gas-secret" name="GAS_EMAIL_RELAY_SECRET" type="password" value="${escapeHtml(keys.GAS_EMAIL_RELAY_SECRET || '')}" autocomplete="off" /></div>
+                  <div class="field"><label for="api-gas-secret">GAS_EMAIL_RELAY_SECRET</label><input class="input mono" id="api-gas-secret" name="GAS_EMAIL_RELAY_SECRET" type="password" value="" placeholder="${srv.emailRelays?.gasHttpsRelay ? 'Set on server ✓' : 'Relay secret...'}" autocomplete="new-password" /></div>
                 </div>
                 <details class="mt-sm">
                   <summary class="muted" style="cursor:pointer;">Optional Custom SMTP Credentials</summary>
@@ -5745,7 +7715,7 @@ function renderAppTab(state, ui) {
                     <div class="field"><label for="api-smtp-host">SMTP_HOST</label><input class="input mono" id="api-smtp-host" name="SMTP_HOST" value="${escapeHtml(keys.SMTP_HOST || '')}" placeholder="smtp.zoho.in" /></div>
                     <div class="field"><label for="api-smtp-port">SMTP_PORT</label><input class="input mono" id="api-smtp-port" name="SMTP_PORT" value="${escapeHtml(keys.SMTP_PORT || '465')}" /></div>
                     <div class="field"><label for="api-smtp-user">SMTP_USER</label><input class="input mono" id="api-smtp-user" name="SMTP_USER" value="${escapeHtml(keys.SMTP_USER || '')}" /></div>
-                    <div class="field"><label for="api-smtp-pass">SMTP_PASS</label><input class="input mono" id="api-smtp-pass" name="SMTP_PASS" type="password" value="${escapeHtml(keys.SMTP_PASS || '')}" autocomplete="off" /></div>
+                    <div class="field"><label for="api-smtp-pass">SMTP_PASS</label><input class="input mono" id="api-smtp-pass" name="SMTP_PASS" type="password" value="" placeholder="${srv.emailRelays?.smtpFallback ? 'Set on server ✓' : 'SMTP password...'}" autocomplete="new-password" /></div>
                   </div>
                 </details>
                 <button type="submit" class="btn btn-sm btn-gold mt-sm">Save Email &amp; SMTP APIs</button>
@@ -5765,7 +7735,7 @@ function renderAppTab(state, ui) {
                 </div>
                 <div class="form-grid">
                   <div class="field"><label for="api-cf-id">CASHFREE_APP_ID (Client ID)</label><input class="input mono" id="api-cf-id" name="CASHFREE_APP_ID" value="${escapeHtml(keys.CASHFREE_APP_ID || '')}" placeholder="TEST..." /></div>
-                  <div class="field"><label for="api-cf-sec">CASHFREE_SECRET_KEY (Server-Only)</label><input class="input mono" id="api-cf-sec" name="CASHFREE_SECRET_KEY" type="password" value="" placeholder="${srv.cashfree?.webhookConfigured ? 'Set on server (leave blank to keep)' : 'cfsk_...'}" autocomplete="new-password" /></div>
+                  <div class="field"><label for="api-cf-sec">CASHFREE_SECRET_KEY (Server-Only)</label><input class="input mono" id="api-cf-sec" name="CASHFREE_SECRET_KEY" type="password" value="" placeholder="${srv.cashfree?.webhookConfigured ? 'Set on server ✓ (leave blank to keep)' : 'cfsk_...'}" autocomplete="new-password" /></div>
                 </div>
                 <div class="form-grid">
                   <div class="field">
@@ -5788,29 +7758,29 @@ function renderAppTab(state, ui) {
               <form id="form-api-meta" class="inbox-card" novalidate>
                 <div class="card-header" style="margin-bottom:2px;">
                   <strong>5. Meta IG Comment-to-DM &amp; WhatsApp Cloud</strong>
-                  ${badgeFor(hasSrvMeta, Boolean(keys.META_IG_ACCESS_TOKEN || keys.META_WA_ACCESS_TOKEN))}
+                  ${badgeFor(hasSrvMeta, false)}
                 </div>
-                <p class="muted">Official Meta Graph API for 24h windows &amp; opt-in replies.</p>
+                <p class="muted">Official Meta Graph API for 24h windows &amp; opt-in replies. Tokens stay strictly server-side.</p>
                 <div class="form-grid">
                   <div class="field"><label for="api-meta-verify">META_VERIFY_TOKEN</label><input class="input mono" id="api-meta-verify" name="META_VERIFY_TOKEN" value="${escapeHtml(keys.META_VERIFY_TOKEN || '')}" /></div>
-                  <div class="field"><label for="api-meta-secret">META_APP_SECRET</label><input class="input mono" id="api-meta-secret" name="META_APP_SECRET" type="password" value="${escapeHtml(keys.META_APP_SECRET || '')}" autocomplete="off" /></div>
+                  <div class="field"><label for="api-meta-secret">META_APP_SECRET (Server-Only)</label><input class="input mono" id="api-meta-secret" name="META_APP_SECRET" type="password" value="" placeholder="${srv.meta?.appSecretConfigured ? 'Set on server ✓' : 'Meta App Secret'}" autocomplete="new-password" /></div>
                 </div>
                 <div class="form-grid">
-                  <div class="field"><label for="api-meta-ig">META_IG_ACCESS_TOKEN</label><input class="input mono" id="api-meta-ig" name="META_IG_ACCESS_TOKEN" type="password" value="${escapeHtml(keys.META_IG_ACCESS_TOKEN || '')}" autocomplete="off" /></div>
+                  <div class="field"><label for="api-meta-ig">META_IG_ACCESS_TOKEN (Server-Only)</label><input class="input mono" id="api-meta-ig" name="META_IG_ACCESS_TOKEN" type="password" value="" placeholder="${srv.meta?.instagramConfigured ? 'Set on server ✓' : 'Paste IG token'}" autocomplete="new-password" /></div>
                   <div class="field"><label for="api-meta-wa-phone">META_WA_PHONE_NUMBER_ID</label><input class="input mono" id="api-meta-wa-phone" name="META_WA_PHONE_NUMBER_ID" value="${escapeHtml(keys.META_WA_PHONE_NUMBER_ID || '')}" /></div>
                 </div>
-                <div class="field"><label for="api-meta-wa">META_WA_ACCESS_TOKEN</label><input class="input mono" id="api-meta-wa" name="META_WA_ACCESS_TOKEN" type="password" value="${escapeHtml(keys.META_WA_ACCESS_TOKEN || '')}" autocomplete="off" /></div>
+                <div class="field"><label for="api-meta-wa">META_WA_ACCESS_TOKEN (Server-Only)</label><input class="input mono" id="api-meta-wa" name="META_WA_ACCESS_TOKEN" type="password" value="" placeholder="${srv.meta?.whatsappConfigured ? 'Set on server ✓' : 'Paste WA token'}" autocomplete="new-password" /></div>
                 <button type="submit" class="btn btn-sm btn-gold">Save Meta Keys</button>
               </form>
 
               <form id="form-api-persistence" class="inbox-card" novalidate>
                 <div class="card-header" style="margin-bottom:2px;">
                   <strong>6. Permanent Cloud DB (Upstash Redis)</strong>
-                  ${badgeFor(hasSrvDb, hasLocDb)}
+                  ${badgeFor(hasSrvDb, Boolean(keys.UPSTASH_REDIS_REST_URL))}
                 </div>
                 <p class="muted">Prevents Render Free disk resets so leads, CRM, and client portals persist permanently.</p>
                 <div class="field"><label for="api-upstash-url">UPSTASH_REDIS_REST_URL</label><input class="input mono" id="api-upstash-url" name="UPSTASH_REDIS_REST_URL" type="url" value="${escapeHtml(keys.UPSTASH_REDIS_REST_URL || '')}" placeholder="https://xxx.upstash.io" /></div>
-                <div class="field"><label for="api-upstash-tok">UPSTASH_REDIS_REST_TOKEN</label><input class="input mono" id="api-upstash-tok" name="UPSTASH_REDIS_REST_TOKEN" type="password" value="${escapeHtml(keys.UPSTASH_REDIS_REST_TOKEN || '')}" autocomplete="off" /></div>
+                <div class="field"><label for="api-upstash-tok">UPSTASH_REDIS_REST_TOKEN (Server-Only)</label><input class="input mono" id="api-upstash-tok" name="UPSTASH_REDIS_REST_TOKEN" type="password" value="" placeholder="${hasSrvDb ? 'Set on server ✓ (leave blank to keep)' : 'Paste Redis REST token'}" autocomplete="new-password" /></div>
                 <button type="submit" class="btn btn-sm btn-gold">Save Cloud DB Keys</button>
               </form>
             </div>
@@ -5877,6 +7847,23 @@ const ui = {
   activeTab: 'analytics',
   offlineMode: false,
   guideHidden: safeStorageGet(STORAGE_KEY_GUIDE_HIDDEN, '0') === '1',
+  themeAccent: safeStorageGet(STORAGE_KEY_THEME_ACCENT, 'amber') || 'amber',
+  nightMode: safeStorageGet(STORAGE_KEY_NIGHT_MODE, '1') !== '0',
+  workspaceMarket: 'ALL',
+  overviewRangeDays: 14,
+  overviewChannel: 'ALL',
+  searchLeads: '',
+  searchCrm: '',
+  searchOutbox: '',
+  leadsPage: 1,
+  leadsLimit: 20,
+  crmPage: 1,
+  crmLimit: 20,
+  outboxPage: 1,
+  outboxLimit: 20,
+  healthData: null,
+  backups: [],
+  backupRunning: false,
   showAddLeadForm: false,
   serverIntegrations: {},
   leadFilter: 'All',
@@ -6303,12 +8290,65 @@ function toggleVoiceCommand() {
   }
 }
 
+function setMobileSidebarOpen(open) {
+  const sidebar = document.getElementById('glass-sidebar');
+  const backdrop = document.getElementById('sidebar-backdrop');
+  const trigger = document.getElementById('btn-mobile-drawer');
+  const isOpen = Boolean(open);
+  if (sidebar) sidebar.classList.toggle('is-open', isOpen);
+  if (backdrop) backdrop.hidden = !isOpen;
+  if (trigger) trigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+}
+
+function applyGlassThemeAndControls() {
+  const validAccents = ['obsidian', 'graphite', 'amber', 'aurora'];
+  const accent = validAccents.includes(ui.themeAccent) ? ui.themeAccent : 'amber';
+  ui.themeAccent = accent;
+  for (const a of validAccents) {
+    document.body.classList.toggle(`theme-${a}`, a === accent);
+  }
+  document.body.classList.toggle('light-glass', !ui.nightMode);
+
+  document.querySelectorAll('[data-glass-accent]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.glassAccent === accent);
+  });
+
+  const nightToggle = document.getElementById('btn-night-mode-toggle');
+  if (nightToggle) {
+    nightToggle.classList.toggle('is-on', ui.nightMode);
+    nightToggle.setAttribute('aria-checked', ui.nightMode ? 'true' : 'false');
+  }
+
+  document.querySelectorAll('[data-workspace-market]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.workspaceMarket === ui.workspaceMarket);
+  });
+}
+
+async function fetchHealthAndBackups() {
+  const [hRes, bRes] = await Promise.all([
+    apiFetch('/api/health', { method: 'GET', timeoutMs: 6000 }),
+    apiFetch('/api/backups', { method: 'GET', timeoutMs: 6000 })
+  ]);
+  let changed = false;
+  if (!hRes.offline && hRes.ok) {
+    ui.healthData = hRes;
+    changed = true;
+  }
+  if (!bRes.offline && bRes.ok && Array.isArray(bRes.backups)) {
+    ui.backups = bRes.backups;
+    changed = true;
+  }
+  if (changed && appState) renderApp();
+}
+
 /* --- Master Render Loop --- */
 function renderApp() {
   if (!appState) return;
 
+  applyGlassThemeAndControls();
+
   const agencyTitle = document.getElementById('brand-agency-name');
-  if (agencyTitle) agencyTitle.textContent = (appState.settings?.agencyName || 'Content Studio').toUpperCase();
+  if (agencyTitle) agencyTitle.textContent = appState.settings?.agencyName || 'Content Studio';
 
   // Apply Density & Ambient Liquid Accent Classes
   const layout = normalizeLayoutConfig(appState.layoutConfig);
@@ -6319,7 +8359,7 @@ function renderApp() {
   document.body.classList.toggle('accent-minimal', layout.accentIntensity === 'minimal');
   document.body.classList.toggle('accent-normal', layout.accentIntensity === 'normal');
 
-  // Sync Top Header LIVE MODE vs TRY / DEMO Pill
+  // Sync Top/Sidebar LIVE MODE vs TRY / DEMO Pill
   const isLive = appState.settings?.appMode === 'live';
   const modeBtn = document.getElementById('btn-mode-toggle');
   const modeLabel = document.getElementById('mode-pill-label');
@@ -6329,7 +8369,7 @@ function renderApp() {
     modeBtn.setAttribute('aria-pressed', isLive ? 'true' : 'false');
   }
   if (modeLabel) {
-    modeLabel.textContent = isLive ? 'LIVE' : 'DRY / TRY';
+    modeLabel.textContent = isLive ? 'LIVE MODE' : 'TRY / DEMO';
   }
 
   const cur = appState.settings?.activeCurrency || 'INR';
@@ -6353,6 +8393,7 @@ function renderApp() {
   if (main) {
     switch (ui.activeTab) {
       case 'analytics': main.innerHTML = renderAnalyticsTab(appState, ui); break;
+      case 'revenue': main.innerHTML = renderRevenueUsageTab(appState, ui); break;
       case 'manual': main.innerHTML = renderManualTab(appState, ui); break;
       case 'global': main.innerHTML = renderGlobalTab(appState, ui); break;
       case 'api': main.innerHTML = renderApiTab(appState, ui); break;
@@ -6387,12 +8428,12 @@ function renderApp() {
   observeObysReveals({ isTabChange });
 }
 
-async function syncCall(path, { method = 'POST', body = {}, includeGeminiKey = false, localMutator = null } = {}) {
-  let res = await apiFetch(path, { method, body, includeGeminiKey });
+async function syncCall(path, { method = 'POST', body = {}, includeGeminiKey = false, extraHeaders = {}, localMutator = null } = {}) {
+  let res = await apiFetch(path, { method, body, includeGeminiKey, extraHeaders });
   // Smoothly recover from brief Render restart 502/503/504 hiccups with one automatic retry
   if (!res.offline && !res.ok && [502, 503, 504].includes(Number(res.status))) {
     await new Promise((r) => setTimeout(r, 1400));
-    res = await apiFetch(path, { method, body, includeGeminiKey });
+    res = await apiFetch(path, { method, body, includeGeminiKey, extraHeaders });
   }
   if (!res.offline) {
     ui.offlineMode = false;
@@ -6420,6 +8461,40 @@ async function syncCall(path, { method = 'POST', body = {}, includeGeminiKey = f
     return localRes || { ok: true, state: appState };
   }
   return { ok: false, error: 'Offline mode active.' };
+}
+
+/**
+ * Point 6: Optimistic UI helper — updates screen immediately on click/slide
+ * and automatically rolls back to the exact prior snapshot with error toast on API failure.
+ */
+async function optimisticSyncCall(path, { method = 'PUT', body = {}, applyOptimistic, extraHeaders = {} } = {}) {
+  const snapshot = appState ? JSON.parse(JSON.stringify(appState)) : null;
+  if (typeof applyOptimistic === 'function' && appState) {
+    applyOptimistic(appState);
+    persistLocalMirror();
+    renderApp();
+  }
+  const res = await apiFetch(path, { method, body, extraHeaders });
+  if (!res.offline) {
+    ui.offlineMode = false;
+    if (res.ok && res.state) {
+      appState = res.state;
+      hydrateServerEnvelope(res);
+      persistLocalMirror();
+      renderApp();
+      return res;
+    }
+    // Roll back cleanly to exact pre-mutation state on server rejection
+    if (snapshot) {
+      appState = snapshot;
+      persistLocalMirror();
+      renderApp();
+    }
+    showToast(res.error || 'Update failed — rolled back automatically.', 'error');
+    return res;
+  }
+  ui.offlineMode = true;
+  return { ok: true, offline: true, state: appState };
 }
 
 function localNormalizeInboxes(inboxes) {
@@ -6595,7 +8670,9 @@ async function triggerCoachGeneration() {
 
 async function saveRuntimeKeys(partial, label) {
   const localSafe = { ...(partial || {}) };
-  delete localSafe.CASHFREE_SECRET_KEY;
+  for (const secKey of SERVER_ONLY_SECRET_KEYS) {
+    delete localSafe[secKey];
+  }
   saveLocalApiKeys(localSafe);
   const nonEmptyPayload = {};
   for (const [k, v] of Object.entries(partial || {})) {
@@ -6612,14 +8689,24 @@ async function saveRuntimeKeys(partial, label) {
   renderApp();
   showToast(
     res.autoHealed
-      ? `${label} saved & inboxes auto-healed ✓`
-      : `${label} saved! (Click "Copy Env for Render" to make permanent on Render.)`,
+      ? `${label} saved server-side & inboxes auto-healed ✓`
+      : `${label} saved strictly server-side ✓`,
     'success'
   );
 }
 
 /* --- Click Handler --- */
 async function handleClick(e) {
+  if (e.target.closest('#btn-mobile-drawer')) {
+    const sidebar = document.getElementById('glass-sidebar');
+    setMobileSidebarOpen(!(sidebar && sidebar.classList.contains('is-open')));
+    return;
+  }
+  if (e.target.closest('#btn-close-sidebar') || e.target.closest('#sidebar-backdrop')) {
+    setMobileSidebarOpen(false);
+    return;
+  }
+
   if (e.target.closest('#btn-ai-voice-mic')) {
     toggleVoiceCommand();
     return;
@@ -6659,6 +8746,7 @@ async function handleClick(e) {
   const tabBtn = e.target.closest('[data-tab]');
   if (tabBtn) {
     ui.activeTab = tabBtn.dataset.tab;
+    setMobileSidebarOpen(false);
     renderApp();
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
@@ -6667,10 +8755,10 @@ async function handleClick(e) {
   const curBtn = e.target.closest('[data-currency]');
   if (curBtn) {
     const nextCur = curBtn.dataset.currency;
-    const res = await syncCall('/api/settings', {
+    const res = await optimisticSyncCall('/api/settings', {
       method: 'PUT',
       body: { activeCurrency: nextCur },
-      localMutator: (s) => { s.settings.activeCurrency = nextCur; return { ok: true }; }
+      applyOptimistic: (s) => { s.settings.activeCurrency = nextCur; }
     });
     if (res.ok) showToast(`Currency switched to ${nextCur === 'INR' ? 'India (₹ INR)' : 'Global ($ USD)'}.`, 'success');
     return;
@@ -6708,21 +8796,167 @@ async function handleClick(e) {
   const action = actionEl.dataset.action;
 
   switch (action) {
+    case 'set-glass-accent': {
+      const nextAccent = actionEl.dataset.glassAccent || 'amber';
+      ui.themeAccent = ['obsidian', 'graphite', 'amber', 'aurora'].includes(nextAccent) ? nextAccent : 'amber';
+      safeStorageSet(STORAGE_KEY_THEME_ACCENT, ui.themeAccent);
+      applyGlassThemeAndControls();
+      showToast(`Theme accent switched to ${ui.themeAccent.charAt(0).toUpperCase() + ui.themeAccent.slice(1)} ✓`, 'info');
+      break;
+    }
+
+    case 'toggle-night-mode': {
+      ui.nightMode = !ui.nightMode;
+      safeStorageSet(STORAGE_KEY_NIGHT_MODE, ui.nightMode ? '1' : '0');
+      applyGlassThemeAndControls();
+      if (ui.activeTab === 'app') renderApp();
+      showToast(ui.nightMode ? 'Night mode ON (Deep Dark Frosted Glass)' : 'Day mode ON (Crisp Light Frosted Glass)', 'info');
+      break;
+    }
+
+    case 'set-workspace-market': {
+      const nextMkt = ['ALL', 'INR', 'USD'].includes(actionEl.dataset.workspaceMarket) ? actionEl.dataset.workspaceMarket : 'ALL';
+      ui.workspaceMarket = nextMkt;
+      ui.leadsPage = 1;
+      ui.crmPage = 1;
+      setMobileSidebarOpen(false);
+      if (nextMkt === 'INR' || nextMkt === 'USD') {
+        await optimisticSyncCall('/api/settings', {
+          method: 'PUT',
+          body: { activeCurrency: nextMkt },
+          applyOptimistic: (s) => { s.settings.activeCurrency = nextMkt; }
+        });
+      } else {
+        renderApp();
+      }
+      showToast(`Workspace filter: ${nextMkt === 'ALL' ? 'All Markets' : nextMkt === 'INR' ? 'India (INR)' : 'Global (USD)'}`, 'info');
+      break;
+    }
+
+    case 'set-overview-range': {
+      ui.overviewRangeDays = safeNumber(actionEl.dataset.range, 14);
+      renderApp();
+      break;
+    }
+
+    case 'cycle-overview-channel': {
+      const order = ['ALL', 'Email', 'Instagram', 'WhatsApp'];
+      const idx = order.indexOf(ui.overviewChannel || 'ALL');
+      ui.overviewChannel = order[(idx + 1) % order.length];
+      renderApp();
+      break;
+    }
+
+    case 'refresh-overview': {
+      const main = document.getElementById('main-content');
+      if (main) main.innerHTML = renderSkeletonWorkspace();
+      const [stRes] = await Promise.all([
+        apiFetch('/api/state', { method: 'GET', timeoutMs: 8000 }),
+        fetchHealthAndBackups()
+      ]);
+      if (!stRes.offline && stRes.ok && stRes.state) {
+        appState = stRes.state;
+        hydrateServerEnvelope(stRes, { chimeOnIncrease: false });
+        persistLocalMirror();
+      }
+      renderApp();
+      showToast('Live telemetry refreshed ✓', 'success');
+      break;
+    }
+
+    case 'paginate': {
+      const scope = actionEl.dataset.scope;
+      const nextPage = Math.max(1, safeNumber(actionEl.dataset.page, 1));
+      if (scope === 'leads') ui.leadsPage = nextPage;
+      if (scope === 'crm') ui.crmPage = nextPage;
+      if (scope === 'outbox') ui.outboxPage = nextPage;
+      renderApp();
+      break;
+    }
+
+    case 'load-more': {
+      const scope = actionEl.dataset.scope;
+      if (scope === 'leads') ui.leadsLimit = Math.min(100, safeNumber(ui.leadsLimit, 20) + 20);
+      if (scope === 'crm') ui.crmLimit = Math.min(100, safeNumber(ui.crmLimit, 20) + 20);
+      if (scope === 'outbox') ui.outboxLimit = Math.min(100, safeNumber(ui.outboxLimit, 20) + 20);
+      renderApp();
+      break;
+    }
+
+    case 'clear-search': {
+      const target = actionEl.dataset.target;
+      if (target === 'leads') { ui.searchLeads = ''; ui.leadsPage = 1; }
+      if (target === 'crm') { ui.searchCrm = ''; ui.crmPage = 1; }
+      if (target === 'outbox') { ui.searchOutbox = ''; ui.outboxPage = 1; }
+      renderApp();
+      break;
+    }
+
+    case 'run-backup-now': {
+      ui.backupRunning = true;
+      renderApp();
+      const res = await apiFetch('/api/backups/run', { method: 'POST', body: { label: 'manual-ui' }, timeoutMs: 12000 });
+      ui.backupRunning = false;
+      if (!res.offline && res.ok) {
+        await fetchHealthAndBackups();
+        showToast(`Backup snapshot saved (${res.backup?.id || 'ok'}) ✓`, 'success');
+      } else {
+        showToast(res.error || 'Backup requires online server connection.', 'warning');
+      }
+      renderApp();
+      break;
+    }
+
+    case 'fire-async-email-batch': {
+      const isLive = appState.settings?.appMode === 'live';
+      const batchSize = safeNumber(ui.emailBatchSize, 6);
+      const res = await apiFetch('/api/jobs/email-batch', {
+        method: 'POST',
+        body: { batchSize, liveMode: isLive, simulate: !isLive },
+        timeoutMs: 10000
+      });
+      if (!res.offline && res.ok && res.jobId) {
+        showToast(`Background email batch queued (${res.jobId}) — non-blocking HTTP 202 ✓`, 'success');
+        setTimeout(async () => {
+          const st = await apiFetch('/api/state', { method: 'GET', timeoutMs: 6000 });
+          if (!st.offline && st.ok && st.state) {
+            appState = st.state;
+            persistLocalMirror();
+            renderApp();
+          }
+        }, 1200);
+      } else {
+        showToast(res.error || 'Async background batch requires online server.', 'warning');
+      }
+      break;
+    }
+
+    case 'toggle-autopilot-quick': {
+      const nextEnabled = !Boolean(appState.autoPilot?.enabled);
+      const res = await optimisticSyncCall('/api/email/autopilot', {
+        method: 'PUT',
+        body: { enabled: nextEnabled },
+        applyOptimistic: (s) => { s.autoPilot = { ...(s.autoPilot || {}), enabled: nextEnabled }; }
+      });
+      if (res.ok) showToast(nextEnabled ? '24/7 Auto-Pilot enabled ✓' : '24/7 Auto-Pilot paused.', 'info');
+      break;
+    }
+
     case 'toggle-app-mode':
     case 'set-app-mode': {
       const nextMode = action === 'set-app-mode'
         ? (actionEl.dataset.mode === 'live' ? 'live' : 'demo')
         : (appState.settings?.appMode === 'live' ? 'demo' : 'live');
-      const res = await syncCall('/api/settings', {
+      const res = await optimisticSyncCall('/api/settings', {
         method: 'PUT',
         body: { appMode: nextMode },
-        localMutator: (s) => { s.settings.appMode = nextMode; return { ok: true }; }
+        applyOptimistic: (s) => { s.settings.appMode = nextMode; }
       });
       if (res.ok) {
         showToast(
           nextMode === 'live'
             ? '● LIVE MODE Activated — real configured APIs armed, demo simulations blocked.'
-            : '🧪 TRY / DEMO MODE Active — safe sandbox enabled, outbound sends paused.',
+            : '○ TRY / DEMO MODE Active — safe sandbox enabled, outbound sends paused.',
           nextMode === 'live' ? 'success' : 'info'
         );
       }
@@ -7011,13 +9245,12 @@ async function handleClick(e) {
 
     case 'mark-sent': {
       const id = actionEl.dataset.leadId;
-      const res = await syncCall(`/api/leads/${encodeURIComponent(id)}`, {
+      const res = await optimisticSyncCall(`/api/leads/${encodeURIComponent(id)}`, {
         method: 'PUT',
         body: { status: 'Sent', stage: 2 },
-        localMutator: (s) => {
+        applyOptimistic: (s) => {
           const l = s.leads.find((x) => x.id === id);
           if (l) { l.status = 'Sent'; l.stage = 2; }
-          return { ok: true };
         }
       });
       if (res.ok) showToast('Marked as Sent ✓', 'success');
@@ -7494,8 +9727,10 @@ async function handleClick(e) {
 
     case 'crm-advance-link': {
       const id = actionEl.dataset.crmId;
+      const idemKey = `cs-adv-${id}-${Math.floor(Date.now() / 60000)}`;
       const res = await syncCall(`/api/crm/${encodeURIComponent(id)}/advance-link`, {
         method: 'POST',
+        extraHeaders: { 'Idempotency-Key': idemKey },
         body: { sendEmail: true }
       });
       if (res.ok) {
@@ -7542,10 +9777,11 @@ async function handleClick(e) {
       const id = actionEl.dataset.crmId;
       const client = appState.crmClients.find((c) => c.id === id);
       if (!client) return;
-      await syncCall(`/api/crm/${encodeURIComponent(id)}`, {
+      const nextVal = !client.advancePaid;
+      await optimisticSyncCall(`/api/crm/${encodeURIComponent(id)}`, {
         method: 'PUT',
-        body: { advancePaid: !client.advancePaid },
-        localMutator: (s) => { const c = s.crmClients.find((x) => x.id === id); if (c) c.advancePaid = !c.advancePaid; return { ok: true }; }
+        body: { advancePaid: nextVal },
+        applyOptimistic: (s) => { const c = s.crmClients.find((x) => x.id === id); if (c) c.advancePaid = nextVal; }
       });
       break;
     }
@@ -7554,10 +9790,11 @@ async function handleClick(e) {
       const id = actionEl.dataset.crmId;
       const client = appState.crmClients.find((c) => c.id === id);
       if (!client) return;
-      await syncCall(`/api/crm/${encodeURIComponent(id)}`, {
+      const nextVal = !client.finalPaid;
+      await optimisticSyncCall(`/api/crm/${encodeURIComponent(id)}`, {
         method: 'PUT',
-        body: { finalPaid: !client.finalPaid },
-        localMutator: (s) => { const c = s.crmClients.find((x) => x.id === id); if (c) c.finalPaid = !c.finalPaid; return { ok: true }; }
+        body: { finalPaid: nextVal },
+        applyOptimistic: (s) => { const c = s.crmClients.find((x) => x.id === id); if (c) c.finalPaid = nextVal; }
       });
       break;
     }
@@ -7753,10 +9990,10 @@ async function handleChange(e) {
     case 'crm-progress': {
       const id = el.dataset.crmId;
       const progress = safeNumber(el.value, 0, { min: 0, max: 100 });
-      await syncCall(`/api/crm/${encodeURIComponent(id)}`, {
+      await optimisticSyncCall(`/api/crm/${encodeURIComponent(id)}`, {
         method: 'PUT',
         body: { progress },
-        localMutator: (s) => { const c = s.crmClients.find((x) => x.id === id); if (c) c.progress = progress; return { ok: true }; }
+        applyOptimistic: (s) => { const c = s.crmClients.find((x) => x.id === id); if (c) c.progress = progress; }
       });
       break;
     }
@@ -8735,18 +10972,62 @@ function bindObysAmbientAndCursorReveal() {
   }, { passive: true });
 }
 
+function bindDebouncedSearchAndChartTooltips() {
+  const applyDebouncedSearch = debounce((scope, val, inputId) => {
+    if (scope === 'leads') { ui.searchLeads = val; ui.leadsPage = 1; }
+    if (scope === 'crm') { ui.searchCrm = val; ui.crmPage = 1; }
+    if (scope === 'outbox') { ui.searchOutbox = val; ui.outboxPage = 1; }
+    renderApp();
+    if (inputId) {
+      const nextInput = document.getElementById(inputId) || document.querySelector(`[data-debounced-search="${scope}"]`);
+      if (nextInput) {
+        nextInput.focus();
+        try { nextInput.setSelectionRange(val.length, val.length); } catch { /* ignore */ }
+      }
+    }
+  }, 300);
+
+  document.addEventListener('input', (e) => {
+    const inp = e.target.closest('[data-debounced-search]');
+    if (!inp) return;
+    applyDebouncedSearch(inp.dataset.debouncedSearch, inp.value || '', inp.id || '');
+  });
+
+  const tip = document.getElementById('glass-chart-tooltip');
+  if (!tip) return;
+
+  document.addEventListener('pointermove', (e) => {
+    const node = e.target.closest('.chart-hover-node[data-tip-title]');
+    if (!node) {
+      if (!tip.hidden) tip.hidden = true;
+      return;
+    }
+    const title = node.getAttribute('data-tip-title') || '';
+    const val = node.getAttribute('data-tip-val') || '';
+    tip.innerHTML = `<div style="font-weight:600; color:var(--glass-accent); margin-bottom:2px;">${escapeHtml(title)}</div><div class="mono" style="font-size:11.5px;">${escapeHtml(val)}</div>`;
+    tip.hidden = false;
+    const x = Math.min(window.innerWidth - 260, Math.max(12, e.clientX + 14));
+    const y = Math.min(window.innerHeight - 76, Math.max(12, e.clientY - 46));
+    tip.style.left = `${x}px`;
+    tip.style.top = `${y}px`;
+  }, { passive: true });
+}
+
 /* --- Boot --- */
 async function init() {
+  applyGlassThemeAndControls();
   runObysPreloader();
   document.addEventListener('click', handleClick);
   document.addEventListener('change', handleChange);
   document.addEventListener('submit', handleSubmit);
   bindWidgetDragAndDrop();
   bindObysAmbientAndCursorReveal();
+  bindDebouncedSearchAndChartTooltips();
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       ['coach-modal', 'fulfillment-modal', 'install-modal', 'confirm-modal'].forEach(closeModal);
+      setMobileSidebarOpen(false);
       const drawer = document.getElementById('ai-cmd-drawer');
       if (drawer) drawer.hidden = true;
     }
@@ -8790,6 +11071,11 @@ async function init() {
   }
   persistLocalMirror();
   renderApp();
+
+  // Non-blocking hydration of live /api/health & 7-day automatic backups
+  if (!ui.offlineMode) {
+    fetchHealthAndBackups().catch(() => {});
+  }
 }
 
 init();

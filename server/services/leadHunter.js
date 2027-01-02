@@ -605,15 +605,18 @@ export async function runLiveMarketResearch({ state, country = 'IN', niche = '',
  * Provider 1: Serper.dev Google Search API (2,500 FREE real Google searches).
  */
 async function searchViaSerper({ query, gl = 'in', num = 15, apiKey, fetchFn }) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9000);
   try {
-    const res = await fetchFn('https://google.serper.dev/search', {
-      method: 'POST',
-      headers: { 'X-API-KEY': apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ q: query, gl, num }),
-      signal: controller.signal
-    });
+    const { fetchWithTimeout } = await import('../lib/circuitBreaker.js');
+    const res = await fetchWithTimeout(
+      fetchFn,
+      'https://google.serper.dev/search',
+      {
+        method: 'POST',
+        headers: { 'X-API-KEY': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ q: query, gl, num })
+      },
+      { timeoutMs: 10000, vendor: 'serper' }
+    );
     if (!res.ok) {
       const errTxt = typeof res.text === 'function' ? (await res.text().catch(() => '')).slice(0, 120) : '';
       return { ok: false, error: `Serper HTTP ${res.status}${errTxt ? `: ${errTxt}` : ''}`, candidates: [] };
@@ -639,8 +642,6 @@ async function searchViaSerper({ query, gl = 'in', num = 15, apiKey, fetchFn }) 
     return { ok: true, rawCount: organic.length, candidates };
   } catch (err) {
     return { ok: false, error: err?.message || 'Serper request failed', candidates: [] };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -648,15 +649,18 @@ async function searchViaSerper({ query, gl = 'in', num = 15, apiKey, fetchFn }) 
  * Provider 2: Tavily Search API (1,000 FREE searches/month).
  */
 async function searchViaTavily({ query, apiKey, fetchFn }) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9000);
   try {
-    const res = await fetchFn('https://api.tavily.com/search', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ api_key: apiKey, query, max_results: 12, search_depth: 'basic' }),
-      signal: controller.signal
-    });
+    const { fetchWithTimeout } = await import('../lib/circuitBreaker.js');
+    const res = await fetchWithTimeout(
+      fetchFn,
+      'https://api.tavily.com/search',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ api_key: apiKey, query, max_results: 12, search_depth: 'basic' })
+      },
+      { timeoutMs: 10000, vendor: 'tavily' }
+    );
     if (!res.ok) return { ok: false, error: `Tavily HTTP ${res.status}`, candidates: [] };
     const data = await res.json();
     const results = Array.isArray(data?.results) ? data.results : [];
@@ -678,8 +682,6 @@ async function searchViaTavily({ query, apiKey, fetchFn }) {
     return { ok: true, rawCount: results.length, candidates };
   } catch (err) {
     return { ok: false, error: err?.message || 'Tavily request failed', candidates: [] };
-  } finally {
-    clearTimeout(timer);
   }
 }
 

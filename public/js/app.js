@@ -2,6 +2,7 @@ import {
   apiFetch,
   buildWhatsappPricingMenu,
   createLocalSeedState,
+  debounce,
   escapeHtml,
   exportCrmCsvString,
   findPlanOrFocus,
@@ -21,10 +22,13 @@ import {
   safeStorageSet,
   saveLocalApiKeys,
   saveLocalLayout,
+  SERVER_ONLY_SECRET_KEYS,
   STORAGE_KEY_GEMINI,
   STORAGE_KEY_GUIDE_HIDDEN,
   STORAGE_KEY_LAYOUT,
-  STORAGE_KEY_STATE
+  STORAGE_KEY_NIGHT_MODE,
+  STORAGE_KEY_STATE,
+  STORAGE_KEY_THEME_ACCENT
 } from './clientEngine.js';
 import {
   buildAppsScriptSnippet,
@@ -38,6 +42,8 @@ import {
   renderManualTab,
   renderPlansTab,
   renderReelsTab,
+  renderRevenueUsageTab,
+  renderSkeletonWorkspace,
   renderStatusRibbon,
   TAB_BACKDROPS
 } from './renderViews.js';
@@ -46,6 +52,23 @@ const ui = {
   activeTab: 'analytics',
   offlineMode: false,
   guideHidden: safeStorageGet(STORAGE_KEY_GUIDE_HIDDEN, '0') === '1',
+  themeAccent: safeStorageGet(STORAGE_KEY_THEME_ACCENT, 'amber') || 'amber',
+  nightMode: safeStorageGet(STORAGE_KEY_NIGHT_MODE, '1') !== '0',
+  workspaceMarket: 'ALL',
+  overviewRangeDays: 14,
+  overviewChannel: 'ALL',
+  searchLeads: '',
+  searchCrm: '',
+  searchOutbox: '',
+  leadsPage: 1,
+  leadsLimit: 20,
+  crmPage: 1,
+  crmLimit: 20,
+  outboxPage: 1,
+  outboxLimit: 20,
+  healthData: null,
+  backups: [],
+  backupRunning: false,
   showAddLeadForm: false,
   serverIntegrations: {},
   leadFilter: 'All',
@@ -472,12 +495,65 @@ function toggleVoiceCommand() {
   }
 }
 
+function setMobileSidebarOpen(open) {
+  const sidebar = document.getElementById('glass-sidebar');
+  const backdrop = document.getElementById('sidebar-backdrop');
+  const trigger = document.getElementById('btn-mobile-drawer');
+  const isOpen = Boolean(open);
+  if (sidebar) sidebar.classList.toggle('is-open', isOpen);
+  if (backdrop) backdrop.hidden = !isOpen;
+  if (trigger) trigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+}
+
+function applyGlassThemeAndControls() {
+  const validAccents = ['obsidian', 'graphite', 'amber', 'aurora'];
+  const accent = validAccents.includes(ui.themeAccent) ? ui.themeAccent : 'amber';
+  ui.themeAccent = accent;
+  for (const a of validAccents) {
+    document.body.classList.toggle(`theme-${a}`, a === accent);
+  }
+  document.body.classList.toggle('light-glass', !ui.nightMode);
+
+  document.querySelectorAll('[data-glass-accent]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.glassAccent === accent);
+  });
+
+  const nightToggle = document.getElementById('btn-night-mode-toggle');
+  if (nightToggle) {
+    nightToggle.classList.toggle('is-on', ui.nightMode);
+    nightToggle.setAttribute('aria-checked', ui.nightMode ? 'true' : 'false');
+  }
+
+  document.querySelectorAll('[data-workspace-market]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.workspaceMarket === ui.workspaceMarket);
+  });
+}
+
+async function fetchHealthAndBackups() {
+  const [hRes, bRes] = await Promise.all([
+    apiFetch('/api/health', { method: 'GET', timeoutMs: 6000 }),
+    apiFetch('/api/backups', { method: 'GET', timeoutMs: 6000 })
+  ]);
+  let changed = false;
+  if (!hRes.offline && hRes.ok) {
+    ui.healthData = hRes;
+    changed = true;
+  }
+  if (!bRes.offline && bRes.ok && Array.isArray(bRes.backups)) {
+    ui.backups = bRes.backups;
+    changed = true;
+  }
+  if (changed && appState) renderApp();
+}
+
 /* --- Master Render Loop --- */
 function renderApp() {
   if (!appState) return;
 
+  applyGlassThemeAndControls();
+
   const agencyTitle = document.getElementById('brand-agency-name');
-  if (agencyTitle) agencyTitle.textContent = (appState.settings?.agencyName || 'Content Studio').toUpperCase();
+  if (agencyTitle) agencyTitle.textContent = appState.settings?.agencyName || 'Content Studio';
 
   // Apply Density & Ambient Liquid Accent Classes
   const layout = normalizeLayoutConfig(appState.layoutConfig);
@@ -488,7 +564,7 @@ function renderApp() {
   document.body.classList.toggle('accent-minimal', layout.accentIntensity === 'minimal');
   document.body.classList.toggle('accent-normal', layout.accentIntensity === 'normal');
 
-  // Sync Top Header LIVE MODE vs TRY / DEMO Pill
+  // Sync Top/Sidebar LIVE MODE vs TRY / DEMO Pill
   const isLive = appState.settings?.appMode === 'live';
   const modeBtn = document.getElementById('btn-mode-toggle');
   const modeLabel = document.getElementById('mode-pill-label');
@@ -498,7 +574,7 @@ function renderApp() {
     modeBtn.setAttribute('aria-pressed', isLive ? 'true' : 'false');
   }
   if (modeLabel) {
-    modeLabel.textContent = isLive ? 'LIVE' : 'DRY / TRY';
+    modeLabel.textContent = isLive ? 'LIVE MODE' : 'TRY / DEMO';
   }
 
   const cur = appState.settings?.activeCurrency || 'INR';
@@ -522,6 +598,7 @@ function renderApp() {
   if (main) {
     switch (ui.activeTab) {
       case 'analytics': main.innerHTML = renderAnalyticsTab(appState, ui); break;
+      case 'revenue': main.innerHTML = renderRevenueUsageTab(appState, ui); break;
       case 'manual': main.innerHTML = renderManualTab(appState, ui); break;
       case 'global': main.innerHTML = renderGlobalTab(appState, ui); break;
       case 'api': main.innerHTML = renderApiTab(appState, ui); break;
@@ -556,12 +633,12 @@ function renderApp() {
   observeObysReveals({ isTabChange });
 }
 
-async function syncCall(path, { method = 'POST', body = {}, includeGeminiKey = false, localMutator = null } = {}) {
-  let res = await apiFetch(path, { method, body, includeGeminiKey });
+async function syncCall(path, { method = 'POST', body = {}, includeGeminiKey = false, extraHeaders = {}, localMutator = null } = {}) {
+  let res = await apiFetch(path, { method, body, includeGeminiKey, extraHeaders });
   // Smoothly recover from brief Render restart 502/503/504 hiccups with one automatic retry
   if (!res.offline && !res.ok && [502, 503, 504].includes(Number(res.status))) {
     await new Promise((r) => setTimeout(r, 1400));
-    res = await apiFetch(path, { method, body, includeGeminiKey });
+    res = await apiFetch(path, { method, body, includeGeminiKey, extraHeaders });
   }
   if (!res.offline) {
     ui.offlineMode = false;
@@ -589,6 +666,40 @@ async function syncCall(path, { method = 'POST', body = {}, includeGeminiKey = f
     return localRes || { ok: true, state: appState };
   }
   return { ok: false, error: 'Offline mode active.' };
+}
+
+/**
+ * Point 6: Optimistic UI helper — updates screen immediately on click/slide
+ * and automatically rolls back to the exact prior snapshot with error toast on API failure.
+ */
+async function optimisticSyncCall(path, { method = 'PUT', body = {}, applyOptimistic, extraHeaders = {} } = {}) {
+  const snapshot = appState ? JSON.parse(JSON.stringify(appState)) : null;
+  if (typeof applyOptimistic === 'function' && appState) {
+    applyOptimistic(appState);
+    persistLocalMirror();
+    renderApp();
+  }
+  const res = await apiFetch(path, { method, body, extraHeaders });
+  if (!res.offline) {
+    ui.offlineMode = false;
+    if (res.ok && res.state) {
+      appState = res.state;
+      hydrateServerEnvelope(res);
+      persistLocalMirror();
+      renderApp();
+      return res;
+    }
+    // Roll back cleanly to exact pre-mutation state on server rejection
+    if (snapshot) {
+      appState = snapshot;
+      persistLocalMirror();
+      renderApp();
+    }
+    showToast(res.error || 'Update failed — rolled back automatically.', 'error');
+    return res;
+  }
+  ui.offlineMode = true;
+  return { ok: true, offline: true, state: appState };
 }
 
 function localNormalizeInboxes(inboxes) {
@@ -764,7 +875,9 @@ async function triggerCoachGeneration() {
 
 async function saveRuntimeKeys(partial, label) {
   const localSafe = { ...(partial || {}) };
-  delete localSafe.CASHFREE_SECRET_KEY;
+  for (const secKey of SERVER_ONLY_SECRET_KEYS) {
+    delete localSafe[secKey];
+  }
   saveLocalApiKeys(localSafe);
   const nonEmptyPayload = {};
   for (const [k, v] of Object.entries(partial || {})) {
@@ -781,14 +894,24 @@ async function saveRuntimeKeys(partial, label) {
   renderApp();
   showToast(
     res.autoHealed
-      ? `${label} saved & inboxes auto-healed ✓`
-      : `${label} saved! (Click "Copy Env for Render" to make permanent on Render.)`,
+      ? `${label} saved server-side & inboxes auto-healed ✓`
+      : `${label} saved strictly server-side ✓`,
     'success'
   );
 }
 
 /* --- Click Handler --- */
 async function handleClick(e) {
+  if (e.target.closest('#btn-mobile-drawer')) {
+    const sidebar = document.getElementById('glass-sidebar');
+    setMobileSidebarOpen(!(sidebar && sidebar.classList.contains('is-open')));
+    return;
+  }
+  if (e.target.closest('#btn-close-sidebar') || e.target.closest('#sidebar-backdrop')) {
+    setMobileSidebarOpen(false);
+    return;
+  }
+
   if (e.target.closest('#btn-ai-voice-mic')) {
     toggleVoiceCommand();
     return;
@@ -828,6 +951,7 @@ async function handleClick(e) {
   const tabBtn = e.target.closest('[data-tab]');
   if (tabBtn) {
     ui.activeTab = tabBtn.dataset.tab;
+    setMobileSidebarOpen(false);
     renderApp();
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
@@ -836,10 +960,10 @@ async function handleClick(e) {
   const curBtn = e.target.closest('[data-currency]');
   if (curBtn) {
     const nextCur = curBtn.dataset.currency;
-    const res = await syncCall('/api/settings', {
+    const res = await optimisticSyncCall('/api/settings', {
       method: 'PUT',
       body: { activeCurrency: nextCur },
-      localMutator: (s) => { s.settings.activeCurrency = nextCur; return { ok: true }; }
+      applyOptimistic: (s) => { s.settings.activeCurrency = nextCur; }
     });
     if (res.ok) showToast(`Currency switched to ${nextCur === 'INR' ? 'India (₹ INR)' : 'Global ($ USD)'}.`, 'success');
     return;
@@ -877,21 +1001,167 @@ async function handleClick(e) {
   const action = actionEl.dataset.action;
 
   switch (action) {
+    case 'set-glass-accent': {
+      const nextAccent = actionEl.dataset.glassAccent || 'amber';
+      ui.themeAccent = ['obsidian', 'graphite', 'amber', 'aurora'].includes(nextAccent) ? nextAccent : 'amber';
+      safeStorageSet(STORAGE_KEY_THEME_ACCENT, ui.themeAccent);
+      applyGlassThemeAndControls();
+      showToast(`Theme accent switched to ${ui.themeAccent.charAt(0).toUpperCase() + ui.themeAccent.slice(1)} ✓`, 'info');
+      break;
+    }
+
+    case 'toggle-night-mode': {
+      ui.nightMode = !ui.nightMode;
+      safeStorageSet(STORAGE_KEY_NIGHT_MODE, ui.nightMode ? '1' : '0');
+      applyGlassThemeAndControls();
+      if (ui.activeTab === 'app') renderApp();
+      showToast(ui.nightMode ? 'Night mode ON (Deep Dark Frosted Glass)' : 'Day mode ON (Crisp Light Frosted Glass)', 'info');
+      break;
+    }
+
+    case 'set-workspace-market': {
+      const nextMkt = ['ALL', 'INR', 'USD'].includes(actionEl.dataset.workspaceMarket) ? actionEl.dataset.workspaceMarket : 'ALL';
+      ui.workspaceMarket = nextMkt;
+      ui.leadsPage = 1;
+      ui.crmPage = 1;
+      setMobileSidebarOpen(false);
+      if (nextMkt === 'INR' || nextMkt === 'USD') {
+        await optimisticSyncCall('/api/settings', {
+          method: 'PUT',
+          body: { activeCurrency: nextMkt },
+          applyOptimistic: (s) => { s.settings.activeCurrency = nextMkt; }
+        });
+      } else {
+        renderApp();
+      }
+      showToast(`Workspace filter: ${nextMkt === 'ALL' ? 'All Markets' : nextMkt === 'INR' ? 'India (INR)' : 'Global (USD)'}`, 'info');
+      break;
+    }
+
+    case 'set-overview-range': {
+      ui.overviewRangeDays = safeNumber(actionEl.dataset.range, 14);
+      renderApp();
+      break;
+    }
+
+    case 'cycle-overview-channel': {
+      const order = ['ALL', 'Email', 'Instagram', 'WhatsApp'];
+      const idx = order.indexOf(ui.overviewChannel || 'ALL');
+      ui.overviewChannel = order[(idx + 1) % order.length];
+      renderApp();
+      break;
+    }
+
+    case 'refresh-overview': {
+      const main = document.getElementById('main-content');
+      if (main) main.innerHTML = renderSkeletonWorkspace();
+      const [stRes] = await Promise.all([
+        apiFetch('/api/state', { method: 'GET', timeoutMs: 8000 }),
+        fetchHealthAndBackups()
+      ]);
+      if (!stRes.offline && stRes.ok && stRes.state) {
+        appState = stRes.state;
+        hydrateServerEnvelope(stRes, { chimeOnIncrease: false });
+        persistLocalMirror();
+      }
+      renderApp();
+      showToast('Live telemetry refreshed ✓', 'success');
+      break;
+    }
+
+    case 'paginate': {
+      const scope = actionEl.dataset.scope;
+      const nextPage = Math.max(1, safeNumber(actionEl.dataset.page, 1));
+      if (scope === 'leads') ui.leadsPage = nextPage;
+      if (scope === 'crm') ui.crmPage = nextPage;
+      if (scope === 'outbox') ui.outboxPage = nextPage;
+      renderApp();
+      break;
+    }
+
+    case 'load-more': {
+      const scope = actionEl.dataset.scope;
+      if (scope === 'leads') ui.leadsLimit = Math.min(100, safeNumber(ui.leadsLimit, 20) + 20);
+      if (scope === 'crm') ui.crmLimit = Math.min(100, safeNumber(ui.crmLimit, 20) + 20);
+      if (scope === 'outbox') ui.outboxLimit = Math.min(100, safeNumber(ui.outboxLimit, 20) + 20);
+      renderApp();
+      break;
+    }
+
+    case 'clear-search': {
+      const target = actionEl.dataset.target;
+      if (target === 'leads') { ui.searchLeads = ''; ui.leadsPage = 1; }
+      if (target === 'crm') { ui.searchCrm = ''; ui.crmPage = 1; }
+      if (target === 'outbox') { ui.searchOutbox = ''; ui.outboxPage = 1; }
+      renderApp();
+      break;
+    }
+
+    case 'run-backup-now': {
+      ui.backupRunning = true;
+      renderApp();
+      const res = await apiFetch('/api/backups/run', { method: 'POST', body: { label: 'manual-ui' }, timeoutMs: 12000 });
+      ui.backupRunning = false;
+      if (!res.offline && res.ok) {
+        await fetchHealthAndBackups();
+        showToast(`Backup snapshot saved (${res.backup?.id || 'ok'}) ✓`, 'success');
+      } else {
+        showToast(res.error || 'Backup requires online server connection.', 'warning');
+      }
+      renderApp();
+      break;
+    }
+
+    case 'fire-async-email-batch': {
+      const isLive = appState.settings?.appMode === 'live';
+      const batchSize = safeNumber(ui.emailBatchSize, 6);
+      const res = await apiFetch('/api/jobs/email-batch', {
+        method: 'POST',
+        body: { batchSize, liveMode: isLive, simulate: !isLive },
+        timeoutMs: 10000
+      });
+      if (!res.offline && res.ok && res.jobId) {
+        showToast(`Background email batch queued (${res.jobId}) — non-blocking HTTP 202 ✓`, 'success');
+        setTimeout(async () => {
+          const st = await apiFetch('/api/state', { method: 'GET', timeoutMs: 6000 });
+          if (!st.offline && st.ok && st.state) {
+            appState = st.state;
+            persistLocalMirror();
+            renderApp();
+          }
+        }, 1200);
+      } else {
+        showToast(res.error || 'Async background batch requires online server.', 'warning');
+      }
+      break;
+    }
+
+    case 'toggle-autopilot-quick': {
+      const nextEnabled = !Boolean(appState.autoPilot?.enabled);
+      const res = await optimisticSyncCall('/api/email/autopilot', {
+        method: 'PUT',
+        body: { enabled: nextEnabled },
+        applyOptimistic: (s) => { s.autoPilot = { ...(s.autoPilot || {}), enabled: nextEnabled }; }
+      });
+      if (res.ok) showToast(nextEnabled ? '24/7 Auto-Pilot enabled ✓' : '24/7 Auto-Pilot paused.', 'info');
+      break;
+    }
+
     case 'toggle-app-mode':
     case 'set-app-mode': {
       const nextMode = action === 'set-app-mode'
         ? (actionEl.dataset.mode === 'live' ? 'live' : 'demo')
         : (appState.settings?.appMode === 'live' ? 'demo' : 'live');
-      const res = await syncCall('/api/settings', {
+      const res = await optimisticSyncCall('/api/settings', {
         method: 'PUT',
         body: { appMode: nextMode },
-        localMutator: (s) => { s.settings.appMode = nextMode; return { ok: true }; }
+        applyOptimistic: (s) => { s.settings.appMode = nextMode; }
       });
       if (res.ok) {
         showToast(
           nextMode === 'live'
             ? '● LIVE MODE Activated — real configured APIs armed, demo simulations blocked.'
-            : '🧪 TRY / DEMO MODE Active — safe sandbox enabled, outbound sends paused.',
+            : '○ TRY / DEMO MODE Active — safe sandbox enabled, outbound sends paused.',
           nextMode === 'live' ? 'success' : 'info'
         );
       }
@@ -1180,13 +1450,12 @@ async function handleClick(e) {
 
     case 'mark-sent': {
       const id = actionEl.dataset.leadId;
-      const res = await syncCall(`/api/leads/${encodeURIComponent(id)}`, {
+      const res = await optimisticSyncCall(`/api/leads/${encodeURIComponent(id)}`, {
         method: 'PUT',
         body: { status: 'Sent', stage: 2 },
-        localMutator: (s) => {
+        applyOptimistic: (s) => {
           const l = s.leads.find((x) => x.id === id);
           if (l) { l.status = 'Sent'; l.stage = 2; }
-          return { ok: true };
         }
       });
       if (res.ok) showToast('Marked as Sent ✓', 'success');
@@ -1663,8 +1932,10 @@ async function handleClick(e) {
 
     case 'crm-advance-link': {
       const id = actionEl.dataset.crmId;
+      const idemKey = `cs-adv-${id}-${Math.floor(Date.now() / 60000)}`;
       const res = await syncCall(`/api/crm/${encodeURIComponent(id)}/advance-link`, {
         method: 'POST',
+        extraHeaders: { 'Idempotency-Key': idemKey },
         body: { sendEmail: true }
       });
       if (res.ok) {
@@ -1711,10 +1982,11 @@ async function handleClick(e) {
       const id = actionEl.dataset.crmId;
       const client = appState.crmClients.find((c) => c.id === id);
       if (!client) return;
-      await syncCall(`/api/crm/${encodeURIComponent(id)}`, {
+      const nextVal = !client.advancePaid;
+      await optimisticSyncCall(`/api/crm/${encodeURIComponent(id)}`, {
         method: 'PUT',
-        body: { advancePaid: !client.advancePaid },
-        localMutator: (s) => { const c = s.crmClients.find((x) => x.id === id); if (c) c.advancePaid = !c.advancePaid; return { ok: true }; }
+        body: { advancePaid: nextVal },
+        applyOptimistic: (s) => { const c = s.crmClients.find((x) => x.id === id); if (c) c.advancePaid = nextVal; }
       });
       break;
     }
@@ -1723,10 +1995,11 @@ async function handleClick(e) {
       const id = actionEl.dataset.crmId;
       const client = appState.crmClients.find((c) => c.id === id);
       if (!client) return;
-      await syncCall(`/api/crm/${encodeURIComponent(id)}`, {
+      const nextVal = !client.finalPaid;
+      await optimisticSyncCall(`/api/crm/${encodeURIComponent(id)}`, {
         method: 'PUT',
-        body: { finalPaid: !client.finalPaid },
-        localMutator: (s) => { const c = s.crmClients.find((x) => x.id === id); if (c) c.finalPaid = !c.finalPaid; return { ok: true }; }
+        body: { finalPaid: nextVal },
+        applyOptimistic: (s) => { const c = s.crmClients.find((x) => x.id === id); if (c) c.finalPaid = nextVal; }
       });
       break;
     }
@@ -1922,10 +2195,10 @@ async function handleChange(e) {
     case 'crm-progress': {
       const id = el.dataset.crmId;
       const progress = safeNumber(el.value, 0, { min: 0, max: 100 });
-      await syncCall(`/api/crm/${encodeURIComponent(id)}`, {
+      await optimisticSyncCall(`/api/crm/${encodeURIComponent(id)}`, {
         method: 'PUT',
         body: { progress },
-        localMutator: (s) => { const c = s.crmClients.find((x) => x.id === id); if (c) c.progress = progress; return { ok: true }; }
+        applyOptimistic: (s) => { const c = s.crmClients.find((x) => x.id === id); if (c) c.progress = progress; }
       });
       break;
     }
@@ -2904,18 +3177,62 @@ function bindObysAmbientAndCursorReveal() {
   }, { passive: true });
 }
 
+function bindDebouncedSearchAndChartTooltips() {
+  const applyDebouncedSearch = debounce((scope, val, inputId) => {
+    if (scope === 'leads') { ui.searchLeads = val; ui.leadsPage = 1; }
+    if (scope === 'crm') { ui.searchCrm = val; ui.crmPage = 1; }
+    if (scope === 'outbox') { ui.searchOutbox = val; ui.outboxPage = 1; }
+    renderApp();
+    if (inputId) {
+      const nextInput = document.getElementById(inputId) || document.querySelector(`[data-debounced-search="${scope}"]`);
+      if (nextInput) {
+        nextInput.focus();
+        try { nextInput.setSelectionRange(val.length, val.length); } catch { /* ignore */ }
+      }
+    }
+  }, 300);
+
+  document.addEventListener('input', (e) => {
+    const inp = e.target.closest('[data-debounced-search]');
+    if (!inp) return;
+    applyDebouncedSearch(inp.dataset.debouncedSearch, inp.value || '', inp.id || '');
+  });
+
+  const tip = document.getElementById('glass-chart-tooltip');
+  if (!tip) return;
+
+  document.addEventListener('pointermove', (e) => {
+    const node = e.target.closest('.chart-hover-node[data-tip-title]');
+    if (!node) {
+      if (!tip.hidden) tip.hidden = true;
+      return;
+    }
+    const title = node.getAttribute('data-tip-title') || '';
+    const val = node.getAttribute('data-tip-val') || '';
+    tip.innerHTML = `<div style="font-weight:600; color:var(--glass-accent); margin-bottom:2px;">${escapeHtml(title)}</div><div class="mono" style="font-size:11.5px;">${escapeHtml(val)}</div>`;
+    tip.hidden = false;
+    const x = Math.min(window.innerWidth - 260, Math.max(12, e.clientX + 14));
+    const y = Math.min(window.innerHeight - 76, Math.max(12, e.clientY - 46));
+    tip.style.left = `${x}px`;
+    tip.style.top = `${y}px`;
+  }, { passive: true });
+}
+
 /* --- Boot --- */
 async function init() {
+  applyGlassThemeAndControls();
   runObysPreloader();
   document.addEventListener('click', handleClick);
   document.addEventListener('change', handleChange);
   document.addEventListener('submit', handleSubmit);
   bindWidgetDragAndDrop();
   bindObysAmbientAndCursorReveal();
+  bindDebouncedSearchAndChartTooltips();
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       ['coach-modal', 'fulfillment-modal', 'install-modal', 'confirm-modal'].forEach(closeModal);
+      setMobileSidebarOpen(false);
       const drawer = document.getElementById('ai-cmd-drawer');
       if (drawer) drawer.hidden = true;
     }
@@ -2959,6 +3276,11 @@ async function init() {
   }
   persistLocalMirror();
   renderApp();
+
+  // Non-blocking hydration of live /api/health & 7-day automatic backups
+  if (!ui.offlineMode) {
+    fetchHealthAndBackups().catch(() => {});
+  }
 }
 
 init();

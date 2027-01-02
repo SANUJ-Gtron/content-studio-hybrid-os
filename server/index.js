@@ -1,6 +1,7 @@
 import { loadEnv } from './config/env.js';
 import { createApp } from './app.js';
 import { runAutoPilotCycle } from './services/emailRotation.js';
+import { createBackupSnapshot } from './services/supabaseBackup.js';
 
 const env = loadEnv();
 const app = createApp({ env });
@@ -36,6 +37,19 @@ const schedulerTimer = setInterval(async () => {
 }, 60 * 1000);
 schedulerTimer.unref?.();
 
+// Daily Automatic Backup Snapshot Job (7-day rolling retention in Supabase + local metadata)
+const backupTimer = setInterval(async () => {
+  try {
+    const res = await createBackupSnapshot({ store: app.locals.store, env, trigger: 'scheduled_daily' });
+    if (res?.ok) {
+      console.log(`[Backup] Automatic snapshot ${res.backup.id} stored (${res.backup.storage}, ${res.backup.sizeBytes} bytes).`);
+    }
+  } catch (err) {
+    console.error('[Backup] Scheduled snapshot error:', err?.message || err);
+  }
+}, 24 * 60 * 60 * 1000);
+backupTimer.unref?.();
+
 const host = '0.0.0.0';
 const server = app.listen(env.PORT, host, () => {
   console.log(`Content Studio — Hybrid OS running on http://localhost:${env.PORT} (${env.NODE_ENV})`);
@@ -47,5 +61,6 @@ process.on('unhandledRejection', (reason) => {
 
 process.on('SIGTERM', () => {
   clearInterval(schedulerTimer);
+  clearInterval(backupTimer);
   server.close(() => process.exit(0));
 });

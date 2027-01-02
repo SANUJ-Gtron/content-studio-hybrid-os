@@ -171,13 +171,18 @@ export async function deliverEmailWithRelayFailover({
               contentBase64: a.contentBase64
             }));
           }
-          const res = await fetchFn(env.GAS_EMAIL_RELAY_URL, {
-            method: 'POST',
-            redirect: 'follow',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(gasPayload),
-            signal: controller.signal
-          });
+          const { fetchWithTimeout } = await import('../lib/circuitBreaker.js');
+          const res = await fetchWithTimeout(
+            fetchFn,
+            env.GAS_EMAIL_RELAY_URL,
+            {
+              method: 'POST',
+              redirect: 'follow',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(gasPayload)
+            },
+            { timeoutMs: 12000, vendor: 'email_relay' }
+          );
           const { text, json } = await safeReadResponsePayload(res);
           lastStatus = res.status;
           lastText = text;
@@ -213,9 +218,8 @@ export async function deliverEmailWithRelayFailover({
 
     // 2. Brevo Transactional HTTPS API (Port 443)
     if (transport === 'brevo_api' && env.BREVO_API_KEY && typeof fetchFn === 'function') {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 14000);
       try {
+        const { fetchWithTimeout } = await import('../lib/circuitBreaker.js');
         const brevoPayload = {
           sender: { name: fromName, email: fromEmail },
           to: [{ email: toEmail }],
@@ -228,15 +232,19 @@ export async function deliverEmailWithRelayFailover({
             content: a.contentBase64
           }));
         }
-        const res = await fetchFn('https://api.brevo.com/v3/smtp/email', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'api-key': env.BREVO_API_KEY
+        const res = await fetchWithTimeout(
+          fetchFn,
+          'https://api.brevo.com/v3/smtp/email',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'api-key': env.BREVO_API_KEY
+            },
+            body: JSON.stringify(brevoPayload)
           },
-          body: JSON.stringify(brevoPayload),
-          signal: controller.signal
-        });
+          { timeoutMs: 12000, vendor: 'email_relay' }
+        );
         const { text, json } = await safeReadResponsePayload(res);
         if (res.ok) {
           return {
@@ -251,16 +259,13 @@ export async function deliverEmailWithRelayFailover({
         errors.push(`Brevo HTTP ${res.status}${detail ? ` (${detail})` : ''}`);
       } catch (err) {
         errors.push(`Brevo error: ${err.message}`);
-      } finally {
-        clearTimeout(timer);
       }
     }
 
     // 3. Resend HTTPS API (Port 443)
     if (transport === 'resend_api' && env.RESEND_API_KEY && typeof fetchFn === 'function') {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 14000);
       try {
+        const { fetchWithTimeout } = await import('../lib/circuitBreaker.js');
         const resendPayload = {
           from: `${fromName} <${fromEmail}>`,
           to: [toEmail],
@@ -273,15 +278,19 @@ export async function deliverEmailWithRelayFailover({
             content: a.contentBase64
           }));
         }
-        const res = await fetchFn('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${env.RESEND_API_KEY}`
+        const res = await fetchWithTimeout(
+          fetchFn,
+          'https://api.resend.com/emails',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${env.RESEND_API_KEY}`
+            },
+            body: JSON.stringify(resendPayload)
           },
-          body: JSON.stringify(resendPayload),
-          signal: controller.signal
-        });
+          { timeoutMs: 12000, vendor: 'email_relay' }
+        );
         const { text, json } = await safeReadResponsePayload(res);
         if (res.ok) {
           return {
@@ -296,8 +305,6 @@ export async function deliverEmailWithRelayFailover({
         errors.push(`Resend HTTP ${res.status}${detail ? ` (${detail})` : ''}`);
       } catch (err) {
         errors.push(`Resend error: ${err.message}`);
-      } finally {
-        clearTimeout(timer);
       }
     }
 

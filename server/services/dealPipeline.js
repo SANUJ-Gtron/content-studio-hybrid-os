@@ -4,6 +4,7 @@ import { findPlanOrFocus, formatMoney, generateCoachReply } from './aiCoach.js';
 import { recordDealWon } from './crmService.js';
 import { deliverEmailWithRelayFailover, normalizeInboxStatuses } from './emailRotation.js';
 import { runServiceFulfillmentAgent } from './fulfillmentAgent.js';
+import { fetchWithTimeout } from '../lib/circuitBreaker.js';
 import { createCashfreePaymentLink } from './cashfreeService.js';
 
 /**
@@ -64,29 +65,29 @@ export async function sendOfficialWhatsAppReply({ toPhone, text, env = {}, fetch
   if (!token || !phoneId || !cleanTo || typeof fetchFn !== 'function') {
     return { ok: false, skipped: true, reason: 'META_WA_NOT_CONFIGURED' };
   }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9000);
   try {
-    const res = await fetchFn(`https://graph.facebook.com/v21.0/${encodeURIComponent(phoneId)}/messages`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json'
+    const res = await fetchWithTimeout(
+      fetchFn,
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneId)}/messages`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: cleanTo,
+          type: 'text',
+          text: { body: String(text || '').slice(0, 1024) }
+        })
       },
-      body: JSON.stringify({
-        messaging_product: 'whatsapp',
-        to: cleanTo,
-        type: 'text',
-        text: { body: String(text || '').slice(0, 1024) }
-      }),
-      signal: controller.signal
-    });
+      { timeoutMs: 10000, vendor: 'meta_graph' }
+    );
     const json = await res.json().catch(() => null);
     return { ok: res.ok, status: res.status, messageId: json?.messages?.[0]?.id || '', error: res.ok ? '' : (json?.error?.message || `HTTP ${res.status}`) };
   } catch (err) {
     return { ok: false, error: err?.message || 'WhatsApp Cloud API request failed' };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -98,24 +99,24 @@ export async function sendOfficialInstagramReply({ commentId = '', recipientId =
   if (!token || (!commentId && !recipientId) || typeof fetchFn !== 'function') {
     return { ok: false, skipped: true, reason: 'META_IG_NOT_CONFIGURED' };
   }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9000);
   try {
     const body = commentId
       ? { recipient: { comment_id: String(commentId) }, message: { text: String(text || '').slice(0, 950) } }
       : { recipient: { id: String(recipientId) }, message: { text: String(text || '').slice(0, 950) } };
-    const res = await fetchFn(`https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(token)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: controller.signal
-    });
+    const res = await fetchWithTimeout(
+      fetchFn,
+      `https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(token)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      },
+      { timeoutMs: 10000, vendor: 'meta_graph' }
+    );
     const json = await res.json().catch(() => null);
     return { ok: res.ok, status: res.status, messageId: json?.message_id || '', error: res.ok ? '' : (json?.error?.message || `HTTP ${res.status}`) };
   } catch (err) {
     return { ok: false, error: err?.message || 'Instagram Graph API request failed' };
-  } finally {
-    clearTimeout(timer);
   }
 }
 

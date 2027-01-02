@@ -161,8 +161,40 @@ export class StateStore {
       parallelHunts: Array.isArray(existing.parallelHunts) && existing.parallelHunts.length > 0
         ? existing.parallelHunts
         : defaults.parallelHunts,
-      generationJobs: Array.isArray(existing.generationJobs) ? existing.generationJobs : []
+      generationJobs: Array.isArray(existing.generationJobs) ? existing.generationJobs : [],
+      backups: Array.isArray(existing.backups) ? existing.backups : []
     };
+  }
+
+  validateSchema() {
+    const s = this.state;
+    const ok = Boolean(
+      s &&
+      typeof s === 'object' &&
+      s.settings &&
+      Array.isArray(s.plans) &&
+      s.plans.length > 0 &&
+      Array.isArray(s.leads) &&
+      Array.isArray(s.crmClients) &&
+      Array.isArray(s.inboxes)
+    );
+    if (!ok) {
+      this.state = this._hydrateMissingKeys(s || {});
+      return { ok: true, recovered: true };
+    }
+    return { ok: true, recovered: false };
+  }
+
+  onWrite(listener) {
+    if (!this._writeListeners) this._writeListeners = new Set();
+    if (typeof listener === 'function') this._writeListeners.add(listener);
+  }
+
+  _notifyWriteListeners() {
+    if (!this._writeListeners) return;
+    for (const fn of this._writeListeners) {
+      try { fn(this.state); } catch { /* never block store writes */ }
+    }
   }
 
   _persistLocal(nextState) {
@@ -181,6 +213,7 @@ export class StateStore {
   _persist(nextState) {
     this._persistLocal(nextState);
     this._scheduleRemoteSync();
+    this._notifyWriteListeners();
   }
 
   getState() {

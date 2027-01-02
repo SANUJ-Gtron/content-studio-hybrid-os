@@ -49,11 +49,23 @@ services:
         sync: false
       - key: RESEND_API_KEY
         sync: false
-      - key: RAZORPAY_KEY_ID
+      - key: SUPABASE_URL
         sync: false
-      - key: RAZORPAY_KEY_SECRET
+      - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
-      - key: RAZORPAY_WEBHOOK_SECRET
+      - key: AUTH_SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      - key: CASHFREE_APP_ID
+        sync: false
+      - key: CASHFREE_SECRET_KEY
+        sync: false
+      - key: CASHFREE_ENV
+        value: "SANDBOX"
+      - key: CASHFREE_API_VERSION
+        value: "2026-01-01"
+      - key: CASHFREE_PAYMENT_LINK_BASE
         sync: false
       - key: STRIPE_PAYMENT_LINK_URL
         sync: false

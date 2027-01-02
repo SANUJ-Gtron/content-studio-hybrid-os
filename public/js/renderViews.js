@@ -19,11 +19,13 @@ import {
   safeNumber
 } from './clientEngine.js';
 import {
+  renderChannelAndPlanSplitWidget,
   renderEditorialHeroSvg,
   renderInboxHealthChart,
   renderOutreachFunnelChart,
   renderPlanMixDonutChart,
   renderRevenueTrendChart,
+  renderStackedChannelUsageChart,
   renderVelocityGaugeWidget
 } from './charts.js';
 
@@ -32,21 +34,46 @@ const MARKET_FLAGS = { IN: '🇮🇳', US: '🇺🇸', UK: '🇬🇧', UAE: '�
 function statusBadgeClass(status) {
   switch (status) {
     case 'Closed Won':
+    case 'PAID':
     case 'SENDING NOW':
     case 'ACTIVE':
     case 'RUNNING':
+    case 'Healthy':
       return 'badge-green';
     case 'Negotiating':
     case 'STANDBY QUEUE':
     case 'Sent':
+    case 'Warning':
       return 'badge-amber';
     case 'CAP HIT · COOLDOWN':
+    case 'CAP HIT':
     case 'CIRCUIT OPEN':
     case 'PAUSED':
       return 'badge-red';
     default:
       return 'badge-gold';
   }
+}
+
+export function renderSkeletonWorkspace() {
+  return `
+    <div class="skeleton-stage" aria-busy="true" aria-label="Refreshing workspace">
+      <div class="skeleton-header">
+        <div class="skeleton-bar skeleton-shimmer" style="width:220px; height:28px;"></div>
+        <div class="skeleton-bar skeleton-shimmer" style="width:280px; height:36px; border-radius:999px;"></div>
+      </div>
+      <div class="grid-4 mt-sm">
+        <div class="skeleton-card skeleton-shimmer" style="height:106px;"></div>
+        <div class="skeleton-card skeleton-shimmer" style="height:106px;"></div>
+        <div class="skeleton-card skeleton-shimmer" style="height:106px;"></div>
+        <div class="skeleton-card skeleton-shimmer" style="height:106px;"></div>
+      </div>
+      <div class="glass-split-8-4 mt-sm">
+        <div class="skeleton-card skeleton-shimmer" style="height:265px;"></div>
+        <div class="skeleton-card skeleton-shimmer" style="height:265px;"></div>
+      </div>
+    </div>
+  `;
 }
 
 function getAppOrigin() {
@@ -99,16 +126,17 @@ function watchClientReplies() {
 }`;
 }
 
-/* Per-tab full-bleed editorial studio backdrop map (exported for app.js ambient stage) */
+/* Per-tab full-bleed studio backdrop map (exported for app.js ambient stage) */
 export const TAB_BACKDROPS = {
   analytics: { img: '/images/obys-hero-studio.jpg', label: '01 / OVERVIEW' },
-  manual: { img: '/images/obys-editorial-desk.jpg', label: '02 / OUTREACH' },
-  global: { img: '/images/obys-motion-prism.jpg', label: '03 / AGENTS' },
-  api: { img: '/images/obys-bg-api.jpg', label: '04 / API AUTO' },
-  crm: { img: '/images/obys-bg-crm.jpg', label: '05 / CLIENT CRM' },
-  reels: { img: '/images/obys-bg-reels.jpg', label: '06 / REELS & ADS' },
-  plans: { img: '/images/obys-bg-plans.jpg', label: '07 / PRICING' },
-  app: { img: '/images/obys-bg-settings.jpg', label: '08 / SETTINGS' }
+  revenue: { img: '/images/obys-bg-plans.jpg', label: '02 / REVENUE & USAGE' },
+  manual: { img: '/images/obys-editorial-desk.jpg', label: '03 / MANUAL + AI REPLY' },
+  global: { img: '/images/obys-motion-prism.jpg', label: '04 / AGENTS & MULTI-HUNT' },
+  api: { img: '/images/obys-bg-api.jpg', label: '05 / API & CASHFREE' },
+  crm: { img: '/images/obys-bg-crm.jpg', label: '06 / CRM & PLANS' },
+  reels: { img: '/images/obys-bg-reels.jpg', label: '07 / AI REELS & ADS' },
+  plans: { img: '/images/obys-bg-plans.jpg', label: '08 / PRICING MATRIX' },
+  app: { img: '/images/obys-bg-settings.jpg', label: '09 / SETTINGS' }
 };
 
 /* ============================================================================
@@ -272,7 +300,12 @@ export function renderQuickStartBar(state, ui) {
 }
 
 /* ============================================================================
-   TAB 01: OVERVIEW & REAL-TIME ANALYTICS (OBYS EDITORIAL HERO + MARQUEE + CHARTS)
+   TAB 01: OVERVIEW — EXACT "AI API DASHBOARD V2" FROSTED-GLASS LAYOUT
+   - Header + compact glass filter pills (Last 14 days, All Channels, Refresh)
+   - Row 1: 4 equal translucent KPI cards (Total Revenue, Outreach Sent, Paid Clients, Avg Turnaround / Health)
+   - Row 2 (8-col / 4-col): Smooth Spline Revenue & Outreach Area Chart + Channel & Plan Split
+   - Row 3: Compact Health Monitors Strip (Email Cap, Cashfree Webhook, 10-Client Sprint, Redis & Backups)
+   - Below: Collapsible Quick Launch + Drag-and-Drop Customizable Widgets
    ============================================================================ */
 export function renderAnalyticsTab(state, ui) {
   const cur = state.settings.activeCurrency || 'INR';
@@ -281,14 +314,36 @@ export function renderAnalyticsTab(state, ui) {
   const counts = countGenuineAndDemo(state);
   const layout = normalizeLayoutConfig(state.layoutConfig);
   const visibleWidgets = layout.widgets.filter((w) => w.visible);
-  const totalInboxSent = (state.inboxes || []).reduce((s, ib) => s + safeNumber(ib.sentToday, 0), 0);
-  const totalInboxCap = (state.inboxes || []).reduce((s, ib) => s + safeNumber(ib.dailyCap, 15), 0);
+  const inboxes = state.inboxes || [];
+  const totalInboxSent = inboxes.reduce((s, ib) => s + safeNumber(ib.sentToday, 0), 0);
+  const totalInboxCap = inboxes.reduce((s, ib) => s + safeNumber(ib.dailyCap, 15), 0);
+  const avgHealth = inboxes.length > 0
+    ? Math.round(inboxes.reduce((s, ib) => s + safeNumber(ib.health, 98), 0) / inboxes.length)
+    : 100;
+  const leadsSentCount = (state.leads || []).filter((l) => l.status !== 'Pending').length;
+  const paidClientsCount = (state.crmClients || []).filter((c) => c.advancePaid || c.finalPaid).length;
   const demoExists = hasDemoRecords(state);
-  const mMode = state.settings?.marketMode || 'AUTO_TIMEZONE';
+  const rangeDays = safeNumber(ui.overviewRangeDays, 14);
+  const channelFilter = ui.overviewChannel || 'ALL';
+  const sprintGoal = safeNumber(state.settings?.weeklySprintGoal, 10, { min: 1 });
+  const srv = ui.serverIntegrations || {};
+  const emailUtilPct = Math.min(100, Math.round(safeDivide(totalInboxSent * 100, Math.max(1, totalInboxCap), 0)));
+  const emailStatusLabel = emailUtilPct >= 95 ? 'Warning' : 'Healthy';
+  const cfConfigured = Boolean(srv.cashfree?.apiConfigured || srv.cashfree?.webhookConfigured);
+  const cfEnv = String(srv.cashfree?.environment || state.settings?.cashfreeEnv || 'SANDBOX').toUpperCase();
+  const redisUp = Boolean(ui.healthData?.checks?.redis?.connected || srv.persistence?.upstashRedisConfigured);
+  const backupCount = (state.backups || ui.backups || []).length;
+
+  const totalRevFormatted = cur === 'USD'
+    ? formatMoney(kpis.usd.booked, 'USD')
+    : formatMoney(kpis.inr.booked, 'INR');
+  const totalCollectedFormatted = cur === 'USD'
+    ? formatMoney(kpis.usd.collected, 'USD')
+    : formatMoney(kpis.inr.collected, 'INR');
 
   const renderWidgetBody = (widgetId) => {
     switch (widgetId) {
-      case 'widget-revenue-trend': return renderRevenueTrendChart(state, cur);
+      case 'widget-revenue-trend': return renderRevenueTrendChart(state, cur, rangeDays);
       case 'widget-funnel': return renderOutreachFunnelChart(state);
       case 'widget-plan-mix': return renderPlanMixDonutChart(state);
       case 'widget-inbox-health': return renderInboxHealthChart(state);
@@ -297,100 +352,133 @@ export function renderAnalyticsTab(state, ui) {
     }
   };
 
-  const marqueePhrase = `
-    <span class="obys-marquee-item">
-      <span>AUTONOMOUS LEAD HUNTING</span><em>—</em>
-      <span>PAIN-POINT PREVIEW PDFS</span><em>—</em>
-      <span>MULTI-INBOX FAILOVER</span><em>—</em>
-      <span>24H EXPRESS DELIVERY</span><em>—</em>
-      <span>GLOBAL $99 / $999 &amp; INDIA ₹999 / ₹1,499</span><em>—</em>
-    </span>
-  `;
-
   return `
     <div class="tab-stage">
       ${renderHotLeadsBanner(state)}
       ${renderLivePaymentWarning(state, ui)}
 
-      <!-- FULL-BLEED OPEN OBYS EDITORIAL HERO (No boxed image — background photography breathes across entire screen!) -->
-      <section class="obys-hero-open" aria-label="Content Studio Editorial Hero">
-        <div class="obys-hero-meta">
-          <span class="section-kicker" style="margin:0;">01 / OVERVIEW</span>
-          <span class="badge ${isLive ? 'badge-green' : 'badge-amber'}">${isLive ? '● LIVE PRODUCTION' : '○ DRY / TRY SANDBOX'}</span>
-          <span class="badge">Genuine ${counts.totalGenuine} · Demo ${counts.totalDemo}</span>
-          ${ui.marketWindow?.windowLabel ? `<span class="badge badge-sky">${escapeHtml(ui.marketWindow.activeMarket === 'GLOBAL_USD' ? 'GLOBAL USD WINDOW' : 'INDIA UPI WINDOW')}</span>` : ''}
+      <!-- TOP HEADER + COMPACT GLASS FILTER PILLS -->
+      <div class="glass-page-head">
+        <div>
+          <h2 class="glass-page-title">Overview</h2>
+          <p class="glass-page-sub">
+            ${isLive ? '● Live Production Telemetry' : '○ Try / Demo Sandbox'} · Genuine ${counts.totalGenuine} · Demo ${counts.totalDemo}
+            ${ui.marketWindow?.activeMarket ? ` · ${escapeHtml(ui.marketWindow.activeMarket === 'GLOBAL_USD' ? 'Global USD Window' : 'India UPI Window')}` : ''}
+          </p>
         </div>
-        <h2 class="obys-hero-headline obys-hover-media" data-reveal-img="/images/obys-hero-studio.jpg" data-reveal-label="01 / STUDIO MONOLITH">
-          WE AUTOMATE<br/>
-          <span class="obys-italic">Revenue</span> CONTENT<br/>
-          AT SCALE.
-        </h2>
-        <p class="obys-hero-desc">
-          Dual-Market IST Autopilot (<strong>$99 / $999 Global</strong> · <strong>₹999 / ₹1,499 India UPI</strong>), Pain-Point Preview PDFs, 7 Independent Agents, and 1-Click Copy Luxury Deliverables.
-        </p>
-        <div class="obys-hero-controls">
-          <div class="btn-row">
-            <button type="button" class="btn btn-sm ${mMode === 'AUTO_TIMEZONE' ? 'btn-white' : 'btn-ghost'}" data-action="set-market-mode" data-market-mode="AUTO_TIMEZONE">Auto IST Window</button>
-            <button type="button" class="btn btn-sm ${mMode === 'GLOBAL_USD' ? 'btn-white' : 'btn-ghost'}" data-action="set-market-mode" data-market-mode="GLOBAL_USD">Global USD ($99/$999)</button>
-            <button type="button" class="btn btn-sm ${mMode === 'INDIA_UPI' ? 'btn-white' : 'btn-ghost'}" data-action="set-market-mode" data-market-mode="INDIA_UPI">India UPI (₹999/₹1,499)</button>
+
+        <div class="glass-filter-bar" role="group" aria-label="Overview Filters">
+          <button type="button" class="glass-filter-pill ${rangeDays === 7 ? 'is-active' : ''}" data-action="set-overview-range" data-range="7">7d</button>
+          <button type="button" class="glass-filter-pill ${rangeDays === 14 ? 'is-active' : ''}" data-action="set-overview-range" data-range="14">Last 14 days</button>
+          <button type="button" class="glass-filter-pill ${rangeDays === 30 ? 'is-active' : ''}" data-action="set-overview-range" data-range="30">30d</button>
+          <button type="button" class="glass-filter-pill ${channelFilter === 'ALL' ? 'is-active' : ''}" data-action="cycle-overview-channel" id="btn-overview-channel">
+            ${channelFilter === 'ALL' ? 'All Channels' : escapeHtml(channelFilter)}
+          </button>
+          <button type="button" class="glass-filter-pill" data-action="refresh-overview" id="btn-overview-refresh">↻ Refresh</button>
+          ${demoExists
+            ? '<button type="button" class="glass-filter-pill" data-action="confirm-clear-demo">Clear Demo</button>'
+            : '<button type="button" class="glass-filter-pill" data-action="load-demo-data">Load Demo</button>'}
+        </div>
+      </div>
+
+      <!-- ROW 1: 4 EQUAL TRANSLUCENT KPI CARDS -->
+      <section class="grid-4" aria-label="Primary Key Metrics">
+        <article class="kpi-tile">
+          <div class="kpi-label">Total Revenue (${escapeHtml(cur)})</div>
+          <div class="kpi-value">${escapeHtml(totalRevFormatted)}</div>
+          <div class="kpi-note">Collected ${escapeHtml(totalCollectedFormatted)} · Alt ${cur === 'USD' ? escapeHtml(formatMoney(kpis.inr.booked, 'INR')) : escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
+        </article>
+        <article class="kpi-tile">
+          <div class="kpi-label">Outreach Sent</div>
+          <div class="kpi-value is-amber">${totalInboxSent + leadsSentCount}</div>
+          <div class="kpi-note">Email ${totalInboxSent}/${totalInboxCap} · Manual DM ${leadsSentCount}</div>
+        </article>
+        <article class="kpi-tile">
+          <div class="kpi-label">Paid Clients</div>
+          <div class="kpi-value is-green">${paidClientsCount}</div>
+          <div class="kpi-note">${kpis.totalDeals} CRM deal(s) · Focus Share ${kpis.focusPlanSharePct}%</div>
+        </article>
+        <article class="kpi-tile">
+          <div class="kpi-label">Avg Turnaround / Health</div>
+          <div class="kpi-value">24h · ${avgHealth}%</div>
+          <div class="kpi-note">${inboxes.length} rotating inbox(es) · SLA Active</div>
+        </article>
+      </section>
+
+      <!-- ROW 2: 8-COL / 4-COL SPLIT — SPLINE AREA CHART + CHANNEL & PLAN SPLIT -->
+      <section class="glass-split-8-4 mt-md" aria-label="Revenue Trend and Channel Split">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Daily Revenue &amp; Outreach</h3>
+              <span class="muted">Smooth spline trend (${escapeHtml(cur)} · Last ${rangeDays}d) — hover any node for exact breakdown</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-ghost" data-tab="revenue">Usage Details ↗</button>
           </div>
-          <div class="btn-row">
-            <button type="button" class="btn btn-gold obys-magnetic" data-tab="manual">Open Outreach Queue ↗</button>
-            <button type="button" class="btn btn-outline obys-magnetic" data-tab="api">API Auto-Pilot</button>
-            <button type="button" class="btn btn-ghost" data-action="jump-setup" data-section="settings-layout-card">Customize Layout</button>
-            ${demoExists
-              ? '<button type="button" class="btn btn-sm btn-ghost" data-action="confirm-clear-demo">Clear Demo</button>'
-              : '<button type="button" class="btn btn-sm btn-ghost" data-action="load-demo-data">Load Demo</button>'}
+          ${renderRevenueTrendChart(state, cur, rangeDays)}
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Channel &amp; Plan Split</h3>
+              <span class="muted">Live share across outreach channels &amp; packs</span>
+            </div>
+            <span class="badge badge-gold">${escapeHtml(channelFilter)}</span>
           </div>
+          ${renderChannelAndPlanSplitWidget(state)}
+        </article>
+      </section>
+
+      <!-- ROW 3: COMPACT HEALTH MONITORS STRIP -->
+      <section class="health-monitors-strip mt-md" aria-label="System Health Monitors">
+        <div class="health-monitor-card">
+          <div class="health-monitor-meta">
+            <span class="health-monitor-label">Email Cap Status</span>
+            <span class="health-monitor-val">${totalInboxSent} / ${totalInboxCap} sent (${emailUtilPct}%)</span>
+          </div>
+          <span class="badge ${emailUtilPct >= 95 ? 'badge-amber' : 'badge-green'}">${emailStatusLabel}</span>
+        </div>
+
+        <div class="health-monitor-card">
+          <div class="health-monitor-meta">
+            <span class="health-monitor-label">Cashfree Webhook</span>
+            <span class="health-monitor-val">${escapeHtml(cfEnv)} · HMAC Verified</span>
+          </div>
+          <span class="badge ${cfConfigured ? 'badge-green' : 'badge-amber'}">${cfConfigured ? 'Active' : 'Setup'}</span>
+        </div>
+
+        <div class="health-monitor-card">
+          <div class="health-monitor-meta">
+            <span class="health-monitor-label">10-Client Sprint</span>
+            <span class="health-monitor-val">${kpis.realClosedCount} / ${sprintGoal} genuine closed</span>
+          </div>
+          <span class="badge ${kpis.realClosedCount >= sprintGoal ? 'badge-green' : 'badge-gold'}">${kpis.realClosedCount >= sprintGoal ? 'Healthy' : 'Active'}</span>
+        </div>
+
+        <div class="health-monitor-card">
+          <div class="health-monitor-meta">
+            <span class="health-monitor-label">Redis &amp; Backups</span>
+            <span class="health-monitor-val">${redisUp ? 'Upstash Redis' : 'Local TTL'} · ${backupCount} snap(s)</span>
+          </div>
+          <span class="badge badge-green">Healthy</span>
         </div>
       </section>
 
-      <!-- PURE-CSS 60FPS EDITORIAL MARQUEE STRIP -->
-      <div class="obys-marquee" aria-hidden="true">
-        <div class="obys-marquee-track">
-          ${marqueePhrase}
-          ${marqueePhrase}
-        </div>
-      </div>
+      <div class="mt-md">${renderQuickStartBar(state, ui)}</div>
 
-      ${renderQuickStartBar(state, ui)}
-
-      <!-- LIVE TOP KPIS (Strict INR vs USD Separation) -->
-      <div class="grid-4">
-        <div class="kpi-tile obys-reveal" style="--stagger:0;">
-          <div class="kpi-label">01 / India Booked (INR)</div>
-          <div class="kpi-value">${escapeHtml(formatMoney(kpis.inr.booked, 'INR'))}</div>
-          <div class="kpi-note">Collected ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}</div>
-        </div>
-        <div class="kpi-tile obys-reveal" style="--stagger:1;">
-          <div class="kpi-label">02 / Global Booked (USD)</div>
-          <div class="kpi-value">${escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
-          <div class="kpi-note">Collected ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · FX ₹${kpis.fxUsdToInr}</div>
-        </div>
-        <div class="kpi-tile obys-reveal" style="--stagger:2;">
-          <div class="kpi-label">03 / Active Pipeline</div>
-          <div class="kpi-value is-amber">${(state.leads || []).length}</div>
-          <div class="kpi-note">${counts.genuineLeads} genuine · ${counts.demoLeads} demo</div>
-        </div>
-        <div class="kpi-tile obys-reveal" style="--stagger:3;">
-          <div class="kpi-label">04 / Sending Pool Today</div>
-          <div class="kpi-value is-green">${totalInboxSent}/${totalInboxCap}</div>
-          <div class="kpi-note">${(state.inboxes || []).length} safe rotating inboxes</div>
-        </div>
-      </div>
-
-      <!-- DRAG-AND-DROP CUSTOMIZABLE ANALYTICS WIDGETS -->
+      <!-- DRAG-AND-DROP CUSTOMIZABLE ANALYTICS WIDGETS (All existing V2 widgets preserved) -->
       ${visibleWidgets.length === 0 ? `
-        <section class="card mt-lg obys-reveal" style="text-align:center;">
-          <p class="muted">All analytics widgets are hidden.</p>
-          <button type="button" class="btn btn-gold mt-sm" data-action="layout-reset">Restore Default Widgets</button>
+        <section class="empty-state-box mt-md">
+          <h3 class="empty-state-title">All custom widgets are hidden</h3>
+          <p class="empty-state-desc">Restore your default Funnel, Plan Mix, Multi-Inbox Health, and Velocity widgets in one click.</p>
+          <button type="button" class="btn btn-gold" data-action="layout-reset">Restore Default Widgets</button>
         </section>
       ` : `
-        <section class="dashboard-grid mt-lg" id="analytics-widget-grid" aria-label="Customizable Analytics Widgets">
-          ${visibleWidgets.map((w, idx) => `
+        <section class="dashboard-grid mt-md" id="analytics-widget-grid" aria-label="Customizable Analytics Widgets">
+          ${visibleWidgets.filter((w) => w.id !== 'widget-revenue-trend').map((w, idx) => `
             <article
-              class="card widget-card obys-reveal ${idx === 0 && visibleWidgets.length % 2 === 1 ? 'widget-wide' : ''}"
-              style="--stagger:${idx % 4};"
+              class="card widget-card"
               data-widget-id="${escapeHtml(w.id)}"
               data-dnd-group="analytics"
             >
@@ -407,7 +495,7 @@ export function renderAnalyticsTab(state, ui) {
                 </div>
                 <div class="btn-row" style="gap:4px;">
                   <button type="button" class="btn btn-sm btn-ghost" style="min-height:30px; padding:0 8px;" data-action="layout-move-widget" data-widget-id="${escapeHtml(w.id)}" data-dir="up" ${idx === 0 ? 'disabled' : ''} title="Move up" aria-label="Move ${escapeHtml(w.title)} up">↑</button>
-                  <button type="button" class="btn btn-sm btn-ghost" style="min-height:30px; padding:0 8px;" data-action="layout-move-widget" data-widget-id="${escapeHtml(w.id)}" data-dir="down" ${idx === visibleWidgets.length - 1 ? 'disabled' : ''} title="Move down" aria-label="Move ${escapeHtml(w.title)} down">↓</button>
+                  <button type="button" class="btn btn-sm btn-ghost" style="min-height:30px; padding:0 8px;" data-action="layout-move-widget" data-widget-id="${escapeHtml(w.id)}" data-dir="down" title="Move down" aria-label="Move ${escapeHtml(w.title)} down">↓</button>
                   <button type="button" class="btn btn-sm btn-ghost" style="min-height:30px; padding:0 8px;" data-action="layout-toggle-widget" data-widget-id="${escapeHtml(w.id)}" data-visible="false" title="Hide widget" aria-label="Hide ${escapeHtml(w.title)}">✕</button>
                 </div>
               </div>
@@ -422,17 +510,171 @@ export function renderAnalyticsTab(state, ui) {
 }
 
 /* ============================================================================
+   TAB 01B: REVENUE & USAGE (4 MINI-METRICS + MULTI-COLOR STACKED BAR + TABLE)
+   ============================================================================ */
+export function renderRevenueUsageTab(state, ui) {
+  const kpis = computeCrmKpis(state);
+  const inboxes = state.inboxes || [];
+  const leads = state.leads || [];
+  const crm = state.crmClients || [];
+  const plans = state.plans || [];
+  const rangeDays = safeNumber(ui.overviewRangeDays, 14);
+  const totalSent = inboxes.reduce((s, ib) => s + safeNumber(ib.sentToday, 0), 0);
+  const totalCap = inboxes.reduce((s, ib) => s + safeNumber(ib.dailyCap, 15), 0);
+
+  const breakdownRows = plans.map((p) => {
+    const deals = crm.filter((c) => c.planId === p.id);
+    const booked = deals.reduce((sum, c) => sum + safeNumber(c.price, p.price), 0);
+    const collected = deals.reduce((sum, c) => sum + calculateClientFinancials(c).collected, 0);
+    const due = Math.max(0, booked - collected);
+    return {
+      name: p.name,
+      currency: p.currency,
+      unitPrice: p.price,
+      dealsCount: deals.length,
+      booked,
+      collected,
+      due,
+      isFocus: Boolean(p.isFocus)
+    };
+  });
+
+  return `
+    <div class="tab-stage">
+      <div class="glass-page-head">
+        <div>
+          <h2 class="glass-page-title">Revenue &amp; Usage</h2>
+          <p class="glass-page-sub">Daily multi-channel outreach volume, INR/USD booked ledger, and plan-level unit economics.</p>
+        </div>
+        <div class="glass-filter-bar">
+          <button type="button" class="glass-filter-pill ${rangeDays === 7 ? 'is-active' : ''}" data-action="set-overview-range" data-range="7">7d</button>
+          <button type="button" class="glass-filter-pill ${rangeDays === 14 ? 'is-active' : ''}" data-action="set-overview-range" data-range="14">14d</button>
+          <button type="button" class="glass-filter-pill ${rangeDays === 30 ? 'is-active' : ''}" data-action="set-overview-range" data-range="30">30d</button>
+          <button type="button" class="btn btn-sm btn-gold" data-action="export-csv">Export CSV ↓</button>
+        </div>
+      </div>
+
+      <!-- 4 Summary Mini-Metrics -->
+      <section class="grid-4" aria-label="Revenue Summary Metrics">
+        <article class="kpi-tile">
+          <div class="kpi-label">India Booked (INR)</div>
+          <div class="kpi-value">${escapeHtml(formatMoney(kpis.inr.booked, 'INR'))}</div>
+          <div class="kpi-note">Collected ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}</div>
+        </article>
+        <article class="kpi-tile">
+          <div class="kpi-label">Global Booked (USD)</div>
+          <div class="kpi-value">${escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
+          <div class="kpi-note">Collected ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · FX ₹${kpis.fxUsdToInr}</div>
+        </article>
+        <article class="kpi-tile">
+          <div class="kpi-label">Daily Email Usage</div>
+          <div class="kpi-value is-amber">${totalSent} / ${totalCap}</div>
+          <div class="kpi-note">${inboxes.length} inbox(es) in failover pool</div>
+        </article>
+        <article class="kpi-tile">
+          <div class="kpi-label">Active Outreach Leads</div>
+          <div class="kpi-value is-green">${leads.length}</div>
+          <div class="kpi-note">${crm.length} CRM deal(s) · ${kpis.focusPlanSharePct}% focus share</div>
+        </article>
+      </section>
+
+      <!-- Full-Width Multi-Color Stacked Bar Chart -->
+      <section class="card mt-md">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Daily Channel &amp; Conversion Volume</h3>
+            <span class="muted">Multi-color rounded-top stacked usage across Email, Instagram Cold DM, WhatsApp Replies &amp; Paid Deals</span>
+          </div>
+          <span class="badge badge-gold">Last ${rangeDays} days</span>
+        </div>
+        ${renderStackedChannelUsageChart(state, rangeDays)}
+      </section>
+
+      <!-- Clean Breakdown Table -->
+      <section class="card mt-md">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Plan &amp; Market Revenue Breakdown</h3>
+            <span class="muted">Strictly separates INR (India UPI / Cashfree) and USD (Global Stripe / Wise)</span>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline" data-tab="plans">Edit Plans ↗</button>
+        </div>
+
+        ${breakdownRows.length === 0 ? `
+          <div class="empty-state-box">
+            <h4 class="empty-state-title">No pricing plans configured</h4>
+            <p class="empty-state-desc">Add your India INR or Global USD plans to track revenue mix cleanly.</p>
+            <button type="button" class="btn btn-gold" data-tab="plans">Open Pricing Matrix</button>
+          </div>
+        ` : `
+          <div class="glass-table-wrap">
+            <table class="glass-table">
+              <thead>
+                <tr>
+                  <th>Plan Tier</th>
+                  <th>Market</th>
+                  <th>Unit Price</th>
+                  <th>Deals</th>
+                  <th>Booked</th>
+                  <th>Collected</th>
+                  <th>Balance Due</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${breakdownRows.map((row) => `
+                  <tr>
+                    <td><strong>${escapeHtml(row.name)}</strong> ${row.isFocus ? '<span class="badge badge-gold" style="margin-left:6px;">FOCUS</span>' : ''}</td>
+                    <td>${row.currency === 'USD' ? 'Global (USD)' : 'India (INR)'}</td>
+                    <td>${escapeHtml(formatMoney(row.unitPrice, row.currency))}</td>
+                    <td>${row.dealsCount}</td>
+                    <td><strong>${escapeHtml(formatMoney(row.booked, row.currency))}</strong></td>
+                    <td style="color:var(--emerald);">${escapeHtml(formatMoney(row.collected, row.currency))}</td>
+                    <td style="color:${row.due > 0 ? 'var(--amber)' : 'var(--text-muted)'};">${escapeHtml(formatMoney(row.due, row.currency))}</td>
+                    <td><span class="badge ${row.dealsCount > 0 ? 'badge-green' : 'badge-sky'}">${row.dealsCount > 0 ? 'ACTIVE' : 'READY'}</span></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `}
+      </section>
+    </div>
+  `;
+}
+
+/* ============================================================================
    TAB 02: MANUAL OUTREACH WINDOW + PAIN-POINT BRIEF + AI NEGOTIATION COACH
    ============================================================================ */
 export function renderManualTab(state, ui) {
   const rawLeads = state.leads || [];
-  const leads = [...rawLeads].sort((a, b) => Number(Boolean(b.isHotLead)) - Number(Boolean(a.isHotLead)));
+  const marketFilter = ui.workspaceMarket || 'ALL';
+  const marketFiltered = marketFilter === 'INR'
+    ? rawLeads.filter((l) => (l.currency || (l.market === 'IN' ? 'INR' : 'USD')) === 'INR')
+    : marketFilter === 'USD'
+      ? rawLeads.filter((l) => (l.currency || (l.market === 'IN' ? 'INR' : 'USD')) === 'USD')
+      : rawLeads;
+
+  const leads = [...marketFiltered].sort((a, b) => Number(Boolean(b.isHotLead)) - Number(Boolean(a.isHotLead)));
   const filter = ui.leadFilter || 'All';
-  const filtered = filter === 'All'
+  const query = String(ui.searchLeads || '').trim().toLowerCase();
+  const statusFiltered = filter === 'All'
     ? leads
     : filter === 'Hot'
       ? leads.filter((l) => l.isHotLead)
       : leads.filter((l) => l.status === filter);
+  const filtered = query
+    ? statusFiltered.filter((l) =>
+        `${l.name || ''} ${l.handle || ''} ${l.niche || ''} ${l.email || ''} ${l.channel || ''}`.toLowerCase().includes(query)
+      )
+    : statusFiltered;
+
+  const pageSize = safeNumber(ui.leadsLimit, 20, { min: 5, max: 100 });
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(totalPages, safeNumber(ui.leadsPage, 1, { min: 1 }));
+  const startIdx = (currentPage - 1) * pageSize;
+  const pageItems = filtered.slice(startIdx, startIdx + pageSize);
+
   const cur = state.settings.activeCurrency || 'INR';
   const focusPlan = findPlanOrFocus(state.plans, null, cur);
 
@@ -452,27 +694,26 @@ export function renderManualTab(state, ui) {
       ${renderHotLeadsBanner(state)}
       ${renderLivePaymentWarning(state, ui)}
 
-      <div class="section-head">
+      <div class="glass-page-head">
         <div>
-          <span class="section-kicker">02 / OUTREACH DESK</span>
-          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-editorial-desk.jpg" data-reveal-label="02 / EDITORIAL DESK">Manual DM Queue &amp; <span class="obys-italic">AI Closer</span></h2>
-          <p class="section-sub">Safe channel queue for Instagram, Non-Opt-In WhatsApp, LinkedIn &amp; Facebook — Pain-Point Briefs, 2-Page Custom Preview PDFs, and Hinglish/English AI Coach.</p>
+          <h2 class="glass-page-title">Manual + AI Reply</h2>
+          <p class="glass-page-sub">Policy-safe queue for Instagram, WhatsApp, LinkedIn &amp; Facebook — Pain-Point Briefs, 2-Page Preview PDFs, and Hinglish/English AI Closer.</p>
         </div>
         <div class="btn-row">
-          <button type="button" class="btn btn-outline" data-action="open-fulfillment" data-client-id="">Build V2.2 Sales Pack</button>
-          <button type="button" class="btn btn-gold obys-magnetic" data-action="copy-pricing-menu">Copy ${escapeHtml(cur)} Price Menu</button>
+          <button type="button" class="btn btn-sm btn-outline" data-action="open-fulfillment" data-client-id="">Build V2.2 Sales Pack</button>
+          <button type="button" class="btn btn-sm btn-gold" data-action="copy-pricing-menu">Copy ${escapeHtml(cur)} Price Menu</button>
         </div>
       </div>
 
       <div class="grid-4">
-        <div class="kpi-tile obys-reveal" style="--stagger:0;"><div class="kpi-label">Total Leads</div><div class="kpi-value">${leads.length}</div><div class="kpi-note">${hotCount > 0 ? `${hotCount} Hot Lead(s) pinned` : 'Policy-safe DM queue'}</div></div>
-        <div class="kpi-tile obys-reveal" style="--stagger:1;"><div class="kpi-label">Messages Sent</div><div class="kpi-value is-amber">${sentOrBeyond}</div><div class="kpi-note">Sent · Talking · Won</div></div>
-        <div class="kpi-tile obys-reveal" style="--stagger:2;"><div class="kpi-label">Closed Won</div><div class="kpi-value is-green">${closedCount}</div><div class="kpi-note">Daily goal: ${safeNumber(state.settings.dailyClientGoal, 20)}</div></div>
-        <div class="kpi-tile obys-reveal" style="--stagger:3;"><div class="kpi-label">Focus (${escapeHtml(cur)})</div><div class="kpi-value">${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}</div><div class="kpi-note">${escapeHtml(focusPlan?.name || 'Starter')}</div></div>
+        <div class="kpi-tile"><div class="kpi-label">Total Leads</div><div class="kpi-value">${leads.length}</div><div class="kpi-note">${hotCount > 0 ? `${hotCount} Hot Lead(s) pinned` : 'Policy-safe DM queue'}</div></div>
+        <div class="kpi-tile"><div class="kpi-label">Messages Sent</div><div class="kpi-value is-amber">${sentOrBeyond}</div><div class="kpi-note">Sent · Talking · Won</div></div>
+        <div class="kpi-tile"><div class="kpi-label">Closed Won</div><div class="kpi-value is-green">${closedCount}</div><div class="kpi-note">Daily goal: ${safeNumber(state.settings.dailyClientGoal, 20)}</div></div>
+        <div class="kpi-tile"><div class="kpi-label">Focus (${escapeHtml(cur)})</div><div class="kpi-value">${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}</div><div class="kpi-note">${escapeHtml(focusPlan?.name || 'Starter')}</div></div>
       </div>
 
       <!-- Collapsible Add Lead Card -->
-      <details class="accordion-card mt-md obys-reveal" ${leads.length === 0 || ui.showAddLeadForm ? 'open' : ''}>
+      <details class="accordion-card mt-md" ${leads.length === 0 || ui.showAddLeadForm ? 'open' : ''}>
         <summary>
           <span>+ Add New Prospect (Instagram · WhatsApp · LinkedIn · Facebook)</span>
           <span class="badge badge-gold">Genuine Lead</span>
@@ -526,30 +767,51 @@ export function renderManualTab(state, ui) {
         </div>
       </details>
 
-      <!-- Status Filter Chips -->
-      <div class="chip-row" role="group" aria-label="Filter leads by status">
-        ${['All', 'Hot', 'Pending', 'Sent', 'Negotiating', 'Closed Won'].map((st) => `
-          <button type="button" class="chip ${filter === st ? 'is-active' : ''}" data-action="filter-leads" data-filter="${escapeHtml(st)}">
-            ${st === 'Hot' ? 'Hot' : escapeHtml(st)} (${st === 'All' ? leads.length : st === 'Hot' ? leads.filter((l) => l.isHotLead).length : leads.filter((l) => l.status === st).length})
-          </button>
-        `).join('')}
+      <!-- 300ms Debounced Search + Status Filter Chips -->
+      <div class="glass-toolbar">
+        <div class="glass-search-wrap">
+          <span class="glass-search-ico" aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            class="glass-search-input"
+            id="search-leads-input"
+            data-debounced-search="leads"
+            value="${escapeHtml(ui.searchLeads || '')}"
+            placeholder="Search leads by brand, @handle, niche, email (300ms debounce)…"
+            aria-label="Search leads"
+          />
+        </div>
+        <div class="chip-row" style="margin:0;" role="group" aria-label="Filter leads by status">
+          ${['All', 'Hot', 'Pending', 'Sent', 'Negotiating', 'Closed Won'].map((st) => `
+            <button type="button" class="chip ${filter === st ? 'is-active' : ''}" data-action="filter-leads" data-filter="${escapeHtml(st)}">
+              ${st === 'Closed Won' ? 'PAID' : escapeHtml(st)} (${st === 'All' ? leads.length : st === 'Hot' ? leads.filter((l) => l.isHotLead).length : leads.filter((l) => l.status === st).length})
+            </button>
+          `).join('')}
+        </div>
       </div>
 
-      <!-- Lead Cards -->
-      <div class="lead-list">
-        ${filtered.length === 0 ? `
-          <div class="card">
-            <p class="muted"><strong>Ready for your next genuine lead</strong> — run a Live Hunt inside <strong>03 Agents</strong> or add a prospect above.</p>
+      <!-- Lead Cards (Dark-Glass Log Rows with Colored Status Pills) -->
+      <div class="lead-list mt-md">
+        ${pageItems.length === 0 ? `
+          <div class="empty-state-box">
+            <h3 class="empty-state-title">${query ? `No leads match "${escapeHtml(query)}"` : 'Your outreach queue is ready for its next genuine brand'}</h3>
+            <p class="empty-state-desc">Run a Live Lead Hunt to discover real D2C brands automatically, or add a prospect manually above.</p>
+            <div class="btn-row">
+              ${query ? '<button type="button" class="btn btn-sm btn-outline" data-action="clear-search" data-target="leads">Clear Search</button>' : ''}
+              <button type="button" class="btn btn-sm btn-gold" data-tab="global">Launch Live Lead Hunter ↗</button>
+              ${!hasDemoRecords(state) ? '<button type="button" class="btn btn-sm btn-ghost" data-action="load-demo-data">Load Sample Data</button>' : ''}
+            </div>
           </div>
-        ` : filtered.map((lead, idx) => {
+        ` : pageItems.map((lead) => {
           const plan = findPlanOrFocus(state.plans, lead.planId, lead.currency);
           const variantIdx = ui.pitchVariants[lead.id] || 0;
           const pitch = buildOutreachPitch({ lead, plan, variantIndex: variantIdx });
           const flag = MARKET_FLAGS[lead.market] || '🌍';
           const brief = lead.painPointBrief || null;
           const addons = Array.isArray(lead.customAddons) ? lead.customAddons : [];
+          const statusPillText = lead.status === 'Closed Won' ? 'PAID' : String(lead.status || 'PENDING').toUpperCase();
           return `
-            <article class="lead-card obys-reveal ${lead.isHotLead ? 'is-hot-lead' : ''}" style="--stagger:${idx % 4};" data-lead-id="${escapeHtml(lead.id)}">
+            <article class="lead-card ${lead.isHotLead ? 'is-hot-lead' : ''}" data-lead-id="${escapeHtml(lead.id)}">
               <div class="lead-top">
                 <div class="lead-identity">
                   <h3>${flag} ${escapeHtml(lead.name)}</h3>
@@ -557,7 +819,7 @@ export function renderManualTab(state, ui) {
                     ${lead.isHotLead ? `<span class="badge badge-red">HOT · ${escapeHtml(lead.hotLeadReason || 'Active')}</span>` : ''}
                     <span class="badge">${escapeHtml(lead.niche)}</span>
                     <span class="badge badge-sky">${escapeHtml(lead.channel)}</span>
-                    <span class="badge ${statusBadgeClass(lead.status)}">${escapeHtml(lead.status)}</span>
+                    <span class="badge ${statusBadgeClass(lead.status)}">${escapeHtml(statusPillText)}</span>
                     ${isDemoItem(lead) ? '<span class="badge badge-amber">DEMO</span>' : '<span class="badge badge-green">GENUINE</span>'}
                     ${lead.email ? `<span class="badge badge-gold mono">${escapeHtml(lead.email)}</span>` : ''}
                     ${lead.website ? `<a class="badge badge-sky" href="${escapeHtml(lead.website)}" target="_blank" rel="noopener noreferrer">Website ↗</a>` : ''}
@@ -602,6 +864,17 @@ export function renderManualTab(state, ui) {
           `;
         }).join('')}
       </div>
+
+      ${filtered.length > pageSize ? `
+        <div class="pagination-bar" aria-label="Leads pagination">
+          <span>Showing <strong class="mono">${startIdx + 1}–${Math.min(startIdx + pageSize, filtered.length)}</strong> of <strong class="mono">${filtered.length}</strong> leads (Page ${currentPage}/${totalPages})</span>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm btn-ghost" data-action="paginate" data-scope="leads" data-page="${currentPage - 1}" ${currentPage <= 1 ? 'disabled' : ''}>← Prev</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="paginate" data-scope="leads" data-page="${currentPage + 1}" ${currentPage >= totalPages ? 'disabled' : ''}>Next →</button>
+            <button type="button" class="btn btn-sm btn-outline" data-action="load-more" data-scope="leads">Load +20</button>
+          </div>
+        </div>
+      ` : ''}
     </div>
   `;
 }
@@ -1336,17 +1609,17 @@ export function renderApiTab(state, ui) {
               <input class="input mono" id="quick-gas-url" name="GAS_EMAIL_RELAY_URL" type="url" value="${escapeHtml(keys.GAS_EMAIL_RELAY_URL || '')}" placeholder="https://script.google.com/macros/s/.../exec" />
             </div>
             <div class="field">
-              <label for="quick-gas-secret">GAS_EMAIL_RELAY_SECRET (Must match Line 1 RELAY_SECRET)</label>
-              <input class="input mono" id="quick-gas-secret" name="GAS_EMAIL_RELAY_SECRET" type="password" value="${escapeHtml(keys.GAS_EMAIL_RELAY_SECRET || '')}" placeholder="Matches Line 1 of Code.gs" autocomplete="off" />
+              <label for="quick-gas-secret">GAS_EMAIL_RELAY_SECRET (Server-Only · Matches Line 1 RELAY_SECRET)</label>
+              <input class="input mono" id="quick-gas-secret" name="GAS_EMAIL_RELAY_SECRET" type="password" value="" placeholder="${srv.emailRelays?.gasHttpsRelay ? 'Set on server ✓ (leave blank to keep)' : 'Matches Line 1 of Code.gs'}" autocomplete="new-password" />
             </div>
             <div class="form-grid">
               <div class="field">
-                <label for="quick-resend">RESEND_API_KEY (100/day Free)</label>
-                <input class="input mono" id="quick-resend" name="RESEND_API_KEY" type="password" value="${escapeHtml(keys.RESEND_API_KEY || '')}" placeholder="re_..." autocomplete="off" />
+                <label for="quick-resend">RESEND_API_KEY (Server-Only · 100/day Free)</label>
+                <input class="input mono" id="quick-resend" name="RESEND_API_KEY" type="password" value="" placeholder="${srv.emailRelays?.resendApi ? 'Set on server ✓ (leave blank to keep)' : 're_...'}" autocomplete="new-password" />
               </div>
               <div class="field">
-                <label for="quick-brevo">BREVO_API_KEY (300/day Free)</label>
-                <input class="input mono" id="quick-brevo" name="BREVO_API_KEY" type="password" value="${escapeHtml(keys.BREVO_API_KEY || '')}" placeholder="xkeysib-..." autocomplete="off" />
+                <label for="quick-brevo">BREVO_API_KEY (Server-Only · 300/day Free)</label>
+                <input class="input mono" id="quick-brevo" name="BREVO_API_KEY" type="password" value="" placeholder="${srv.emailRelays?.brevoApi ? 'Set on server ✓ (leave blank to keep)' : 'xkeysib-...'}" autocomplete="new-password" />
               </div>
             </div>
             <div class="btn-row">
@@ -1357,7 +1630,7 @@ export function renderApiTab(state, ui) {
 
           <div class="inbox-card">
             <div class="card-header" style="margin-bottom:4px;">
-              <strong style="color:#FFFFFF;">Free Gmail Apps Script (<code>Code.gs</code>)</strong>
+              <strong>Free Gmail Apps Script (<code>Code.gs</code>)</strong>
               <button type="button" class="btn btn-sm btn-outline" data-action="copy-gas-code">Copy Exact Code.gs</button>
             </div>
             <div class="muted">Put your Render <code>GAS_EMAIL_RELAY_SECRET</code> on <strong>Line 1 (<code>RELAY_SECRET</code>)</strong> — NOT Line 3! Then <em>Deploy → Manage deployments → Edit → Version: New version → Deploy</em>.</div>
@@ -1463,7 +1736,18 @@ export function renderApiTab(state, ui) {
         </article>
       </section>
 
-      <!-- REAL PROSPECT EMAIL QUEUE -->
+      <!-- REAL PROSPECT EMAIL QUEUE (WITH 300ms DEBOUNCED SEARCH & PAGINATION) -->
+      ${(() => {
+        const outboxQuery = String(ui.searchOutbox || '').trim().toLowerCase();
+        const filteredOutbox = outboxQuery
+          ? outbox.filter((r) => `${r.name || ''} ${r.email || ''} ${r.niche || ''} ${r.status || ''}`.toLowerCase().includes(outboxQuery))
+          : outbox;
+        const obSize = safeNumber(ui.outboxLimit, 20, { min: 5, max: 100 });
+        const obPages = Math.max(1, Math.ceil(filteredOutbox.length / obSize));
+        const obPage = Math.min(obPages, safeNumber(ui.outboxPage, 1, { min: 1 }));
+        const obStart = (obPage - 1) * obSize;
+        const obItems = filteredOutbox.slice(obStart, obStart + obSize);
+        return `
       <section class="card mt-md" id="live-recipient-queue-card">
         <div class="card-header">
           <div>
@@ -1477,7 +1761,7 @@ export function renderApiTab(state, ui) {
 
         <div class="grid-2">
           <form id="form-add-recipients" class="inbox-card" novalidate>
-            <strong style="color:#FFFFFF;">Paste Real Prospect Emails (1 per line)</strong>
+            <strong>Paste Real Prospect Emails (1 per line)</strong>
             <div class="field">
               <label for="recipients-textarea">Format: <code>email@brand.com</code> or <code>Brand Name, email@brand.com, Skincare, IN</code></label>
               <textarea class="textarea mono" id="recipients-textarea" name="emailsText" rows="4" placeholder="Aarav Silk, hello@aaravsilk.in, Ethnic Wear, IN&#10;founder@shopifybrand.com"></textarea>
@@ -1498,11 +1782,17 @@ export function renderApiTab(state, ui) {
           </form>
 
           <div class="inbox-card">
-            <strong style="color:#FFFFFF;">Queued Prospects (${outbox.length})</strong>
+            <div class="card-header" style="margin-bottom:6px;">
+              <strong>Queued Prospects (${filteredOutbox.length})</strong>
+              <input type="search" class="glass-search-input" style="max-width:200px; min-height:32px; padding:0 10px;" data-debounced-search="outbox" value="${escapeHtml(ui.searchOutbox || '')}" placeholder="Filter outbox…" aria-label="Search outbox queue" />
+            </div>
             <div class="log-list" style="max-height:240px;">
-              ${outbox.length === 0 ? `
-                <div class="muted">No prospect emails queued yet. Paste real emails on the left or run a Live Hunt in 03 Agents.</div>
-              ` : outbox.slice(0, 30).map((r) => `
+              ${obItems.length === 0 ? `
+                <div class="empty-state-box" style="padding:18px;">
+                  <div class="muted">${outboxQuery ? `No queued contacts match "${escapeHtml(outboxQuery)}".` : 'No prospect emails queued yet. Paste real emails on the left or run a Live Hunt.'}</div>
+                  ${outboxQuery ? '<button type="button" class="btn btn-sm btn-ghost" data-action="clear-search" data-target="outbox">Clear Search</button>' : '<button type="button" class="btn btn-sm btn-outline" data-tab="global">Open Lead Hunter ↗</button>'}
+                </div>
+              ` : obItems.map((r) => `
                 <div class="log-item" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px;">
                   <div style="min-width:0; flex:1;">
                     <strong>${escapeHtml(r.name)}</strong> <span class="mono">${escapeHtml(r.email)}</span>
@@ -1515,9 +1805,19 @@ export function renderApiTab(state, ui) {
                 </div>
               `).join('')}
             </div>
+            ${filteredOutbox.length > obSize ? `
+              <div class="pagination-bar" style="margin-top:8px; padding:6px 10px;">
+                <span class="mono">${obStart + 1}–${Math.min(obStart + obSize, filteredOutbox.length)} / ${filteredOutbox.length}</span>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-sm btn-ghost" data-action="paginate" data-scope="outbox" data-page="${obPage - 1}" ${obPage <= 1 ? 'disabled' : ''}>←</button>
+                  <button type="button" class="btn btn-sm btn-ghost" data-action="paginate" data-scope="outbox" data-page="${obPage + 1}" ${obPage >= obPages ? 'disabled' : ''}>→</button>
+                </div>
+              </div>
+            ` : ''}
           </div>
         </div>
-      </section>
+      </section>`;
+      })()}
 
       <!-- MULTI-INBOX ROTATION POOL + INLINE BULK REPLACE -->
       <section class="card mt-md">
@@ -1531,6 +1831,7 @@ export function renderApiTab(state, ui) {
               ${[1, 3, 6, 10, 15, 25].map((n) => `<option value="${n}" ${safeNumber(ui.emailBatchSize, 6) === n ? 'selected' : ''}>${isLive ? 'Live Batch' : 'Sandbox Batch'}: ${n}</option>`).join('')}
             </select>
             <button type="button" class="btn btn-sm btn-emerald" id="btn-fire-batch" data-action="fire-email-batch" data-batch-size="${safeNumber(ui.emailBatchSize, 6)}">${isLive ? `Send Live Batch (${totalReadyToEmail})` : `Simulate Batch (${safeNumber(ui.emailBatchSize, 6)})`}</button>
+            <button type="button" class="btn btn-sm btn-outline" data-action="fire-async-email-batch" title="Queue non-blocking background email batch (HTTP 202)">Async Queue (202)</button>
             <button type="button" class="btn btn-sm btn-ghost" data-action="reset-inbox-caps">Reset Caps</button>
           </div>
         </div>
@@ -1701,7 +2002,26 @@ export function renderApiTab(state, ui) {
    ============================================================================ */
 export function renderCrmTab(state, ui) {
   const kpis = computeCrmKpis(state);
-  const clients = state.crmClients || [];
+  const rawClients = state.crmClients || [];
+  const marketFilter = ui.workspaceMarket || 'ALL';
+  const marketClients = marketFilter === 'INR'
+    ? rawClients.filter((c) => (c.currency || 'INR') === 'INR')
+    : marketFilter === 'USD'
+      ? rawClients.filter((c) => (c.currency || 'INR') === 'USD')
+      : rawClients;
+
+  const query = String(ui.searchCrm || '').trim().toLowerCase();
+  const clients = query
+    ? marketClients.filter((c) =>
+        `${c.name || ''} ${c.handle || ''} ${c.planName || ''} ${c.clientEmail || ''} ${c.market || ''}`.toLowerCase().includes(query)
+      )
+    : marketClients;
+
+  const pageSize = safeNumber(ui.crmLimit, 20, { min: 5, max: 100 });
+  const totalPages = Math.max(1, Math.ceil(clients.length / pageSize));
+  const currentPage = Math.min(totalPages, safeNumber(ui.crmPage, 1, { min: 1 }));
+  const startIdx = (currentPage - 1) * pageSize;
+  const pageClients = clients.slice(startIdx, startIdx + pageSize);
 
   const planOptionsHtml = (selectedId) => (state.plans || [])
     .map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === selectedId ? 'selected' : ''}>${escapeHtml(`${p.name} (${formatMoney(p.price, p.currency)})`)}</option>`)
@@ -1709,15 +2029,15 @@ export function renderCrmTab(state, ui) {
 
   return `
     <div class="tab-stage">
-      <div class="section-head">
+      <div class="glass-page-head">
         <div>
-          <span class="section-kicker">05 / CLIENT CRM &amp; LEDGER</span>
-          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-bg-crm.jpg" data-reveal-label="05 / CLIENT GALLERY">Clients, Payments &amp; <span class="obys-italic">Luxury Delivery</span></h2>
-          <p class="section-sub">Track India (₹) and Global ($) revenue separately, issue 50% advance/demo/final links, and export Copy-Friendly Luxury PDFs + 1-Click Copy Views.</p>
+          <h2 class="glass-page-title">CRM &amp; Plans</h2>
+          <p class="glass-page-sub">Track India (₹) and Global ($) revenue separately, issue Cashfree 50% advance/final links, and export Copy-Friendly Luxury PDFs.</p>
         </div>
         <div class="btn-row">
-          <button type="button" class="btn btn-outline" data-action="open-fulfillment" data-client-id="">New Client Pack (AI #7)</button>
-          <button type="button" class="btn btn-gold obys-magnetic" id="btn-export-csv" data-action="export-csv">Export CSV ↓</button>
+          <button type="button" class="btn btn-sm btn-outline" data-tab="plans">Manage Pricing Plans →</button>
+          <button type="button" class="btn btn-sm btn-outline" data-action="open-fulfillment" data-client-id="">New Client Pack (AI #7)</button>
+          <button type="button" class="btn btn-sm btn-gold" id="btn-export-csv" data-action="export-csv">Export CSV ↓</button>
         </div>
       </div>
 
@@ -1744,10 +2064,34 @@ export function renderCrmTab(state, ui) {
         </div>
       </div>
 
-      <div class="crm-list mt-lg" id="crm-client-list">
-        ${clients.length === 0 ? `
-          <div class="card"><p class="muted">No clients in CRM yet. Close a lead via <strong>Deal Won → CRM</strong> inside <strong>02 Outreach</strong>.</p></div>
-        ` : clients.map((c) => {
+      <div class="glass-toolbar">
+        <div class="glass-search-wrap">
+          <span class="glass-search-ico" aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            class="glass-search-input"
+            id="search-crm-input"
+            data-debounced-search="crm"
+            value="${escapeHtml(ui.searchCrm || '')}"
+            placeholder="Search CRM clients by brand, @handle, plan, email (300ms debounce)…"
+            aria-label="Search CRM clients"
+          />
+        </div>
+        <span class="badge">${clients.length} client(s)</span>
+      </div>
+
+      <div class="crm-list mt-md" id="crm-client-list">
+        ${pageClients.length === 0 ? `
+          <div class="empty-state-box">
+            <h3 class="empty-state-title">${query ? `No clients match "${escapeHtml(query)}"` : 'No clients in CRM yet'}</h3>
+            <p class="empty-state-desc">Close a prospect via <strong>Deal Won → CRM</strong> inside Manual + AI Reply, or build an instant client pack.</p>
+            <div class="btn-row">
+              ${query ? '<button type="button" class="btn btn-sm btn-outline" data-action="clear-search" data-target="crm">Clear Search</button>' : ''}
+              <button type="button" class="btn btn-sm btn-gold" data-tab="manual">Open Outreach Queue ↗</button>
+              <button type="button" class="btn btn-sm btn-outline" data-action="open-fulfillment" data-client-id="">Build Client Pack</button>
+            </div>
+          </div>
+        ` : pageClients.map((c) => {
           const fin = calculateClientFinancials(c);
           const hasPack = Boolean(c.deliveryPackage);
           const addons = Array.isArray(c.customAddons) ? c.customAddons : [];
@@ -1814,6 +2158,17 @@ export function renderCrmTab(state, ui) {
           `;
         }).join('')}
       </div>
+
+      ${clients.length > pageSize ? `
+        <div class="pagination-bar" aria-label="CRM pagination">
+          <span>Showing <strong class="mono">${startIdx + 1}–${Math.min(startIdx + pageSize, clients.length)}</strong> of <strong class="mono">${clients.length}</strong> clients (Page ${currentPage}/${totalPages})</span>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm btn-ghost" data-action="paginate" data-scope="crm" data-page="${currentPage - 1}" ${currentPage <= 1 ? 'disabled' : ''}>← Prev</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="paginate" data-scope="crm" data-page="${currentPage + 1}" ${currentPage >= totalPages ? 'disabled' : ''}>Next →</button>
+            <button type="button" class="btn btn-sm btn-outline" data-action="load-more" data-scope="crm">Load +20</button>
+          </div>
+        </div>
+      ` : ''}
     </div>
   `;
 }
@@ -2004,26 +2359,141 @@ export function renderAppTab(state, ui) {
   const keys = loadLocalApiKeys();
   const demoEmailsActive = hasDemoEmails(state);
   const counts = countGenuineAndDemo(state);
+  const kpis = computeCrmKpis(state);
   const layout = normalizeLayoutConfig(state.layoutConfig);
   const currentEmailsText = inboxes.map((ib) => ib.email).join('\n');
   const origin = getAppOrigin();
   const gasSnippet = buildAppsScriptSnippet(origin);
+  const totalSent = inboxes.reduce((sum, ib) => sum + safeNumber(ib.sentToday, 0), 0);
+  const totalCap = Math.max(1, inboxes.reduce((sum, ib) => sum + safeNumber(ib.dailyCap, 15), 0));
+  const emailPct = Math.min(100, Math.round(safeDivide(totalSent * 100, totalCap, 0)));
+  const rg = state.reelsGrowth || {};
+  const reelsBudget = safeNumber(rg.monthlyBudgetInr, 7500);
+  const reelsPct = rg.approved ? Math.min(100, Math.round(safeDivide(reelsBudget * 100, 55000, 14))) : 12;
+  const sprintGoal = safeNumber(s.weeklySprintGoal, 10, { min: 1 });
+  const sprintPct = Math.min(100, Math.round(safeDivide(kpis.realClosedCount * 100, sprintGoal, 0)));
+  const backups = Array.isArray(ui.backups) && ui.backups.length > 0 ? ui.backups : (state.backups || []);
+  const health = ui.healthData || {};
+  const nightOn = ui.nightMode !== false;
+  const apEnabled = Boolean(state.autoPilot?.enabled);
 
   return `
     <div class="tab-stage">
-      <div class="section-head">
+      <div class="glass-page-head">
         <div>
-          <span class="section-kicker">08 / SYSTEM &amp; CREDENTIALS</span>
-          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-bg-settings.jpg" data-reveal-label="08 / SYSTEM VAULT">Master Settings &amp; <span class="obys-italic">API Vault</span></h2>
-          <p class="section-sub">Control Live vs Dry mode, Genuine-only data hygiene, Drag-and-Drop dashboard layout, Dual-Market rules, and all live server credentials in one calm hub.</p>
+          <h2 class="glass-page-title">Controls &amp; Settings</h2>
+          <p class="glass-page-sub">Live usage guardrails, Glass switches, Automatic Daily Backups, Drag-and-Drop Layout, and Server-Only API Vault.</p>
         </div>
         <div class="btn-row">
-          <button type="button" class="btn btn-outline" id="btn-app-install-guide" data-action="open-install-modal">Install App ↓</button>
+          <button type="button" class="btn btn-sm btn-outline" id="btn-app-install-guide" data-action="open-install-modal">Install App ↓</button>
+          <button type="button" class="btn btn-sm btn-gold" data-action="run-backup-now" ${ui.backupRunning ? 'disabled' : ''}>${ui.backupRunning ? 'Backing up…' : 'Run Backup Snapshot'}</button>
         </div>
       </div>
 
+      <!-- WIDE ANIMATED HORIZONTAL PROGRESS BARS (Exact V2 Controls Spec) -->
+      <section class="wide-progress-grid" aria-label="Operational Guardrails">
+        <article class="wide-progress-card">
+          <div class="wide-progress-head">
+            <span class="wide-progress-title">Daily Safe Email Cap</span>
+            <span class="wide-progress-metric">${totalSent} / ${totalCap} (${emailPct}%)</span>
+          </div>
+          <div class="wide-progress-track">
+            <div class="wide-progress-fill ${emailPct >= 90 ? 'is-crimson' : emailPct >= 70 ? 'is-amber' : 'is-emerald'}" style="width:${emailPct}%;"></div>
+          </div>
+          <span class="muted">${inboxes.length} inbox(es) · Auto-Failover switches instantly on cap hit</span>
+        </article>
+
+        <article class="wide-progress-card">
+          <div class="wide-progress-head">
+            <span class="wide-progress-title">Monthly AI Reels Budget Gate</span>
+            <span class="wide-progress-metric">${rg.approved ? `₹${reelsBudget.toLocaleString('en-IN')}/mo` : 'LOCKED STANDBY'}</span>
+          </div>
+          <div class="wide-progress-track">
+            <div class="wide-progress-fill ${rg.approved ? 'is-emerald' : 'is-amber'}" style="width:${reelsPct}%;"></div>
+          </div>
+          <span class="muted">${rg.approved ? 'Approved for YT Shorts & IG Cooldown posting' : 'Standby until approved inside AI Reels & Ads'}</span>
+        </article>
+
+        <article class="wide-progress-card">
+          <div class="wide-progress-head">
+            <span class="wide-progress-title">10-Client Weekly Sprint</span>
+            <span class="wide-progress-metric">${kpis.realClosedCount} / ${sprintGoal} (${sprintPct}%)</span>
+          </div>
+          <div class="wide-progress-track">
+            <div class="wide-progress-fill ${sprintPct >= 100 ? 'is-emerald' : ''}" style="width:${sprintPct}%;"></div>
+          </div>
+          <span class="muted">Genuine closed clients tracked separately from demo records</span>
+        </article>
+      </section>
+
+      <!-- QUICK GLASS TOGGLE SWITCHES + PRODUCTION HARDENING & AUTOMATIC BACKUPS -->
+      <section class="grid-2 mt-md" id="settings-hardening-card">
+        <article class="card">
+          <div class="card-header">
+            <h3 class="card-title">Quick System Switches</h3>
+            <span class="badge badge-gold">Instant Sync</span>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <div class="night-mode-row">
+              <div>
+                <strong style="font-size:13px;">Live Production Mode</strong>
+                <div class="muted">OFF = Safe Try/Demo Sandbox · ON = Real APIs &amp; Cashfree</div>
+              </div>
+              <button type="button" class="glass-switch ${isLive ? 'is-on' : ''}" data-action="toggle-app-mode" role="switch" aria-checked="${isLive ? 'true' : 'false'}" aria-label="Toggle Live Mode">
+                <span class="glass-switch-thumb" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="night-mode-row">
+              <div>
+                <strong style="font-size:13px;">24/7 Auto-Pilot &amp; Auto-Failover</strong>
+                <div class="muted">Automated lead hunt, inbox failover rotation &amp; follow-ups</div>
+              </div>
+              <button type="button" class="glass-switch ${apEnabled ? 'is-on' : ''}" data-action="toggle-autopilot-quick" role="switch" aria-checked="${apEnabled ? 'true' : 'false'}" aria-label="Toggle Auto-Pilot">
+                <span class="glass-switch-thumb" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="night-mode-row">
+              <div>
+                <strong style="font-size:13px;">Night Mode (Dark / Light Frosted Glass)</strong>
+                <div class="muted">Persists automatically across reloads in localStorage</div>
+              </div>
+              <button type="button" class="glass-switch ${nightOn ? 'is-on' : ''}" data-action="toggle-night-mode" role="switch" aria-checked="${nightOn ? 'true' : 'false'}" aria-label="Toggle Night Mode">
+                <span class="glass-switch-thumb" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">20-Point Hardening &amp; 7-Day Daily Backups</h3>
+              <span class="muted">Automatic daily snapshots (Supabase + Local) with 7-day rolling retention</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-gold" data-action="run-backup-now" ${ui.backupRunning ? 'disabled' : ''}>Run Backup</button>
+          </div>
+          <div class="btn-row">
+            <span class="badge ${health.checks?.redis?.connected ? 'badge-green' : 'badge-sky'}">Redis: ${health.checks?.redis?.connected ? 'Upstash LIVE' : 'Local TTL'}</span>
+            <span class="badge ${health.checks?.supabase?.configured ? 'badge-green' : 'badge-sky'}">Supabase: ${health.checks?.supabase?.configured ? 'Connected' : 'Local Store'}</span>
+            <span class="badge badge-green">Argon2id RBAC ✓</span>
+            <span class="badge badge-green">Idempotency 24h ✓</span>
+            <span class="badge badge-green">Circuit Breakers ✓</span>
+          </div>
+          <div class="log-list mt-sm" style="max-height:132px;">
+            ${backups.length === 0 ? `
+              <div class="muted">No snapshots created yet — click <strong>Run Backup</strong> to generate a downloadable snapshot right now.</div>
+            ` : backups.slice(0, 7).map((b) => `
+              <div class="log-item" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <span class="mono" style="font-size:11.5px;">${escapeHtml(b.id)} · ${escapeHtml(String(b.createdAt || '').slice(0, 16).replace('T', ' '))} · ${Math.round(safeNumber(b.sizeBytes, 0) / 1024)}KB</span>
+                <a class="btn btn-sm btn-outline" href="/api/backups/${escapeHtml(b.id)}/download" download="${escapeHtml(b.id)}.json">Download ↓</a>
+              </div>
+            `).join('')}
+          </div>
+        </article>
+      </section>
+
       <!-- SECTION A: GLOBAL MODE + GENUINE-ONLY DATA -->
-      <section class="grid-2" id="settings-mode-data-section">
+      <section class="grid-2 mt-md" id="settings-mode-data-section">
         <article class="card ${isLive ? '' : 'card-gold'}" id="settings-mode-card">
           <div class="card-header">
             <h3 class="card-title">Global Environment Mode</h3>
@@ -2275,11 +2745,11 @@ export function renderAppTab(state, ui) {
             <div class="grid-2 mt-md">
               <form id="form-api-gemini" class="inbox-card" novalidate>
                 <div class="card-header" style="margin-bottom:2px;">
-                  <strong>1. Gemini AI API Key</strong>
-                  ${badgeFor(srv.gemini?.configured, Boolean(keys.GEMINI_API_KEY))}
+                  <strong>1. Gemini AI API Key (Server-Only)</strong>
+                  ${badgeFor(srv.gemini?.configured, false)}
                 </div>
-                <p class="muted">Pain-Point Diagnosis, AI Closer, Master Command Bar &amp; Agent #7. Free key: <code>aistudio.google.com/apikey</code></p>
-                <div class="field"><label for="api-gemini-key">GEMINI_API_KEY</label><input class="input mono" id="api-gemini-key" name="GEMINI_API_KEY" type="password" value="${escapeHtml(keys.GEMINI_API_KEY || '')}" placeholder="AIzaSy..." autocomplete="off" /></div>
+                <p class="muted">Pain-Point Diagnosis, AI Closer, Master Command Bar &amp; Agent #7. Stored strictly server-side.</p>
+                <div class="field"><label for="api-gemini-key">GEMINI_API_KEY</label><input class="input mono" id="api-gemini-key" name="GEMINI_API_KEY" type="password" value="" placeholder="${srv.gemini?.configured ? 'Set on server ✓ (leave blank to keep)' : 'AIzaSy...'}" autocomplete="new-password" /></div>
                 <div class="btn-row">
                   <button type="submit" class="btn btn-sm btn-gold">Save Gemini Key</button>
                   <button type="button" class="btn btn-sm btn-ghost" data-action="clear-gemini-key">Clear</button>
@@ -2288,30 +2758,30 @@ export function renderAppTab(state, ui) {
 
               <form id="form-api-leadsearch" class="inbox-card" novalidate>
                 <div class="card-header" style="margin-bottom:2px;">
-                  <strong>2. Live Lead Search APIs</strong>
-                  ${badgeFor(hasSrvSearch, hasLocSearch)}
+                  <strong>2. Live Lead Search APIs (Server-Only)</strong>
+                  ${badgeFor(hasSrvSearch, false)}
                 </div>
                 <p class="muted">Google live brand discovery via <code>serper.dev</code> (2,500 free) &amp; <code>tavily.com</code> (1,000/mo free).</p>
                 <div class="form-grid">
-                  <div class="field"><label for="api-serper">SERPER_API_KEY</label><input class="input mono" id="api-serper" name="SERPER_API_KEY" type="password" value="${escapeHtml(keys.SERPER_API_KEY || '')}" autocomplete="off" /></div>
-                  <div class="field"><label for="api-tavily">TAVILY_API_KEY</label><input class="input mono" id="api-tavily" name="TAVILY_API_KEY" type="password" value="${escapeHtml(keys.TAVILY_API_KEY || '')}" autocomplete="off" /></div>
+                  <div class="field"><label for="api-serper">SERPER_API_KEY</label><input class="input mono" id="api-serper" name="SERPER_API_KEY" type="password" value="" placeholder="${srv.leadSearch?.serperConfigured ? 'Set on server ✓' : 'Paste key...'}" autocomplete="new-password" /></div>
+                  <div class="field"><label for="api-tavily">TAVILY_API_KEY</label><input class="input mono" id="api-tavily" name="TAVILY_API_KEY" type="password" value="" placeholder="${srv.leadSearch?.tavilyConfigured ? 'Set on server ✓' : 'Paste key...'}" autocomplete="new-password" /></div>
                 </div>
                 <button type="submit" class="btn btn-sm btn-gold mt-sm">Save Lead Search Keys</button>
               </form>
 
               <form id="form-api-email" class="inbox-card" novalidate>
                 <div class="card-header" style="margin-bottom:2px;">
-                  <strong>3. Cold Email Relays &amp; SMTP</strong>
+                  <strong>3. Cold Email Relays &amp; SMTP (Secrets Server-Only)</strong>
                   ${badgeFor(hasSrvEmail, hasLocEmail)}
                 </div>
                 <p class="muted">HTTPS relays (Gmail Apps Script · Brevo · Resend) work cleanly on Render Free without SMTP port blocks.</p>
                 <div class="form-grid">
-                  <div class="field"><label for="api-brevo">BREVO_API_KEY</label><input class="input mono" id="api-brevo" name="BREVO_API_KEY" type="password" value="${escapeHtml(keys.BREVO_API_KEY || '')}" autocomplete="off" /></div>
-                  <div class="field"><label for="api-resend">RESEND_API_KEY</label><input class="input mono" id="api-resend" name="RESEND_API_KEY" type="password" value="${escapeHtml(keys.RESEND_API_KEY || '')}" autocomplete="off" /></div>
+                  <div class="field"><label for="api-brevo">BREVO_API_KEY</label><input class="input mono" id="api-brevo" name="BREVO_API_KEY" type="password" value="" placeholder="${srv.emailRelays?.brevoApi ? 'Set on server ✓' : 'xkeysib-...'}" autocomplete="new-password" /></div>
+                  <div class="field"><label for="api-resend">RESEND_API_KEY</label><input class="input mono" id="api-resend" name="RESEND_API_KEY" type="password" value="" placeholder="${srv.emailRelays?.resendApi ? 'Set on server ✓' : 're_...'}" autocomplete="new-password" /></div>
                 </div>
                 <div class="form-grid">
                   <div class="field"><label for="api-gas-url">GAS_EMAIL_RELAY_URL</label><input class="input mono" id="api-gas-url" name="GAS_EMAIL_RELAY_URL" type="url" value="${escapeHtml(keys.GAS_EMAIL_RELAY_URL || '')}" placeholder="https://script.google.com/..." /></div>
-                  <div class="field"><label for="api-gas-secret">GAS_EMAIL_RELAY_SECRET</label><input class="input mono" id="api-gas-secret" name="GAS_EMAIL_RELAY_SECRET" type="password" value="${escapeHtml(keys.GAS_EMAIL_RELAY_SECRET || '')}" autocomplete="off" /></div>
+                  <div class="field"><label for="api-gas-secret">GAS_EMAIL_RELAY_SECRET</label><input class="input mono" id="api-gas-secret" name="GAS_EMAIL_RELAY_SECRET" type="password" value="" placeholder="${srv.emailRelays?.gasHttpsRelay ? 'Set on server ✓' : 'Relay secret...'}" autocomplete="new-password" /></div>
                 </div>
                 <details class="mt-sm">
                   <summary class="muted" style="cursor:pointer;">Optional Custom SMTP Credentials</summary>
@@ -2319,7 +2789,7 @@ export function renderAppTab(state, ui) {
                     <div class="field"><label for="api-smtp-host">SMTP_HOST</label><input class="input mono" id="api-smtp-host" name="SMTP_HOST" value="${escapeHtml(keys.SMTP_HOST || '')}" placeholder="smtp.zoho.in" /></div>
                     <div class="field"><label for="api-smtp-port">SMTP_PORT</label><input class="input mono" id="api-smtp-port" name="SMTP_PORT" value="${escapeHtml(keys.SMTP_PORT || '465')}" /></div>
                     <div class="field"><label for="api-smtp-user">SMTP_USER</label><input class="input mono" id="api-smtp-user" name="SMTP_USER" value="${escapeHtml(keys.SMTP_USER || '')}" /></div>
-                    <div class="field"><label for="api-smtp-pass">SMTP_PASS</label><input class="input mono" id="api-smtp-pass" name="SMTP_PASS" type="password" value="${escapeHtml(keys.SMTP_PASS || '')}" autocomplete="off" /></div>
+                    <div class="field"><label for="api-smtp-pass">SMTP_PASS</label><input class="input mono" id="api-smtp-pass" name="SMTP_PASS" type="password" value="" placeholder="${srv.emailRelays?.smtpFallback ? 'Set on server ✓' : 'SMTP password...'}" autocomplete="new-password" /></div>
                   </div>
                 </details>
                 <button type="submit" class="btn btn-sm btn-gold mt-sm">Save Email &amp; SMTP APIs</button>
@@ -2339,7 +2809,7 @@ export function renderAppTab(state, ui) {
                 </div>
                 <div class="form-grid">
                   <div class="field"><label for="api-cf-id">CASHFREE_APP_ID (Client ID)</label><input class="input mono" id="api-cf-id" name="CASHFREE_APP_ID" value="${escapeHtml(keys.CASHFREE_APP_ID || '')}" placeholder="TEST..." /></div>
-                  <div class="field"><label for="api-cf-sec">CASHFREE_SECRET_KEY (Server-Only)</label><input class="input mono" id="api-cf-sec" name="CASHFREE_SECRET_KEY" type="password" value="" placeholder="${srv.cashfree?.webhookConfigured ? 'Set on server (leave blank to keep)' : 'cfsk_...'}" autocomplete="new-password" /></div>
+                  <div class="field"><label for="api-cf-sec">CASHFREE_SECRET_KEY (Server-Only)</label><input class="input mono" id="api-cf-sec" name="CASHFREE_SECRET_KEY" type="password" value="" placeholder="${srv.cashfree?.webhookConfigured ? 'Set on server ✓ (leave blank to keep)' : 'cfsk_...'}" autocomplete="new-password" /></div>
                 </div>
                 <div class="form-grid">
                   <div class="field">
@@ -2362,29 +2832,29 @@ export function renderAppTab(state, ui) {
               <form id="form-api-meta" class="inbox-card" novalidate>
                 <div class="card-header" style="margin-bottom:2px;">
                   <strong>5. Meta IG Comment-to-DM &amp; WhatsApp Cloud</strong>
-                  ${badgeFor(hasSrvMeta, Boolean(keys.META_IG_ACCESS_TOKEN || keys.META_WA_ACCESS_TOKEN))}
+                  ${badgeFor(hasSrvMeta, false)}
                 </div>
-                <p class="muted">Official Meta Graph API for 24h windows &amp; opt-in replies.</p>
+                <p class="muted">Official Meta Graph API for 24h windows &amp; opt-in replies. Tokens stay strictly server-side.</p>
                 <div class="form-grid">
                   <div class="field"><label for="api-meta-verify">META_VERIFY_TOKEN</label><input class="input mono" id="api-meta-verify" name="META_VERIFY_TOKEN" value="${escapeHtml(keys.META_VERIFY_TOKEN || '')}" /></div>
-                  <div class="field"><label for="api-meta-secret">META_APP_SECRET</label><input class="input mono" id="api-meta-secret" name="META_APP_SECRET" type="password" value="${escapeHtml(keys.META_APP_SECRET || '')}" autocomplete="off" /></div>
+                  <div class="field"><label for="api-meta-secret">META_APP_SECRET (Server-Only)</label><input class="input mono" id="api-meta-secret" name="META_APP_SECRET" type="password" value="" placeholder="${srv.meta?.appSecretConfigured ? 'Set on server ✓' : 'Meta App Secret'}" autocomplete="new-password" /></div>
                 </div>
                 <div class="form-grid">
-                  <div class="field"><label for="api-meta-ig">META_IG_ACCESS_TOKEN</label><input class="input mono" id="api-meta-ig" name="META_IG_ACCESS_TOKEN" type="password" value="${escapeHtml(keys.META_IG_ACCESS_TOKEN || '')}" autocomplete="off" /></div>
+                  <div class="field"><label for="api-meta-ig">META_IG_ACCESS_TOKEN (Server-Only)</label><input class="input mono" id="api-meta-ig" name="META_IG_ACCESS_TOKEN" type="password" value="" placeholder="${srv.meta?.instagramConfigured ? 'Set on server ✓' : 'Paste IG token'}" autocomplete="new-password" /></div>
                   <div class="field"><label for="api-meta-wa-phone">META_WA_PHONE_NUMBER_ID</label><input class="input mono" id="api-meta-wa-phone" name="META_WA_PHONE_NUMBER_ID" value="${escapeHtml(keys.META_WA_PHONE_NUMBER_ID || '')}" /></div>
                 </div>
-                <div class="field"><label for="api-meta-wa">META_WA_ACCESS_TOKEN</label><input class="input mono" id="api-meta-wa" name="META_WA_ACCESS_TOKEN" type="password" value="${escapeHtml(keys.META_WA_ACCESS_TOKEN || '')}" autocomplete="off" /></div>
+                <div class="field"><label for="api-meta-wa">META_WA_ACCESS_TOKEN (Server-Only)</label><input class="input mono" id="api-meta-wa" name="META_WA_ACCESS_TOKEN" type="password" value="" placeholder="${srv.meta?.whatsappConfigured ? 'Set on server ✓' : 'Paste WA token'}" autocomplete="new-password" /></div>
                 <button type="submit" class="btn btn-sm btn-gold">Save Meta Keys</button>
               </form>
 
               <form id="form-api-persistence" class="inbox-card" novalidate>
                 <div class="card-header" style="margin-bottom:2px;">
                   <strong>6. Permanent Cloud DB (Upstash Redis)</strong>
-                  ${badgeFor(hasSrvDb, hasLocDb)}
+                  ${badgeFor(hasSrvDb, Boolean(keys.UPSTASH_REDIS_REST_URL))}
                 </div>
                 <p class="muted">Prevents Render Free disk resets so leads, CRM, and client portals persist permanently.</p>
                 <div class="field"><label for="api-upstash-url">UPSTASH_REDIS_REST_URL</label><input class="input mono" id="api-upstash-url" name="UPSTASH_REDIS_REST_URL" type="url" value="${escapeHtml(keys.UPSTASH_REDIS_REST_URL || '')}" placeholder="https://xxx.upstash.io" /></div>
-                <div class="field"><label for="api-upstash-tok">UPSTASH_REDIS_REST_TOKEN</label><input class="input mono" id="api-upstash-tok" name="UPSTASH_REDIS_REST_TOKEN" type="password" value="${escapeHtml(keys.UPSTASH_REDIS_REST_TOKEN || '')}" autocomplete="off" /></div>
+                <div class="field"><label for="api-upstash-tok">UPSTASH_REDIS_REST_TOKEN (Server-Only)</label><input class="input mono" id="api-upstash-tok" name="UPSTASH_REDIS_REST_TOKEN" type="password" value="" placeholder="${hasSrvDb ? 'Set on server ✓ (leave blank to keep)' : 'Paste Redis REST token'}" autocomplete="new-password" /></div>
                 <button type="submit" class="btn btn-sm btn-gold">Save Cloud DB Keys</button>
               </form>
             </div>

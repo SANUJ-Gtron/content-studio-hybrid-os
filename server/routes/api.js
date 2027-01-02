@@ -73,6 +73,22 @@ import {
 } from './webhooks.js';
 
 import { clearDemoData, DEFAULT_LAYOUT_WIDGETS, loadDemoData } from '../data/defaults.js';
+import { getAllCircuitBreakerStatuses } from '../lib/circuitBreaker.js';
+import {
+  clearSessionCookie,
+  hashPasswordArgon2id,
+  requireRole,
+  ROLES,
+  setSessionCookie,
+  signSessionToken,
+  verifyPasswordArgon2id
+} from '../services/authRbac.js';
+import {
+  createBackupSnapshot,
+  getBackupPayloadById,
+  listBackupSummaries,
+  pingSupabase
+} from '../services/supabaseBackup.js';
 import { runMasterAgentCommand } from '../services/masterAgent.js';
 import { buildTwoPageSampleFromPack } from '../services/packGenerator.js';
 import {
@@ -81,6 +97,25 @@ import {
   previewStorefrontAndCompetitors,
   startPackGenerationJob
 } from '../services/jobRunner.js';
+
+function paginateArray(items = [], { page = 1, limit = 25 } = {}) {
+  const arr = Array.isArray(items) ? items : [];
+  const safeLimit = safeNumber(limit, 25, { min: 1, max: 100 });
+  const total = arr.length;
+  const totalPages = Math.max(1, Math.ceil(total / safeLimit));
+  const safePage = safeNumber(page, 1, { min: 1, max: totalPages });
+  const start = (safePage - 1) * safeLimit;
+  return {
+    items: arr.slice(start, start + safeLimit),
+    pagination: {
+      page: safePage,
+      limit: safeLimit,
+      total,
+      totalPages,
+      hasMore: safePage < totalPages
+    }
+  };
+}
 
 function buildFullPayload(state, env) {
   const inFocus = findPlanOrFocus(state.plans, null, 'INR');
@@ -110,11 +145,13 @@ function buildFullPayload(state, env) {
       focusPlanInrPrice: inFocus?.price || 999,
       focusPlanUsdPrice: glFocus?.price || 99
     }),
-    integrations: getIntegrationStatus(env)
+    integrations: getIntegrationStatus(env),
+    backups: listBackupSummaries(state),
+    circuitBreakers: getAllCircuitBreakerStatuses()
   };
 }
 
-export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
+export function createApiRouter({ store, env, cache = null, fetchFn = globalThis.fetch }) {
   const router = express.Router();
 
   // Express 4 async-safety guard: catches any thrown/rejected promise in ALL routes cleanly as JSON (zero process crashes)
@@ -134,14 +171,21 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     );
   }
 
-  // Health endpoint for Render / Vercel / Uptime checks
-  router.get('/health', (_req, res) => {
+  // =========================================================================
+  // HEALTH CHECK (200 OK with Redis, Supabase, Schema & Circuit Breaker Checks)
+  // =========================================================================
+  router.get('/health', async (_req, res) => {
+    const schemaCheck = typeof store.validateSchema === 'function' ? store.validateSchema() : { ok: true, recovered: false };
     const state = store.getState();
     const marketWindow = resolveActiveMarketWindow({ marketMode: state.settings?.marketMode || 'AUTO_TIMEZONE' });
-    res.json({
+    const [redisCheck, supabaseCheck] = await Promise.all([
+      cache ? cache.ping() : Promise.resolve({ configured: false, ok: true, mode: 'memory_fallback', latencyMs: 0 }),
+      pingSupabase({ env, fetchFn })
+    ]);
+    res.status(200).json({
       ok: true,
       app: 'Content Studio — Hybrid OS',
-      version: '2.2',
+      version: '3.0',
       env: env.NODE_ENV,
       appMode: state.settings?.appMode || 'demo',
       marketWindow,
@@ -150,6 +194,12 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       directiveId: state.strategyDirective?.id,
       inboxCount: state.inboxes.length,
       pendingRealEmails: collectPendingRealRecipients(state, 500).length,
+      checks: {
+        redis: redisCheck,
+        supabase: supabaseCheck,
+        stateSchema: schemaCheck,
+        circuitBreakers: getAllCircuitBreakerStatuses()
+      },
       autoPilot: {
         enabled: Boolean(state.autoPilot?.enabled),
         autoHuntEnabled: state.autoPilot?.autoHuntEnabled !== false,
@@ -168,25 +218,189 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     });
   });
 
+  // =========================================================================
+  // ARGON2ID AUTHENTICATION & RBAC SESSION ENDPOINTS
+  // =========================================================================
+  router.get('/auth/me', (req, res) => {
+    res.json({
+      ok: true,
+      auth: req.auth || { authenticated: false, role: ROLES.CLIENT_PORTAL, passwordLockEnabled: false }
+    });
+  });
+
+  router.post('/auth/login', async (req, res) => {
+    const username = String(req.body?.username || env.ADMIN_USERNAME || 'admin').trim();
+    const password = String(req.body?.password || '');
+    const storedHash = String(env.ADMIN_PASSWORD_HASH || '').trim();
+    if (!storedHash) {
+      return res.status(400).json({
+        ok: false,
+        error: 'ADMIN_PASSWORD_HASH is not configured on the server yet. Generate an Argon2id hash via POST /api/auth/hash-password.'
+      });
+    }
+    const valid = username === (env.ADMIN_USERNAME || 'admin') && await verifyPasswordArgon2id(storedHash, password);
+    if (!valid) {
+      return res.status(401).json({ ok: false, code: 'INVALID_CREDENTIALS', error: 'Invalid username or password.' });
+    }
+    const token = signSessionToken({ username, role: ROLES.ADMIN }, env);
+    setSessionCookie(res, token, env);
+    return res.json({ ok: true, token, role: ROLES.ADMIN, username });
+  });
+
+  router.post('/auth/logout', (_req, res) => {
+    clearSessionCookie(res, env);
+    res.json({ ok: true });
+  });
+
+  router.post('/auth/hash-password', requireRole(ROLES.ADMIN), async (req, res) => {
+    const password = String(req.body?.password || '');
+    if (password.length < 8) {
+      return res.status(400).json({ ok: false, error: 'Password must be at least 8 characters.' });
+    }
+    const hash = await hashPasswordArgon2id(password);
+    return res.json({ ok: true, algorithm: 'argon2id', hash });
+  });
+
+  // =========================================================================
+  // REDIS-CACHED FAST READ ENDPOINTS (30–300s TTL · Auto-Invalidated on Writes)
+  // =========================================================================
+  router.get('/state/summary', async (_req, res) => {
+    const cacheKey = 'cs:cache:state:summary';
+    if (cache) {
+      const hit = await cache.getJson(cacheKey);
+      if (hit) {
+        res.setHeader('X-Cache', 'HIT');
+        return res.json(hit);
+      }
+    }
+    const state = store.getState();
+    const payload = {
+      ok: true,
+      updatedAt: state.updatedAt,
+      appMode: state.settings?.appMode || 'demo',
+      activeCurrency: state.settings?.activeCurrency || 'INR',
+      crmKpis: computeCrmKpis(state),
+      counts: {
+        leads: (state.leads || []).length,
+        crmClients: (state.crmClients || []).length,
+        inboxes: (state.inboxes || []).length,
+        outboxPending: (state.emailOutboxQueue || []).filter((x) => x.status === 'Pending').length,
+        webhooks: (state.webhookEvents || []).length
+      },
+      directiveId: state.strategyDirective?.id || 'DIR-001',
+      cachedAt: new Date().toISOString()
+    };
+    if (cache) await cache.setJson(cacheKey, payload, 45);
+    res.setHeader('X-Cache', 'MISS');
+    return res.json(payload);
+  });
+
+  router.get('/analytics', async (_req, res) => {
+    const cacheKey = 'cs:cache:analytics:snapshot';
+    if (cache) {
+      const hit = await cache.getJson(cacheKey);
+      if (hit) {
+        res.setHeader('X-Cache', 'HIT');
+        return res.json(hit);
+      }
+    }
+    const state = store.getState();
+    const payload = {
+      ok: true,
+      crmKpis: computeCrmKpis(state),
+      analyticsSeries: state.analyticsSeries || [],
+      strategyDirective: state.strategyDirective || null,
+      cachedAt: new Date().toISOString()
+    };
+    if (cache) await cache.setJson(cacheKey, payload, 60);
+    res.setHeader('X-Cache', 'MISS');
+    return res.json(payload);
+  });
+
+  // =========================================================================
+  // PAGINATED COLLECTION ENDPOINTS (?page=&limit=&q= · Default 25/page)
+  // =========================================================================
+  router.get('/leads', (req, res) => {
+    const q = String(req.query?.q || '').trim().toLowerCase();
+    const status = String(req.query?.status || 'All').trim();
+    const market = String(req.query?.market || 'ALL').trim().toUpperCase();
+    let list = [...(store.getState().leads || [])];
+    if (status && status !== 'All') {
+      list = status === 'Hot' ? list.filter((l) => l.isHotLead) : list.filter((l) => l.status === status);
+    }
+    if (market === 'IN' || market === 'INR') list = list.filter((l) => l.currency === 'INR' || l.market === 'IN');
+    if (market === 'GLOBAL' || market === 'USD') list = list.filter((l) => l.currency === 'USD');
+    if (q) {
+      list = list.filter((l) => `${l.name} ${l.handle} ${l.niche} ${l.email} ${l.channel}`.toLowerCase().includes(q));
+    }
+    return res.json({ ok: true, ...paginateArray(list, { page: req.query?.page, limit: req.query?.limit || 25 }) });
+  });
+
+  router.get('/crm', (req, res) => {
+    const q = String(req.query?.q || '').trim().toLowerCase();
+    const market = String(req.query?.market || 'ALL').trim().toUpperCase();
+    let list = [...(store.getState().crmClients || [])];
+    if (market === 'IN' || market === 'INR') list = list.filter((c) => c.currency === 'INR');
+    if (market === 'GLOBAL' || market === 'USD') list = list.filter((c) => c.currency === 'USD');
+    if (q) {
+      list = list.filter((c) => `${c.name} ${c.handle} ${c.planName} ${c.clientEmail || ''}`.toLowerCase().includes(q));
+    }
+    return res.json({ ok: true, ...paginateArray(list, { page: req.query?.page, limit: req.query?.limit || 25 }) });
+  });
+
+  router.get('/email/outbox', (req, res) => {
+    const q = String(req.query?.q || '').trim().toLowerCase();
+    let list = [...(store.getState().emailOutboxQueue || [])];
+    if (q) {
+      list = list.filter((r) => `${r.email} ${r.name} ${r.niche} ${r.status}`.toLowerCase().includes(q));
+    }
+    return res.json({ ok: true, ...paginateArray(list, { page: req.query?.page, limit: req.query?.limit || 25 }) });
+  });
+
+  router.get('/webhooks/logs', (req, res) => {
+    const list = [...(store.getState().webhookEvents || [])];
+    return res.json({ ok: true, ...paginateArray(list, { page: req.query?.page, limit: req.query?.limit || 25 }) });
+  });
+
+  // =========================================================================
+  // AUTOMATIC & 1-CLICK BACKUPS (7-Day Supabase Retention + Local Download)
+  // =========================================================================
+  router.get('/backups', requireRole(ROLES.ADMIN, ROLES.OPERATOR), (_req, res) => {
+    res.json({ ok: true, backups: listBackupSummaries(store.getState()) });
+  });
+
+  router.post('/backups/run', requireRole(ROLES.ADMIN), async (_req, res) => {
+    const result = await createBackupSnapshot({ store, env, trigger: 'manual', fetchFn });
+    res.json({ ...result, backups: listBackupSummaries(store.getState()) });
+  });
+
+  router.get('/backups/:id/download', requireRole(ROLES.ADMIN), (req, res) => {
+    const found = getBackupPayloadById(store.getState(), req.params.id);
+    if (!found) return res.status(404).json({ ok: false, error: 'Backup snapshot not found.' });
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="content-studio-backup-${found.id}.json"`);
+    return res.send(JSON.stringify(found.payload, null, 2));
+  });
+
   // Full state hydration
   router.get('/state', (_req, res) => {
     for (const c of store.getState().crmClients || []) ensureClientPortalFields(c);
     res.json({ ok: true, ...buildFullPayload(store.getState(), env) });
   });
 
-  router.post('/state/reset', (_req, res) => {
+  router.post('/state/reset', requireRole(ROLES.ADMIN), (_req, res) => {
     const state = store.reset();
     res.json({ ok: true, ...buildFullPayload(state, env) });
   });
 
   // Safely inject sample/demo records (isDemo: true) WITHOUT overwriting genuine records
-  router.post('/state/load-demo', (_req, res) => {
+  router.post('/state/load-demo', requireRole(ROLES.ADMIN, ROLES.OPERATOR), (_req, res) => {
     const state = store.update((s) => loadDemoData(s, env));
     res.json({ ok: true, loaded: true, ...buildFullPayload(state, env) });
   });
 
   // Clear all demo/sample data cleanly while preserving user's settings, plans, and genuine (isDemo: false) records
-  router.post('/state/clear-demo', (req, res) => {
+  router.post('/state/clear-demo', requireRole(ROLES.ADMIN), (req, res) => {
     const wipeAllLeadsAndClients = Boolean(req.body?.wipeAll);
     const state = store.update((s) => clearDemoData(s, { wipeAllLeadsAndClients }));
     res.json({ ok: true, cleared: true, ...buildFullPayload(state, env) });
@@ -262,7 +476,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
   });
 
   // Runtime-only API credentials updater (kept strictly in process memory, NEVER written to disk or returned in plaintext)
-  router.post('/integrations/runtime', (req, res) => {
+  router.post('/integrations/runtime', requireRole(ROLES.ADMIN), (req, res) => {
     const body = req.body || {};
     const allowedKeys = [
       'GEMINI_API_KEY',
@@ -270,6 +484,8 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       'TAVILY_API_KEY',
       'UPSTASH_REDIS_REST_URL',
       'UPSTASH_REDIS_REST_TOKEN',
+      'SUPABASE_URL',
+      'SUPABASE_SERVICE_ROLE_KEY',
       'APP_BASE_URL',
       'GAS_EMAIL_RELAY_URL',
       'GAS_EMAIL_RELAY_SECRET',
@@ -311,7 +527,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
           if (key === 'CASHFREE_ENV') {
             env[key] = cleanVal.toUpperCase() === 'PRODUCTION' ? 'PRODUCTION' : 'SANDBOX';
           } else {
-            env[key] = key === 'UPSTASH_REDIS_REST_URL' || key === 'APP_BASE_URL'
+            env[key] = key === 'UPSTASH_REDIS_REST_URL' || key === 'SUPABASE_URL' || key === 'APP_BASE_URL'
               ? cleanVal.replace(/\/+$/, '')
               : cleanVal;
           }
@@ -351,7 +567,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
   });
 
   // Update agency settings, Dual-Market Scheduler & Global Mode (Live vs Try/Demo)
-  router.put('/settings', (req, res) => {
+  router.put('/settings', requireRole(ROLES.ADMIN), (req, res) => {
     const body = req.body || {};
     if (typeof body.cashfreeLinkBase === 'string' && body.cashfreeLinkBase.trim().length > 0 && !isValidCheckoutPaymentUrl(body.cashfreeLinkBase)) {
       return res.status(400).json({
@@ -1341,8 +1557,15 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     res.json({ ok: true, ...result, ...buildFullPayload(store.getState(), env) });
   });
 
-  // 1-Click from Lead -> CRM + Real 50% Advance Cashfree Payment Link + Client Portal Brief Link
+  // 1-Click from Lead -> CRM + Real 50% Advance Cashfree Payment Link + Client Portal Brief Link (24h+ Idempotency Guard)
   router.post('/leads/:id/send-advance', async (req, res) => {
+    const idemKey = String(req.get('idempotency-key') || req.get('x-idempotency-key') || req.body?.idempotencyKey || req.body?.idempotency_key || '').trim();
+    if (cache && idemKey) {
+      const lock = await cache.checkOrLockIdempotency('cashfree_advance_lead', idemKey, 86400);
+      if (lock.duplicate && lock.cachedResponse) {
+        return res.status(200).json({ ...lock.cachedResponse, idempotentReplay: true, idempotencyKey: idemKey });
+      }
+    }
     const state = store.getState();
     const lead = state.leads.find((l) => l.id === req.params.id);
     if (!lead) return res.status(404).json({ ok: false, error: 'Lead not found.' });
@@ -1356,18 +1579,28 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     });
     if (!result.ok) return res.status(result.status || 400).json(result);
     store.update(() => {});
-    res.json({
+    const out = {
       ok: true,
       client: result.client,
       portalUrl: result.portalUrl,
       paymentLink: result.paymentLink,
       emailDelivery: result.emailDelivery,
+      ...(idemKey ? { idempotencyKey: idemKey } : {}),
       ...buildFullPayload(store.getState(), env)
-    });
+    };
+    if (cache && idemKey) await cache.completeIdempotency('cashfree_advance_lead', idemKey, out, 86400);
+    res.json(out);
   });
 
-  // 1-Click CRM: Generate 50% Advance Cashfree Link + Brief Portal
+  // 1-Click CRM: Generate 50% Advance Cashfree Link + Brief Portal (24h+ Idempotency Guard)
   router.post('/crm/:id/advance-link', async (req, res) => {
+    const idemKey = String(req.get('idempotency-key') || req.get('x-idempotency-key') || req.body?.idempotencyKey || req.body?.idempotency_key || '').trim();
+    if (cache && idemKey) {
+      const lock = await cache.checkOrLockIdempotency('cashfree_advance_crm', idemKey, 86400);
+      if (lock.duplicate && lock.cachedResponse) {
+        return res.status(200).json({ ...lock.cachedResponse, idempotentReplay: true, idempotencyKey: idemKey });
+      }
+    }
     const state = store.getState();
     const result = await initiateAdvancePayment({
       state,
@@ -1379,14 +1612,17 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     });
     if (!result.ok) return res.status(result.status || 400).json(result);
     store.update(() => {});
-    res.json({
+    const out = {
       ok: true,
       client: result.client,
       portalUrl: result.portalUrl,
       paymentLink: result.paymentLink,
       emailDelivery: result.emailDelivery,
+      ...(idemKey ? { idempotencyKey: idemKey } : {}),
       ...buildFullPayload(store.getState(), env)
-    });
+    };
+    if (cache && idemKey) await cache.completeIdempotency('cashfree_advance_crm', idemKey, out, 86400);
+    res.json(out);
   });
 
   // 1-Click CRM: Advance Paid -> Auto-Build Deliverables (Agent #7) + Create 50% Final Link + Send Demo Preview!
@@ -1677,7 +1913,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
   // =========================================================================
   // STANDBY GROWTH MODULE: AI REELS, AUTO-POSTING & PAID ADS
   // =========================================================================
-  router.post('/reels/approve', (req, res) => {
+  router.post('/reels/approve', requireRole(ROLES.ADMIN), (req, res) => {
     const result = store.update((s) => setReelsApproval(s, req.body || {}));
     if (!result.ok) return res.status(result.status || 400).json(result);
     res.json({ ok: true, ...buildFullPayload(store.getState(), env) });
@@ -1837,14 +2073,23 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
   router.get('/cron/tick', handleCronTick);
 
   // =========================================================================
-  // V4 LOCKED-TIER ASYNC PACK GENERATION JOBS (ZERO HTTP TIMEOUTS!)
+  // V4 LOCKED-TIER ASYNC PACK GENERATION & BACKGROUND QUEUE JOBS (ZERO HTTP TIMEOUTS!)
   // =========================================================================
   router.post('/jobs/scrape-preview', async (req, res, next) => {
     try {
       const state = store.getState();
       const body = req.body || {};
+      const website = String(body.website || '').trim();
+      const scrapeCacheKey = website ? `cs:cache:scrape:${website.toLowerCase()}` : '';
+      if (cache && scrapeCacheKey && !body.bypassCache) {
+        const cached = await cache.getJson(scrapeCacheKey);
+        if (cached) {
+          res.setHeader('X-Cache', 'HIT');
+          return res.json({ ...cached, cached: true });
+        }
+      }
       const result = await previewStorefrontAndCompetitors({
-        website: String(body.website || '').trim(),
+        website,
         competitorUrls: body.competitorUrls || [],
         rawBrandName: String(body.brandName || body.clientName || '').trim(),
         niche: String(body.niche || '').trim(),
@@ -1858,10 +2103,87 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
         },
         fetchFn
       });
+      if (cache && scrapeCacheKey && result?.ok) {
+        await cache.setJson(scrapeCacheKey, result, 300);
+      }
+      res.setHeader('X-Cache', 'MISS');
       res.json(result);
     } catch (err) {
       next(err);
     }
+  });
+
+  // Async background batch email queue job (returns 202 immediately; poll /api/jobs/:jobId/status)
+  router.post('/jobs/email-batch', (req, res) => {
+    const body = req.body || {};
+    const jobId = `job_email_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const nowIso = new Date().toISOString();
+    const jobRecord = {
+      id: jobId,
+      tier: 'EMAIL_BATCH',
+      market_mode: String(store.getState().settings?.marketMode || 'AUTO_TIMEZONE'),
+      language_style: 'multi',
+      status: 'queued',
+      progress_percent: 10,
+      current_step: 'Queued for background multi-inbox dispatch',
+      share_token: jobId,
+      created_at: nowIso,
+      updated_at: nowIso
+    };
+    store.update((s) => {
+      if (!Array.isArray(s.generationJobs)) s.generationJobs = [];
+      s.generationJobs.unshift(jobRecord);
+      s.generationJobs = s.generationJobs.slice(0, 40);
+    });
+
+    setImmediate(async () => {
+      try {
+        store.update((s) => {
+          const j = (s.generationJobs || []).find((x) => x.id === jobId);
+          if (j) {
+            j.status = 'processing';
+            j.progress_percent = 45;
+            j.current_step = 'Dispatching batch across rotating inboxes';
+            j.updated_at = new Date().toISOString();
+          }
+        });
+        const state = store.getState();
+        const isLive = state.settings?.appMode === 'live' && body.simulate !== true;
+        const report = await dispatchEmailBatch({
+          state,
+          env,
+          batchSize: safeNumber(body.batchSize, 5, { min: 1, max: 30 }),
+          simulate: !isLive,
+          fetchFn
+        });
+        store.update((s) => {
+          const j = (s.generationJobs || []).find((x) => x.id === jobId);
+          if (j) {
+            j.status = 'completed';
+            j.progress_percent = 100;
+            j.current_step = `Dispatched ${report.sentCount || 0} email(s) (${report.failoverCount || 0} failover)`;
+            j.qa_report_json = report;
+            j.updated_at = new Date().toISOString();
+          }
+        });
+      } catch (err) {
+        store.update((s) => {
+          const j = (s.generationJobs || []).find((x) => x.id === jobId);
+          if (j) {
+            j.status = 'failed';
+            j.error_log = err?.message || 'Background email batch failed';
+            j.updated_at = new Date().toISOString();
+          }
+        });
+      }
+    });
+
+    return res.status(202).json({
+      ok: true,
+      jobId,
+      job: { id: jobId, status: 'queued', progressPercent: 10 },
+      statusUrl: `/api/jobs/${encodeURIComponent(jobId)}/status`
+    });
   });
 
   router.post('/jobs/start', async (req, res, next) => {

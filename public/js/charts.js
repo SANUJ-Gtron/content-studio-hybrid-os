@@ -1,6 +1,8 @@
 /* ============================================================================
-   Content Studio — Hybrid OS | Obys Swiss-Editorial SVG Analytics Charts (V2.3)
-   - Minimal monochrome white + restrained champagne (#ECD06F) + subtle emerald
+   Content Studio — Hybrid OS | Frosted-Glass V2 Interactive SVG Charts
+   - Smooth cubic-bezier spline area chart with glass hover tooltip triggers
+   - Channel & Plan Split horizontal color-coded progress bars
+   - Multi-Color Rounded-Top Stacked Bar Chart (Revenue & Usage tab)
    - Zero external CDN dependencies (works offline & in standalone HTML!)
    - 100% crash-proof on empty / zero-record genuine states (never NaN/Infinity)
    - Strict INR vs USD currency separation (never mixes raw currency figures)
@@ -16,7 +18,31 @@ import {
   safeNumber
 } from './clientEngine.js';
 
-const PLAN_PALETTE = ['#FFFFFF', '#ECD06F', '#9E9E9E', '#34D399', '#6B7280', '#D4B45A', '#E5E7EB'];
+const PLAN_PALETTE = ['#60A5FA', '#ECD06F', '#34D399', '#A78BFA', '#FB923C', '#2DD4BF', '#E5E7EB'];
+const CHANNEL_STACK_COLORS = {
+  email: '#60A5FA',
+  instagram: '#A78BFA',
+  whatsapp: '#34D399',
+  direct: '#ECD06F'
+};
+
+function buildSmoothSplinePath(coords) {
+  if (!Array.isArray(coords) || coords.length === 0) return '';
+  if (coords.length === 1) return `M${coords[0][0]},${coords[0][1]}`;
+  let d = `M${coords[0][0]},${coords[0][1]}`;
+  for (let i = 0; i < coords.length - 1; i += 1) {
+    const p0 = coords[Math.max(0, i - 1)];
+    const p1 = coords[i];
+    const p2 = coords[i + 1];
+    const p3 = coords[Math.min(coords.length - 1, i + 2)];
+    const cp1x = Number((p1[0] + (p2[0] - p0[0]) / 6).toFixed(1));
+    const cp1y = Number((p1[1] + (p2[1] - p0[1]) / 6).toFixed(1));
+    const cp2x = Number((p2[0] - (p3[0] - p1[0]) / 6).toFixed(1));
+    const cp2y = Number((p2[1] - (p3[1] - p1[1]) / 6).toFixed(1));
+    d += ` C${cp1x},${cp1y} ${cp2x},${cp2y} ${p2[0]},${p2[1]}`;
+  }
+  return d;
+}
 
 /**
  * Bundled crisp inline editorial vector art for standalone/fallback hero rendering.
@@ -42,30 +68,35 @@ export function renderEditorialHeroSvg() {
 }
 
 /**
- * 1. Revenue & Profit Trend (Animated Swiss-Editorial Area/Line Chart)
+ * 1. Daily Revenue & Outreach Smooth Spline Area Chart (Overview Row 2 Left)
  * Strictly separates INR and USD. Renders clean 0 baseline when empty.
  */
-export function renderRevenueTrendChart(state, currency = 'INR') {
+export function renderRevenueTrendChart(state, currency = 'INR', rangeDays = 14) {
   const cur = currency === 'USD' ? 'USD' : 'INR';
   const rawSeries = Array.isArray(state.analyticsSeries) ? state.analyticsSeries : [];
   const kpis = computeCrmKpis(state);
+  const targetLen = rangeDays === 7 ? 7 : rangeDays === 30 ? 14 : 10;
 
   let points = [];
   if (rawSeries.length > 0) {
-    points = rawSeries.map((pt, idx) => ({
+    const sliced = rawSeries.slice(-targetLen);
+    points = sliced.map((pt, idx) => ({
       label: String(pt.label || `D${idx + 1}`).slice(0, 6),
       booked: safeNumber(cur === 'USD' ? pt.usdBooked : pt.inrBooked, 0, { min: 0 }),
-      collected: safeNumber(cur === 'USD' ? pt.usdCollected : pt.inrCollected, 0, { min: 0 })
+      collected: safeNumber(cur === 'USD' ? pt.usdCollected : pt.inrCollected, 0, { min: 0 }),
+      touches: safeNumber(pt.touches, 0, { min: 0 })
     }));
   } else {
     const matchingClients = (state.crmClients || []).filter((c) => (c.currency || 'INR') === cur);
     const bookedNow = cur === 'USD' ? kpis.usd.booked : kpis.inr.booked;
     const collectedNow = cur === 'USD' ? kpis.usd.collected : kpis.inr.collected;
+    const touchesNow = (state.inboxes || []).reduce((s, ib) => s + safeNumber(ib.sentToday, 0, { min: 0 }), 0);
     const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Today'];
     points = labels.map((label, idx) => ({
       label,
       booked: idx === labels.length - 1 && matchingClients.length > 0 ? bookedNow : 0,
-      collected: idx === labels.length - 1 && matchingClients.length > 0 ? collectedNow : 0
+      collected: idx === labels.length - 1 && matchingClients.length > 0 ? collectedNow : 0,
+      touches: idx === labels.length - 1 ? touchesNow : 0
     }));
   }
 
@@ -75,12 +106,12 @@ export function renderRevenueTrendChart(state, currency = 'INR') {
   );
   const allZero = points.every((p) => p.booked === 0 && p.collected === 0);
 
-  const W = 520;
-  const H = 190;
-  const padL = 46;
-  const padR = 16;
-  const padT = 18;
-  const padB = 30;
+  const W = 580;
+  const H = 215;
+  const padL = 52;
+  const padR = 18;
+  const padT = 20;
+  const padB = 32;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
   const stepX = points.length > 1 ? plotW / (points.length - 1) : plotW;
@@ -91,17 +122,18 @@ export function renderRevenueTrendChart(state, currency = 'INR') {
   const bookedCoords = points.map((p, i) => [toX(i), toY(p.booked)]);
   const collectedCoords = points.map((p, i) => [toX(i), toY(p.collected)]);
 
-  const bookedLine = bookedCoords.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x},${y}`).join(' ');
-  const collectedLine = collectedCoords.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x},${y}`).join(' ');
+  const bookedSpline = buildSmoothSplinePath(bookedCoords);
+  const collectedSpline = buildSmoothSplinePath(collectedCoords);
   const baseY = padT + plotH;
-  const bookedArea = `${bookedLine} L${toX(points.length - 1)},${baseY} L${toX(0)},${baseY} Z`;
+  const bookedArea = `${bookedSpline} L${toX(points.length - 1)},${baseY} L${toX(0)},${baseY} Z`;
+  const collectedArea = `${collectedSpline} L${toX(points.length - 1)},${baseY} L${toX(0)},${baseY} Z`;
 
-  const gridLines = [0, 0.5, 1].map((ratio) => {
+  const gridLines = [0, 0.33, 0.66, 1].map((ratio) => {
     const y = Number((padT + plotH - ratio * plotH).toFixed(1));
     const val = allZero ? 0 : Math.round(maxVal * ratio);
     return `
       <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.08)" stroke-dasharray="2 4"/>
-      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#7c7c82" font-size="10" font-family="JetBrains Mono, monospace">${escapeHtml(val === 0 ? '0' : cur === 'USD' ? `$${val}` : `₹${val}`)}</text>
+      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#8b94a6" font-size="10" font-family="JetBrains Mono, monospace">${escapeHtml(val === 0 ? '0' : cur === 'USD' ? `$${val}` : `₹${val}`)}</text>
     `;
   }).join('');
 
@@ -110,35 +142,218 @@ export function renderRevenueTrendChart(state, currency = 'INR') {
 
   return `
     <div class="chart-wrap" data-chart="revenue-trend">
-      <svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Revenue and Profit Trend (${cur})">
+      <svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily Revenue and Outreach Trend (${cur})">
         <defs>
           <linearGradient id="revAreaGold" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#ECD06F" stop-opacity="0.22"/>
-            <stop offset="100%" stop-color="#ECD06F" stop-opacity="0.00"/>
+            <stop offset="0%" stop-color="var(--glass-accent, #ECD06F)" stop-opacity="0.34"/>
+            <stop offset="100%" stop-color="var(--glass-accent, #ECD06F)" stop-opacity="0.00"/>
+          </linearGradient>
+          <linearGradient id="revAreaEmerald" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#34D399" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#34D399" stop-opacity="0.00"/>
           </linearGradient>
         </defs>
         ${gridLines}
         <path d="${bookedArea}" fill="url(#revAreaGold)"/>
-        <path d="${bookedLine}" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="chart-line-anim"/>
-        <path d="${collectedLine}" fill="none" stroke="#ECD06F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 3" class="chart-line-anim"/>
-        ${points.map((p, i) => `
-          <g>
-            <circle cx="${bookedCoords[i][0]}" cy="${bookedCoords[i][1]}" r="3.5" fill="#151515" stroke="#FFFFFF" stroke-width="1.8">
-              <title>${escapeHtml(p.label)}: Booked ${escapeHtml(formatMoney(p.booked, cur))} · Collected ${escapeHtml(formatMoney(p.collected, cur))}</title>
-            </circle>
-            <circle cx="${collectedCoords[i][0]}" cy="${collectedCoords[i][1]}" r="2.8" fill="#ECD06F">
-              <title>${escapeHtml(p.label)} Collected: ${escapeHtml(formatMoney(p.collected, cur))}</title>
-            </circle>
-            <text x="${bookedCoords[i][0]}" y="${H - 8}" text-anchor="middle" fill="#8b8b91" font-size="10" font-family="JetBrains Mono, monospace">${escapeHtml(p.label)}</text>
-          </g>
-        `).join('')}
+        <path d="${collectedArea}" fill="url(#revAreaEmerald)"/>
+        <path d="${bookedSpline}" fill="none" stroke="var(--glass-accent, #ECD06F)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="chart-line-anim"/>
+        <path d="${collectedSpline}" fill="none" stroke="#34D399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="chart-line-anim"/>
+        ${points.map((p, i) => {
+          const tipVal = `Booked ${formatMoney(p.booked, cur)} · Collected ${formatMoney(p.collected, cur)} · ${p.touches} touches`;
+          return `
+            <g class="chart-hover-node" data-tip-title="${escapeHtml(p.label)} (${cur})" data-tip-val="${escapeHtml(tipVal)}">
+              <circle cx="${bookedCoords[i][0]}" cy="${bookedCoords[i][1]}" r="12" fill="transparent" style="cursor:pointer;"/>
+              <circle cx="${bookedCoords[i][0]}" cy="${bookedCoords[i][1]}" r="4" fill="#0E131B" stroke="var(--glass-accent, #ECD06F)" stroke-width="2.2">
+                <title>${escapeHtml(p.label)}: ${escapeHtml(tipVal)}</title>
+              </circle>
+              <circle cx="${collectedCoords[i][0]}" cy="${collectedCoords[i][1]}" r="3" fill="#34D399"/>
+              <text x="${bookedCoords[i][0]}" y="${H - 8}" text-anchor="middle" fill="#8b94a6" font-size="10" font-family="JetBrains Mono, monospace">${escapeHtml(p.label)}</text>
+            </g>
+          `;
+        }).join('')}
       </svg>
     </div>
     <div class="chart-legend mt-sm">
-      <span><i class="legend-dot" style="background:#FFFFFF;"></i>Booked (${cur}): <strong class="mono">${escapeHtml(formatMoney(totalBooked, cur))}</strong></span>
-      <span><i class="legend-dot" style="background:#ECD06F;"></i>Collected (${cur}): <strong class="mono">${escapeHtml(formatMoney(totalCollected, cur))}</strong></span>
+      <span><i class="legend-dot" style="background:var(--glass-accent, #ECD06F);"></i>Booked (${cur}): <strong class="mono">${escapeHtml(formatMoney(totalBooked, cur))}</strong></span>
+      <span><i class="legend-dot" style="background:#34D399;"></i>Collected (${cur}): <strong class="mono">${escapeHtml(formatMoney(totalCollected, cur))}</strong></span>
     </div>
-    ${allZero ? '<div class="empty-chart-note mt-sm">Workspace baseline is <strong>0</strong> — close your first live deal or run a Live Hunt to animate this curve.</div>' : ''}
+    ${allZero ? '<div class="empty-chart-note mt-sm">Workspace baseline is <strong>0</strong> — close your first live deal or run a Live Hunt to animate this spline.</div>' : ''}
+  `;
+}
+
+/**
+ * 1B. Channel & Plan Split (Overview Row 2 Right — Thin Color-Coded Progress Bars & Exact %)
+ */
+export function renderChannelAndPlanSplitWidget(state) {
+  const leads = state.leads || [];
+  const crm = state.crmClients || [];
+  const outbox = state.emailOutboxQueue || [];
+
+  const buckets = [
+    {
+      label: 'Cold Email Auto-Pilot',
+      count: outbox.length + leads.filter((l) => l.email && l.email.includes('@')).length,
+      color: '#60A5FA'
+    },
+    {
+      label: 'Instagram Cold DM',
+      count: leads.filter((l) => /instagram/i.test(String(l.channel || ''))).length,
+      color: '#A78BFA'
+    },
+    {
+      label: 'WhatsApp Direct',
+      count: leads.filter((l) => /whatsapp/i.test(String(l.channel || ''))).length,
+      color: '#34D399'
+    },
+    {
+      label: 'LinkedIn / Facebook',
+      count: leads.filter((l) => /linkedin|facebook/i.test(String(l.channel || ''))).length,
+      color: '#FB923C'
+    },
+    {
+      label: 'Closed CRM Packs',
+      count: crm.length,
+      color: '#ECD06F'
+    }
+  ];
+
+  const total = buckets.reduce((sum, b) => sum + b.count, 0);
+
+  return `
+    <div class="split-list" data-chart="channel-plan-split">
+      ${buckets.map((b) => {
+        const pct = total > 0 ? Math.round(safeDivide(b.count * 100, total, 0)) : 0;
+        return `
+          <div class="split-bar-row">
+            <div class="split-bar-head">
+              <span class="split-bar-name">
+                <i class="legend-dot" style="background:${b.color}; margin:0;"></i>
+                ${escapeHtml(b.label)}
+              </span>
+              <span class="split-pct">${b.count} · ${pct}%</span>
+            </div>
+            <div class="split-track">
+              <div class="split-fill" style="width:${pct}%; background:${b.color};"></div>
+            </div>
+          </div>
+        `;
+      }).join('')}
+      ${total === 0 ? '<div class="empty-chart-note">No active channel touches yet — launch a Live Hunt or queue prospects to inspect channel mix.</div>' : ''}
+    </div>
+  `;
+}
+
+/**
+ * 1C. Full-Width Multi-Color Rounded-Top Stacked Bar Chart (Revenue & Usage Tab)
+ */
+export function renderStackedChannelUsageChart(state, rangeDays = 14) {
+  const rawSeries = Array.isArray(state.analyticsSeries) ? state.analyticsSeries : [];
+  const inboxes = state.inboxes || [];
+  const leads = state.leads || [];
+  const crm = state.crmClients || [];
+  const days = rangeDays === 7 ? 7 : rangeDays === 30 ? 14 : 10;
+
+  let bars = [];
+  if (rawSeries.length > 0) {
+    bars = rawSeries.slice(-days).map((pt, idx) => {
+      const touches = safeNumber(pt.touches, 0, { min: 0 });
+      const replies = safeNumber(pt.replies, 0, { min: 0 });
+      const closed = safeNumber(pt.closedDeals, 0, { min: 0 });
+      const email = Math.round(touches * 0.55);
+      const instagram = Math.max(0, touches - email);
+      const whatsapp = replies;
+      const direct = closed * 3;
+      return {
+        label: String(pt.label || `D${idx + 1}`).slice(0, 6),
+        email,
+        instagram,
+        whatsapp,
+        direct,
+        total: email + instagram + whatsapp + direct
+      };
+    });
+  } else {
+    const emailToday = inboxes.reduce((s, ib) => s + safeNumber(ib.sentToday, 0, { min: 0 }), 0);
+    const igToday = leads.filter((l) => /instagram/i.test(String(l.channel || ''))).length;
+    const waToday = leads.filter((l) => /whatsapp/i.test(String(l.channel || ''))).length;
+    const dealsToday = crm.length;
+    const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Today'];
+    bars = labels.map((label, idx) => {
+      const isLast = idx === labels.length - 1;
+      const email = isLast ? emailToday : 0;
+      const instagram = isLast ? igToday : 0;
+      const whatsapp = isLast ? waToday : 0;
+      const direct = isLast ? dealsToday : 0;
+      return { label, email, instagram, whatsapp, direct, total: email + instagram + whatsapp + direct };
+    });
+  }
+
+  const maxTotal = Math.max(1, ...bars.map((b) => b.total));
+  const allZero = bars.every((b) => b.total === 0);
+
+  const W = 760;
+  const H = 230;
+  const padL = 42;
+  const padR = 16;
+  const padT = 20;
+  const padB = 34;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const slotW = plotW / Math.max(1, bars.length);
+  const barW = Math.min(36, Math.max(14, slotW * 0.54));
+
+  const gridLines = [0, 0.5, 1].map((ratio) => {
+    const y = Number((padT + plotH - ratio * plotH).toFixed(1));
+    const val = allZero ? 0 : Math.round(maxTotal * ratio);
+    return `
+      <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.08)" stroke-dasharray="2 4"/>
+      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#8b94a6" font-size="10" font-family="JetBrains Mono, monospace">${val}</text>
+    `;
+  }).join('');
+
+  return `
+    <div class="chart-wrap stacked-bar-chart" data-chart="stacked-channel-usage">
+      <svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily Multi-Channel Outreach and Conversions Stacked Bar Chart">
+        ${gridLines}
+        ${bars.map((b, idx) => {
+          const cx = padL + idx * slotW + slotW / 2;
+          const x = Number((cx - barW / 2).toFixed(1));
+          let curBottom = padT + plotH;
+          const segs = [
+            { key: 'email', val: b.email, color: CHANNEL_STACK_COLORS.email },
+            { key: 'instagram', val: b.instagram, color: CHANNEL_STACK_COLORS.instagram },
+            { key: 'whatsapp', val: b.whatsapp, color: CHANNEL_STACK_COLORS.whatsapp },
+            { key: 'direct', val: b.direct, color: CHANNEL_STACK_COLORS.direct }
+          ].filter((s) => s.val > 0);
+
+          const tipText = `Email ${b.email} · IG ${b.instagram} · WA ${b.whatsapp} · Deals ${b.direct}`;
+          const rects = segs.length === 0
+            ? `<rect x="${x}" y="${padT + plotH - 4}" width="${barW}" height="4" rx="2" fill="rgba(148,163,184,0.22)"/>`
+            : segs.map((seg, sIdx) => {
+                const h = Math.max(4, Math.round(safeDivide(seg.val, maxTotal, 0) * plotH));
+                const y = Number((curBottom - h).toFixed(1));
+                curBottom = y;
+                const isTop = sIdx === segs.length - 1;
+                return `<rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="${isTop ? 5 : 1}" fill="${seg.color}" fill-opacity="0.92"/>`;
+              }).join('');
+
+          return `
+            <g class="chart-hover-node" data-tip-title="${escapeHtml(b.label)} Activity" data-tip-val="${escapeHtml(tipText)}">
+              <rect x="${Number((x - 4).toFixed(1))}" y="${padT}" width="${Number((barW + 8).toFixed(1))}" height="${plotH}" fill="transparent" style="cursor:pointer;"/>
+              ${rects}
+              <text x="${cx}" y="${H - 10}" text-anchor="middle" fill="#8b94a6" font-size="10" font-family="JetBrains Mono, monospace">${escapeHtml(b.label)}</text>
+            </g>
+          `;
+        }).join('')}
+      </svg>
+    </div>
+    <div class="chart-legend mt-sm">
+      <span><i class="legend-dot" style="background:${CHANNEL_STACK_COLORS.email};"></i>Email Auto-Pilot</span>
+      <span><i class="legend-dot" style="background:${CHANNEL_STACK_COLORS.instagram};"></i>Instagram Cold DM</span>
+      <span><i class="legend-dot" style="background:${CHANNEL_STACK_COLORS.whatsapp};"></i>WhatsApp Replies</span>
+      <span><i class="legend-dot" style="background:${CHANNEL_STACK_COLORS.direct};"></i>Paid Conversions</span>
+    </div>
+    ${allZero ? '<div class="empty-chart-note mt-sm">Zero usage recorded yet — send a batch or load demo data to view stacked channel bars.</div>' : ''}
   `;
 }
 
@@ -162,9 +377,9 @@ export function renderOutreachFunnelChart(state) {
   const paidClients = crm.filter((c) => c.advancePaid || c.finalPaid).length;
 
   const stages = [
-    { label: 'Touches', count: Math.max(leadsTouched + inboxSent, seriesTouches), color: '#FFFFFF' },
-    { label: 'Replies', count: Math.max(leadsReplied, seriesReplies), color: '#D4D4D8' },
-    { label: 'Samples', count: Math.max(samplesSent, Math.min(leadsReplied, samplesSent)), color: '#A1A1AA' },
+    { label: 'Touches', count: Math.max(leadsTouched + inboxSent, seriesTouches), color: '#60A5FA' },
+    { label: 'Replies', count: Math.max(leadsReplied, seriesReplies), color: '#A78BFA' },
+    { label: 'Samples', count: Math.max(samplesSent, Math.min(leadsReplied, samplesSent)), color: '#94A3B8' },
     { label: 'Talking', count: negotiating, color: '#ECD06F' },
     { label: 'Paid', count: paidClients, color: '#34D399' }
   ];
@@ -194,12 +409,12 @@ export function renderOutreachFunnelChart(state) {
           const y = padT + plotH - h;
           const pctOfTop = stages[0].count > 0 ? Math.round(safeDivide(st.count * 100, stages[0].count, 0)) : 0;
           return `
-            <g>
-              <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="2" fill="${st.color}" fill-opacity="${allZero ? '0.22' : '0.9'}" class="chart-bar-anim" style="animation-delay:${idx * 0.06}s;">
+            <g class="chart-hover-node" data-tip-title="${escapeHtml(st.label)}" data-tip-val="${st.count} (${pctOfTop}% of top)">
+              <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="5" fill="${st.color}" fill-opacity="${allZero ? '0.22' : '0.9'}" class="chart-bar-anim" style="animation-delay:${idx * 0.06}s;">
                 <title>${escapeHtml(st.label)}: ${st.count} (${pctOfTop}%)</title>
               </rect>
               <text x="${cx}" y="${y - 8}" text-anchor="middle" fill="#FFFFFF" font-size="11.5" font-weight="600" font-family="JetBrains Mono, monospace">${st.count}</text>
-              <text x="${cx}" y="${H - 12}" text-anchor="middle" fill="#8b8b91" font-size="10.5">${escapeHtml(st.label)}</text>
+              <text x="${cx}" y="${H - 12}" text-anchor="middle" fill="#8b94a6" font-size="10.5">${escapeHtml(st.label)}</text>
             </g>
           `;
         }).join('')}
@@ -274,7 +489,7 @@ export function renderPlanMixDonutChart(state) {
         <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="14"/>
         ${segmentsSvg}
         <text x="${cx}" y="${cy - 3}" text-anchor="middle" fill="#FFFFFF" font-size="22" font-weight="600" font-family="JetBrains Mono, monospace">${totalDeals}</text>
-        <text x="${cx}" y="${cy + 14}" text-anchor="middle" fill="#8b8b91" font-size="10.5">${totalDeals === 1 ? 'Closed Deal' : 'Closed Deals'}</text>
+        <text x="${cx}" y="${cy + 14}" text-anchor="middle" fill="#8b94a6" font-size="10.5">${totalDeals === 1 ? 'Closed Deal' : 'Closed Deals'}</text>
       </svg>
 
       <div style="flex:1 1 180px; min-width:0; display:flex; flex-direction:column; gap:10px;">
@@ -288,7 +503,7 @@ export function renderPlanMixDonutChart(state) {
               <span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-secondary);">
                 <i class="legend-dot" style="background:${color};"></i>${escapeHtml(sl.label)}
               </span>
-              <strong class="mono" style="flex-shrink:0; color:#FFFFFF;">${sl.count} (${pct}%)</strong>
+              <strong class="mono" style="flex-shrink:0;">${sl.count} (${pct}%)</strong>
             </div>
           `;
         }).join('')}
@@ -303,7 +518,7 @@ export function renderPlanMixDonutChart(state) {
 export function renderInboxHealthChart(state) {
   const inboxes = state.inboxes || [];
   if (inboxes.length === 0) {
-    return '<div class="empty-chart-note">No sending inboxes configured yet. Add your sender emails inside API Auto.</div>';
+    return '<div class="empty-chart-note">No sending inboxes configured yet. Add your sender emails inside API &amp; Cashfree.</div>';
   }
 
   const totalSent = inboxes.reduce((s, ib) => s + safeNumber(ib.sentToday, 0, { min: 0 }), 0);
@@ -314,7 +529,7 @@ export function renderInboxHealthChart(state) {
     <div style="display:flex; flex-direction:column; gap:12px;" data-chart="inbox-health">
       <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-secondary);">
         <span>Active Pool (${inboxes.length} IDs)</span>
-        <strong class="mono" style="color:#FFFFFF;">${totalSent} / ${totalCap} (${overallPct}%)</strong>
+        <strong class="mono">${totalSent} / ${totalCap} (${overallPct}%)</strong>
       </div>
       ${inboxes.slice(0, 8).map((ib) => {
         const cap = Math.max(1, safeNumber(ib.dailyCap, 15));
@@ -345,7 +560,7 @@ export function renderInboxHealthChart(state) {
           </div>
         `;
       }).join('')}
-      ${inboxes.length > 8 ? `<div class="muted">+ ${inboxes.length - 8} more inbox(es) in API Auto</div>` : ''}
+      ${inboxes.length > 8 ? `<div class="muted">+ ${inboxes.length - 8} more inbox(es) in API &amp; Cashfree</div>` : ''}
     </div>
   `;
 }
@@ -394,9 +609,9 @@ export function renderVelocityGaugeWidget(state) {
             style="transition: stroke-dashoffset 0.7s cubic-bezier(0.16,1,0.3,1);"
           />
           <text x="55" y="53" text-anchor="middle" fill="#FFFFFF" font-size="17" font-weight="600" font-family="JetBrains Mono, monospace">${escapeHtml(bigText)}</text>
-          <text x="55" y="69" text-anchor="middle" fill="#8b8b91" font-size="9.5">${escapeHtml(smallText)}</text>
+          <text x="55" y="69" text-anchor="middle" fill="#8b94a6" font-size="9.5">${escapeHtml(smallText)}</text>
         </svg>
-        <strong style="font-size:13px; margin-top:6px; color:#FFFFFF; font-weight:600;">${escapeHtml(title)}</strong>
+        <strong style="font-size:13px; margin-top:6px; font-weight:600;">${escapeHtml(title)}</strong>
         <span class="muted">${escapeHtml(footer)}</span>
       </div>
     `;
@@ -406,7 +621,7 @@ export function renderVelocityGaugeWidget(state) {
     <div class="gauge-grid" data-chart="velocity-gauge">
       ${renderRing(
         sprintPct,
-        '#ECD06F',
+        'var(--glass-accent, #ECD06F)',
         `${realDeals}/${sprintGoal}`,
         `${sprintPct}% Sprint`,
         'Weekly Sprint Goal',
@@ -414,7 +629,7 @@ export function renderVelocityGaugeWidget(state) {
       )}
       ${renderRing(
         capacityPct,
-        '#FFFFFF',
+        '#34D399',
         `${capacityPct}%`,
         `${calc.targetClientsPerDay}/day Goal`,
         '20/Day Scale Velocity',

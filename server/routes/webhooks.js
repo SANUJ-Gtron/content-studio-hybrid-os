@@ -367,7 +367,7 @@ export function processWhatsAppWebhook(state, payload = {}, meta = {}) {
   };
 }
 
-export function createWebhookRouter({ store, env, fetchFn = globalThis.fetch }) {
+export function createWebhookRouter({ store, env, cache = null, fetchFn = globalThis.fetch }) {
   const router = express.Router();
 
   // 1. Website / Form Lead Capture Webhook
@@ -384,6 +384,7 @@ export function createWebhookRouter({ store, env, fetchFn = globalThis.fetch }) 
 
   // 2. Cashfree Payments Webhook (`/webhook/cashfree`)
   // Verifies `x-webhook-signature` + `x-webhook-timestamp` against exact `req.rawBody` using `CASHFREE_SECRET_KEY`.
+  // Enforces 24h+ Redis-backed idempotency_key deduplication so Cashfree retries NEVER double-charge or duplicate CRM rows.
   // Returns 200 OK immediately on Cashfree Dashboard Test pings (`WEBHOOK_TEST` / `test_object`).
   // AUTOMATICALLY triggers Agent #7 Demo Preview + Final 50% Link on Advance Paid,
   // and AUTOMATICALLY unlocks 100% Full Handover Portal + Review Request on Final Paid!
@@ -417,11 +418,45 @@ export function createWebhookRouter({ store, env, fetchFn = globalThis.fetch }) 
       });
     }
 
+    // 24h+ Idempotency Guard (header `idempotency-key` / `x-idempotency-key`, body `idempotency_key`, or natural payment ID)
+    const dataObj = body.data && typeof body.data === 'object' ? body.data : {};
+    const explicitIdemKey = String(
+      req.get('idempotency-key') ||
+      req.get('x-idempotency-key') ||
+      body.idempotency_key ||
+      body.idempotencyKey ||
+      ''
+    ).trim();
+    const naturalIdemKey = String(
+      dataObj.payment?.cf_payment_id ||
+      (dataObj.link_id ? `${eventType}:${dataObj.link_id}:${dataObj.link_status || ''}` : '') ||
+      (dataObj.order?.order_id ? `${eventType}:${dataObj.order.order_id}:${dataObj.payment?.payment_status || ''}` : '')
+    ).trim();
+    const idemKey = explicitIdemKey || naturalIdemKey;
+
+    if (cache && idemKey) {
+      const lock = await cache.checkOrLockIdempotency('cashfree_webhook', idemKey, 86400);
+      if (lock.duplicate) {
+        const replayBase = lock.cachedResponse && typeof lock.cachedResponse === 'object' ? lock.cachedResponse : {};
+        return res.status(200).json({
+          ...replayBase,
+          ok: true,
+          idempotentReplay: true,
+          deduplicated: true,
+          idempotencyKey: idemKey
+        });
+      }
+    }
+
     const state = store.getState();
     const result = processCashfreeWebhook(state, body, { ip: getClientIp(req) });
     if (!result.ok || result.ignored) {
       store.update(() => {});
-      return res.status(result.ok ? 200 : result.status || 400).json(result);
+      const errOut = { ...result };
+      if (cache && idemKey && result.ok) {
+        await cache.completeIdempotency('cashfree_webhook', idemKey, errOut, 86400);
+      }
+      return res.status(result.ok ? 200 : result.status || 400).json(errOut);
     }
 
     let automation = null;
@@ -448,12 +483,17 @@ export function createWebhookRouter({ store, env, fetchFn = globalThis.fetch }) 
     }
 
     store.update(() => {});
-    return res.status(200).json({
+    const finalResponse = {
       ...result,
       portalUrl: automation?.portalUrl || '',
       finalPaymentUrl: automation?.finalPaymentLink?.shortUrl || result.client?.finalPaymentUrl || '',
-      automationStage: result.client?.fulfillmentStage || ''
-    });
+      automationStage: result.client?.fulfillmentStage || '',
+      ...(idemKey ? { idempotencyKey: idemKey } : {})
+    };
+    if (cache && idemKey) {
+      await cache.completeIdempotency('cashfree_webhook', idemKey, finalResponse, 86400);
+    }
+    return res.status(200).json(finalResponse);
   });
 
   // 3. Inbound Email Reply Webhook (Gmail Reply Watcher / Brevo Inbound -> AI Closer + Auto 50% Advance Link)

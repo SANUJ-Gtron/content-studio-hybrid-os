@@ -12,6 +12,36 @@ export const STORAGE_KEY_GEMINI = 'cs_hybrid_os_gemini_key_v1';
 export const STORAGE_KEY_API_KEYS = 'cs_hybrid_os_api_keys_v1';
 export const STORAGE_KEY_GUIDE_HIDDEN = 'cs_hybrid_os_guide_hidden_v1';
 export const STORAGE_KEY_LAYOUT = 'cs_hybrid_os_layout_v2';
+export const STORAGE_KEY_THEME_ACCENT = 'cs_glass_theme_accent_v3';
+export const STORAGE_KEY_NIGHT_MODE = 'cs_glass_night_mode_v3';
+
+export const SERVER_ONLY_SECRET_KEYS = [
+  'GEMINI_API_KEY',
+  'CASHFREE_SECRET_KEY',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'UPSTASH_REDIS_REST_TOKEN',
+  'META_APP_SECRET',
+  'META_IG_ACCESS_TOKEN',
+  'META_WA_ACCESS_TOKEN',
+  'WEBHOOK_SECRET',
+  'GAS_EMAIL_RELAY_SECRET',
+  'BREVO_API_KEY',
+  'RESEND_API_KEY',
+  'SMTP_PASS',
+  'SERPER_API_KEY',
+  'TAVILY_API_KEY'
+];
+
+export function debounce(fn, delayMs = 300) {
+  let timer = null;
+  return function debounced(...args) {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      fn.apply(this, args);
+    }, delayMs);
+  };
+}
 
 export const DEFAULT_LAYOUT_WIDGETS = [
   { id: 'widget-revenue-trend', title: 'Revenue & Profit Trend', visible: true },
@@ -67,21 +97,14 @@ export function loadLocalApiKeys() {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY_API_KEYS);
     const parsed = raw ? JSON.parse(raw) : {};
-    const legacyGemini = window.localStorage.getItem(STORAGE_KEY_GEMINI) || '';
+    // Point 10 Security: ONLY non-secret public endpoints & config values live in browser storage.
+    // All server secrets stay strictly server-side (Render Env / runtime vault) and are never hydrated here.
     return {
-      GEMINI_API_KEY: parsed.GEMINI_API_KEY || legacyGemini || '',
-      SERPER_API_KEY: parsed.SERPER_API_KEY || '',
-      TAVILY_API_KEY: parsed.TAVILY_API_KEY || '',
       UPSTASH_REDIS_REST_URL: parsed.UPSTASH_REDIS_REST_URL || '',
-      UPSTASH_REDIS_REST_TOKEN: parsed.UPSTASH_REDIS_REST_TOKEN || '',
       GAS_EMAIL_RELAY_URL: parsed.GAS_EMAIL_RELAY_URL || '',
-      GAS_EMAIL_RELAY_SECRET: parsed.GAS_EMAIL_RELAY_SECRET || '',
-      BREVO_API_KEY: parsed.BREVO_API_KEY || '',
-      RESEND_API_KEY: parsed.RESEND_API_KEY || '',
       SMTP_HOST: parsed.SMTP_HOST || '',
       SMTP_PORT: parsed.SMTP_PORT || '465',
       SMTP_USER: parsed.SMTP_USER || '',
-      SMTP_PASS: parsed.SMTP_PASS || '',
       CASHFREE_APP_ID: parsed.CASHFREE_APP_ID || '',
       CASHFREE_ENV: parsed.CASHFREE_ENV || 'SANDBOX',
       CASHFREE_API_VERSION: parsed.CASHFREE_API_VERSION || '2026-01-01',
@@ -89,9 +112,6 @@ export function loadLocalApiKeys() {
       STRIPE_PAYMENT_LINK_URL: parsed.STRIPE_PAYMENT_LINK_URL || '',
       WISE_PAYMENT_LINK_URL: parsed.WISE_PAYMENT_LINK_URL || '',
       META_VERIFY_TOKEN: parsed.META_VERIFY_TOKEN || '',
-      META_APP_SECRET: parsed.META_APP_SECRET || '',
-      META_IG_ACCESS_TOKEN: parsed.META_IG_ACCESS_TOKEN || '',
-      META_WA_ACCESS_TOKEN: parsed.META_WA_ACCESS_TOKEN || '',
       META_WA_PHONE_NUMBER_ID: parsed.META_WA_PHONE_NUMBER_ID || ''
     };
   } catch {
@@ -102,19 +122,17 @@ export function loadLocalApiKeys() {
 export function saveLocalApiKeys(partial = {}) {
   const current = loadLocalApiKeys();
   const safePartial = { ...(partial || {}) };
-  // Security rule: NEVER persist server signing secrets in client localStorage.
-  delete safePartial.CASHFREE_SECRET_KEY;
+  // Point 10 Security: NEVER persist any server secret/API key in client localStorage.
+  for (const secretKey of SERVER_ONLY_SECRET_KEYS) {
+    delete safePartial[secretKey];
+  }
   const merged = { ...current, ...safePartial };
-  delete merged.CASHFREE_SECRET_KEY;
+  for (const secretKey of SERVER_ONLY_SECRET_KEYS) {
+    delete merged[secretKey];
+  }
   try {
     window.localStorage.setItem(STORAGE_KEY_API_KEYS, JSON.stringify(merged));
-    if (typeof merged.GEMINI_API_KEY === 'string') {
-      if (merged.GEMINI_API_KEY.trim()) {
-        window.localStorage.setItem(STORAGE_KEY_GEMINI, merged.GEMINI_API_KEY.trim());
-      } else {
-        window.localStorage.removeItem(STORAGE_KEY_GEMINI);
-      }
-    }
+    window.localStorage.removeItem(STORAGE_KEY_GEMINI);
   } catch {
     // Private browsing safe
   }
@@ -456,7 +474,7 @@ export function exportCrmCsvString(crmClients = []) {
 }
 
 /* --- Timeout-guarded API bridge with zero infinite spinners --- */
-export async function apiFetch(path, { method = 'GET', body = null, timeoutMs = 12000, includeGeminiKey = false } = {}) {
+export async function apiFetch(path, { method = 'GET', body = null, timeoutMs = 12000, includeGeminiKey = false, extraHeaders = {} } = {}) {
   const isOfflineStandalone = typeof window !== 'undefined' && (
     window.location.protocol === 'file:' ||
     window.location.search.includes('offline=1')
@@ -467,7 +485,7 @@ export async function apiFetch(path, { method = 'GET', body = null, timeoutMs = 
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const headers = { 'Content-Type': 'application/json' };
+  const headers = { 'Content-Type': 'application/json', ...(extraHeaders || {}) };
   if (includeGeminiKey) {
     const key = safeStorageGet(STORAGE_KEY_GEMINI, '');
     if (key) headers['X-Gemini-Key'] = key;

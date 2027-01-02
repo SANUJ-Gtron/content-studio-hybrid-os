@@ -96,6 +96,11 @@ export function loadEnv(source = process.env) {
 
     WEBHOOK_SECRET: parseNonEmptyString(source.WEBHOOK_SECRET, ''),
     CRON_SECRET: parseNonEmptyString(source.CRON_SECRET, ''),
+    ADMIN_USERNAME: parseNonEmptyString(source.ADMIN_USERNAME, 'admin'),
+    ADMIN_PASSWORD_HASH: parseNonEmptyString(source.ADMIN_PASSWORD_HASH, ''),
+    AUTH_SESSION_SECRET: parseNonEmptyString(source.AUTH_SESSION_SECRET, ''),
+    RATE_LIMIT_MAX_API: parsePositiveInt(source.RATE_LIMIT_MAX_API, 240, { min: 10, max: 10000 }),
+    BACKUP_RETENTION_DAYS: parsePositiveInt(source.BACKUP_RETENTION_DAYS, 7, { min: 1, max: 30 }),
     START_CLEAN: parseNonEmptyString(source.START_CLEAN, 'false').toLowerCase() === 'true',
     DEFAULT_APP_MODE: parseNonEmptyString(source.DEFAULT_APP_MODE, 'demo').toLowerCase() === 'live' ? 'live' : 'demo',
     DEFAULT_SENDER_EMAILS: parseNonEmptyString(source.DEFAULT_SENDER_EMAILS, ''),
@@ -121,6 +126,7 @@ export function loadEnv(source = process.env) {
  */
 export function getIntegrationStatus(env = loadEnv()) {
   const hasUpstash = Boolean(env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN);
+  const hasSupabase = Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY);
   return {
     gemini: {
       configured: Boolean(env.GEMINI_API_KEY),
@@ -134,7 +140,14 @@ export function getIntegrationStatus(env = loadEnv()) {
     },
     persistence: {
       upstashRedisConfigured: hasUpstash,
+      supabaseConfigured: hasSupabase,
       mode: hasUpstash ? 'upstash_redis_cloud' : 'local_json_ephemeral'
+    },
+    security: {
+      argon2PasswordLockEnabled: Boolean(env.ADMIN_PASSWORD_HASH),
+      rbacEnabled: true,
+      rateLimitMaxPerMin: env.RATE_LIMIT_MAX_API || 240,
+      backupRetentionDays: env.BACKUP_RETENTION_DAYS || 7
     },
     emailRelays: {
       gasHttpsRelay: Boolean(env.GAS_EMAIL_RELAY_URL),

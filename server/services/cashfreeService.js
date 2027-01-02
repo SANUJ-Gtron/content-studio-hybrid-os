@@ -1,4 +1,5 @@
 import { isValidEmail, safeNumber } from '../lib/security.js';
+import { fetchWithTimeout } from '../lib/circuitBreaker.js';
 import { formatMoney } from './aiCoach.js';
 import { resolvePaymentConfigForMarket } from './marketScheduler.js';
 
@@ -229,27 +230,26 @@ export async function createCashfreePaymentLink({
   const apiVersion = String(env?.CASHFREE_API_VERSION || '2026-01-01').trim() || '2026-01-01';
 
   const attemptCreate = async (targetEnv) => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
-    try {
-      const res = await fetchFn(endpointFor(targetEnv), {
+    const res = await fetchWithTimeout(
+      fetchFn,
+      endpointFor(targetEnv),
+      {
         method: 'POST',
         headers: {
           'x-client-id': appId,
           'x-client-secret': secretKey,
           'x-api-version': apiVersion,
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          ...(client?._idempotencyKey ? { 'x-idempotency-key': String(client._idempotencyKey).slice(0, 64) } : {})
         },
-        body: JSON.stringify(payload),
-        signal: controller.signal
-      });
-      const text = typeof res.text === 'function' ? await res.text() : JSON.stringify(await res.json().catch(() => ({})));
-      let json = null;
-      try { json = text ? JSON.parse(text) : null; } catch { /* ignore */ }
-      return { res, text, json, targetEnv };
-    } finally {
-      clearTimeout(timer);
-    }
+        body: JSON.stringify(payload)
+      },
+      { timeoutMs: 10000, vendor: 'cashfree' }
+    );
+    const text = typeof res.text === 'function' ? await res.text() : JSON.stringify(await res.json().catch(() => ({})));
+    let json = null;
+    try { json = text ? JSON.parse(text) : null; } catch { /* ignore */ }
+    return { res, text, json, targetEnv };
   };
 
   try {

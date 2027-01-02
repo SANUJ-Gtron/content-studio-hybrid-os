@@ -771,20 +771,23 @@ export async function generateCoachReply({
     'RULES: Under 85 words. Crystal clear, warm, human, zero robotic buzzwords, zero fake guaranteed ROI claims. If client says not interested / no thanks / nahi chahiye, politely thank them and exit without pushing. Output ONLY the reply text.'
   ].filter(Boolean).join('\n');
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), safeNumber(timeoutMs, 10000, { min: 1000, max: 30000 }));
-
+  const effectiveTimeout = safeNumber(timeoutMs, 15000, { min: 1000, max: 25000 });
   try {
+    const { fetchWithTimeout } = await import('../lib/circuitBreaker.js');
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-    const response = await fetchFn(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.4, maxOutputTokens: 220 }
-      }),
-      signal: controller.signal
-    });
+    const response = await fetchWithTimeout(
+      fetchFn,
+      endpoint,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.4, maxOutputTokens: 220 }
+        })
+      },
+      { timeoutMs: effectiveTimeout, vendor: 'gemini' }
+    );
 
     if (!response.ok) {
       return { ...fallback, fallbackReason: `Gemini HTTP ${response.status} — switched to zero-cost engine` };
@@ -806,11 +809,11 @@ export async function generateCoachReply({
   } catch (err) {
     return {
       ...fallback,
-      fallbackReason: err?.name === 'AbortError'
-        ? 'Gemini timed out — switched to zero-cost engine'
-        : 'Gemini unreachable — switched to zero-cost engine'
+      fallbackReason: err?.code === 'CIRCUIT_OPEN'
+        ? `${err.message} — switched to zero-cost engine`
+        : err?.name === 'AbortError'
+          ? 'Gemini timed out — switched to zero-cost engine'
+          : 'Gemini unreachable — switched to zero-cost engine'
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
