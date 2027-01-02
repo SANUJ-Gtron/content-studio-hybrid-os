@@ -21,7 +21,7 @@ Premium **Black & Gold** mobile/tablet/PC responsive web application & installab
 3. **Policy-Compliant API Automation & Multi-Inbox Auto-Failover (`API Automation`)**
    - **Multi-Inbox Cold Email Rotation:** Starts with 6 IDs and scales to 25–30+. Prioritizes **HTTPS Port-443 Relays** (Gmail Apps Script Relay, Brevo API, Resend API) to bypass Render Free SMTP port blocks, with IPv4 smart-TLS SMTP fallback, spintax uniqueness guard, failure circuit breaker, stalled queue auto-heal, and mandatory instant `CAP HIT · COOLDOWN` auto-failover (`#1 → #2 → #3...`).
    - Official Meta Graph API webhooks (`POST /webhook/meta/instagram`, `POST /webhook/meta/whatsapp`) enforcing keyword triggers (`SAMPLE`, `PRICE`, `HOOKS`, `SCRIPTS`), opt-in checks, and 24-hour messaging windows.
-   - Website Lead Capture (`POST /webhook/new-lead`) & Razorpay HMAC-verified payment sync (`POST /webhook/razorpay`).
+   - Website Lead Capture (`POST /webhook/new-lead`) & Cashfree Payments HMAC-SHA256 verified payment sync (`POST /webhook/cashfree`).
 
 4. **Client CRM, Payment Ledger & CSV Export (`CRM & Payments`)**
    - Strictly separated **India (`₹ INR`)** and **Global (`$ USD`)** revenue totals plus an explicit configurable FX conversion estimate (`1 USD = ₹85`).
@@ -51,5 +51,5 @@ Open `http://localhost:3000` (or download `/content-studio-standalone.html` for 
 
 1. Go to [Render Dashboard](https://dashboard.render.com) → **New** → **Blueprint**.
 2. Connect this repository (`SANUJ-Gtron/content-studio-hybrid-os`). Render automatically detects `render.yaml` (`plan: free`, `/api/health`).
-3. Add optional environment variables from `.env.example` (`GEMINI_API_KEY`, `GAS_EMAIL_RELAY_URL`, `BREVO_API_KEY`, `RESEND_API_KEY`, `RAZORPAY_WEBHOOK_SECRET`, `META_APP_SECRET`, `META_VERIFY_TOKEN`).
+3. Add optional environment variables from `.env.example` (`GEMINI_API_KEY`, `GAS_EMAIL_RELAY_URL`, `BREVO_API_KEY`, `RESEND_API_KEY`, `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV`, `CASHFREE_API_VERSION`, `CASHFREE_PAYMENT_LINK_BASE`, `META_APP_SECRET`, `META_VERIFY_TOKEN`).
 4. Note on cold email on Render Free: Render blocks outbound SMTP ports (`25/465/587`), so use the built-in **Gmail Apps Script HTTPS Relay** (copyable in the **App** tab) or **Brevo / Resend** over HTTPS port 443.

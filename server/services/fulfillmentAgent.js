@@ -7,19 +7,21 @@ import {
 } from './aiCoach.js';
 import {
   buildSanitizedBrandProfile,
+  expandCatalogToExactCount,
   scrubContactAndJunkText,
   smartTruncate,
   validateAndNormalizeBrandProfile
 } from './brandScraper.js';
 import {
   buildCleanHashtags,
+  buildSegmentedHashtagClusters,
   validateAndSanitizeDeliverablePack
 } from './qualityValidator.js';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
 /**
- * Resolves exact V2.2 / V3 full-funnel deliverable counts from a plan's `matrix`
+ * Resolves exact V2.2 / V3 / V4 locked-tier deliverable counts from a plan's `matrix`
  * (with smart regex fallback for custom user-created plans in Plans Manager).
  */
 export function parsePlanDeliverableCounts(plan = {}) {
@@ -33,17 +35,23 @@ export function parsePlanDeliverableCounts(plan = {}) {
   };
 
   if (m) {
+    const isPro = String(plan?.tier || '').toUpperCase() === 'PRO' || safeNumber(m.emailWaFlows, 0) >= 14;
     return {
-      reelsScripts: safeNumber(m.reelsScripts, 10, { min: 1, max: 60 }),
-      captions: safeNumber(m.captions, 10, { min: 1, max: 60 }),
-      carousels: safeNumber(m.carousels, 3, { min: 0, max: 30 }),
+      tier: isPro ? 'PRO' : 'STARTER',
+      reelsScripts: safeNumber(m.reelsScripts, 15, { min: 1, max: 60 }),
+      captions: safeNumber(m.captions, 15, { min: 1, max: 60 }),
+      carousels: safeNumber(m.carousels, 5, { min: 0, max: 30 }),
       paidAds: safeNumber(m.paidAds, 5, { min: 0, max: 40 }),
       dmScripts: safeNumber(m.dmScripts, 10, { min: 1, max: 50 }),
       croDescriptions: safeNumber(m.croDescriptions, 5, { min: 1, max: 60 }),
-      flashSaleDays: safeNumber(m.flashSaleDays, 5, { min: 0, max: 14 }),
+      faqs: safeNumber(m.faqs, isPro ? 10 : 5, { min: 3, max: 20 }),
+      flashSaleDays: safeNumber(m.flashSaleDays, 7, { min: 0, max: 14 }),
       emailWaFlows: safeNumber(m.emailWaFlows, 0, { min: 0, max: 30 }),
-      hashtags: safeNumber(m.hashtags, 30, { min: 10, max: 100 }),
+      hashtags: safeNumber(m.hashtags, isPro ? 60 : 36, { min: 10, max: 100 }),
       competitorBreakdown: Boolean(m.competitorBreakdown),
+      websiteCroAudit: Boolean(m.websiteCroAudit || isPro),
+      offerPsychologyBlueprint: Boolean(m.offerPsychologyBlueprint || isPro),
+      ugcReviewTemplates: Boolean(m.ugcReviewTemplates || m.reviewScripts || isPro),
       calendar30Day: Boolean(m.calendar30Day),
       reviewScripts: Boolean(m.reviewScripts),
       hasCtaSheet: true,
@@ -1299,14 +1307,51 @@ export function buildFallbackServicePackage({
     dmPlaybook.push(buildUniqueDmScript(i, { bp, prod: getProd(i), altProd: getAltProd(i), isHinglish, fmt }));
   }
 
-  // 6. CRO PRODUCT DESCRIPTIONS + WORD-BOUNDARY CLEAN IG BIO + LANDING HERO + FAQs
-  const productDescriptions = [];
-  for (let i = 0; i < counts.croDescriptions; i += 1) {
-    productDescriptions.push(buildUniqueCroDescription(i, { bp, prod: getProd(i), isHinglish, fmt }));
-  }
+  // 6. CRO PRODUCT DESCRIPTIONS (Zero-Hallucination Exact Count Rule) + IG BIO + LANDING HERO + WEBSITE CRO AUDIT + FAQS
+  const catalogSlots = expandCatalogToExactCount(bp, counts.croDescriptions);
+  const productDescriptions = catalogSlots.map((slot, i) => {
+    const built = buildUniqueCroDescription(i, { bp, prod: slot.product, isHinglish, fmt });
+    return {
+      ...built,
+      slotType: slot.slotType,
+      slotLabel: slot.slotLabel,
+      productRef: slot.product.name,
+      title: fmt(slot.titleHint || built.title),
+      usageTip: `Paste into ${slot.slotLabel}`
+    };
+  });
 
   const heroProd = products[0];
   const bioBenefit = smartTruncate(heroProd.usp, 64);
+  const websiteCroAudit = counts.websiteCroAudit
+    ? {
+        heroAudit: fmt(`Above-the-Fold Hero: Replace generic banners with an outcome headline naming ${heroProd.name}, one crisp benefit subline solving ${heroProd.pain_point_solved.toLowerCase()}, and a high-contrast CTA visible without scrolling.`),
+        navigationAudit: fmt(`Navigation Architecture: Streamline menu to 4 buyer links ("Bestsellers", "${smartTruncate(cleanNiche, 22)}", "Bundles & Save", "Track Order") with a top announcement bar highlighting ${isHinglish ? 'Free Shipping + UPI Priority Perk' : 'Tracked Shipping Threshold + Bundle Savings'}.`),
+        trustStripAudit: fmt(`Trust Strip Placement: Anchor a 3-icon strip directly below Add-to-Cart showcasing studio quality checks, ${isHinglish ? 'UPI & COD + 7-Day Exchange' : 'Fast Tracked Dispatch + Easy Exchanges'}, and real customer ratings.`),
+        productPageAudit: fmt(`Product Page Layout: Lead gallery with 1 daylight hero shot + 1 texture close-up + 1 benefit graphic; keep 3 scannable bullet points above fold; embed Shipping & Care accordions + sticky mobile Add-to-Cart.`),
+        cartCheckoutAudit: fmt(isHinglish
+          ? `Cart, Checkout & COD/Prepaid RTO Optimization: Add a slide-out cart progress bar with a 1-tap ${getAltProd(0).name} bundle upsell; reward prepaid UPI orders with priority packing; trigger 1-tap WhatsApp COD confirmation to curb RTO returns.`
+          : `Cart & Checkout Optimization: Add a slide-out cart drawer with a 1-click ${getAltProd(0).name} upsell, free-shipping progress bar, express wallet buttons above forms, and a 7-day support badge next to checkout.`)
+      }
+    : null;
+
+  const allFaqs = [
+    { q: `How fast does ${brand} ship ${heroProd.name}?`, a: `Every ${brand} order is quality-checked and dispatched promptly with live tracking sent straight to your inbox${isHinglish ? ' and WhatsApp' : ''}.` },
+    { q: `What makes ${heroProd.name} genuinely better than cheaper listings?`, a: `${heroProd.key_ingredients_or_features} — backed by ${heroProd.usp.toLowerCase()} so you avoid ${heroProd.pain_point_solved.toLowerCase()}.` },
+    { q: `Which ${brand} item should first-time buyers start with?`, a: `Most newcomers start with ${heroProd.name}${products[1] ? ` or pair it with ${products[1].name}` : ''}. Message us anytime for a quick tailored match.` },
+    { q: `Which secure payment options are accepted?`, a: isHinglish ? `Instant UPI, cards, and Cash on Delivery (COD) are all available — prepaid UPI unlocks priority same-day packing.` : `All major cards and express digital wallets process safely via encrypted checkout with zero hidden charges.` },
+    { q: `What if my parcel arrives damaged or does not fit expectations?`, a: `Send a quick message within seven days of delivery and our support team resolves replacements or exchanges swiftly.` },
+    { q: `How should I care for ${heroProd.name} for long lifespan?`, a: `Follow the two brief care steps printed on your enclosed studio card to maintain crisp finish season after season.` },
+    { q: `Can I order ${brand} directly as a ready gift?`, a: `Yes — neat protective gift presentation ships cleanly without displaying checkout prices inside.` },
+    { q: `Can I update my shipping address after placing an order?`, a: `Message us within two hours before daily courier pickup and we update delivery details immediately.` },
+    { q: `Do you offer custom bulk or corporate gifting bundles?`, a: `Yes — multi-unit orders of 10+ sets qualify for direct studio pricing and priority packing.` },
+    { q: `How quickly does a real person answer pre-purchase questions?`, a: `DM or WhatsApp our studio during business hours and a real specialist replies promptly the same day.` }
+  ].slice(0, counts.faqs || 5).map((item, idx) => ({
+    id: `FAQ #${pad2(idx + 1)}`,
+    q: fmt(item.q),
+    a: fmt(item.a)
+  }));
+
   const croCopy = {
     igBioRewrite: isHinglish
       ? `${brand} | ${cleanNiche}\n${bioBenefit}\nFast Pan-India Dispatch | UPI & COD Open\nComment "PRICE" on Reels or Tap Below to Shop`
@@ -1319,12 +1364,9 @@ export function buildFallbackServicePackage({
         ? 'Quality-Checked | Pan-India Express Dispatch | Instant WhatsApp Help'
         : 'Quality-Checked | Fast Tracked Shipping | Direct-From-Brand Value'
     },
+    websiteCroAudit,
     productDescriptions,
-    faqs: [
-      { q: fmt(`How fast does ${brand} ship ${heroProd.name}?`), a: fmt(`Every ${brand} order is quality-checked and dispatched quickly with live tracking sent straight to your inbox${isHinglish ? ' and WhatsApp' : ''}.`) },
-      { q: fmt(`What makes ${heroProd.name} different from cheaper options?`), a: fmt(`${heroProd.key_ingredients_or_features} — backed by ${heroProd.usp.toLowerCase()} so you avoid ${heroProd.pain_point_solved.toLowerCase()}.`) },
-      { q: fmt(`Which ${brand} item should first-time buyers start with?`), a: fmt(`Most new shoppers start with ${heroProd.name}${products[1] ? ` or pair it with ${products[1].name}` : ''}. Message us anytime for a 60-second recommendation.`) }
-    ]
+    faqs: allFaqs
   };
 
   // 7. FLASH SALE CAMPAIGN KIT (100% DISTINCT DAYS 1-7) & AUTOMATED EMAIL / WA FLOWS
@@ -1457,13 +1499,60 @@ export function buildFallbackServicePackage({
       ];
 
   const customAddonsItemCount = customAddonsSections.reduce((sum, s) => sum + s.items.length, 0);
+  const hashtagClusters = buildSegmentedHashtagClusters(bp, counts.hashtags || 36);
+  const brandAudit = {
+    executiveSummary: fmt(`${brand} holds genuine product appeal across ${cleanNiche} for ${audience}. Tightening 0-3 second Reels hooks, product-led CRO pages, and structured ${isHinglish ? 'WhatsApp/IG DM & COD-to-UPI' : 'DM/email'} closing flows unlocks faster revenue velocity without inflating ad spend.`),
+    targetPersona: fmt(audience),
+    positioningEdge: fmt(`Lead directly with ${heroProd.name}${heroProd.price ? ` (${heroProd.price})` : ''} emphasizing ${heroProd.usp}.`),
+    revenueLeaks: (bp.real_revenue_leaks || []).map(fmt),
+    quickWins24h: isHinglish
+      ? [
+          `Pin 2 high-retention Hinglish Reels featuring ${heroProd.name} with a 1-word "PRICE" DM trigger.`,
+          `Load DM scripts covering COD trust, pincode ETA, and prepaid UPI priority perks into Quick Replies.`,
+          `Launch the Flash Sale Story + WhatsApp Broadcast sequence pairing ${heroProd.name} with ${getAltProd(0).name}.`
+        ]
+      : [
+          fmt(`Publish 2 vertical 0-3s hook Reels showcasing ${heroProd.name} with a comment-to-DM keyword CTA.`),
+          fmt(`Upgrade homepage hero + top product pages using the benefit-first CRO blocks in Section 06.`),
+          fmt(`Activate PAS + AIDA retargeting ads paired with instant DM objection scripts to convert warm traffic.`)
+        ]
+  };
+  const offerPsychologyBlueprint = counts.offerPsychologyBlueprint
+    ? {
+        priceAnchoring: fmt(`Display single-unit pricing (${heroProd.name}) beside a higher-value Duo Bundle (${heroProd.name} + ${getAltProd(0).name}) and a 3-Piece Complete Set so the Duo feels like the clear smart-value anchor.`),
+        bundleArchitecture: fmt(`Build 3 permanent AOV tiers: Gateway Solo (${heroProd.name}), Bestseller Duo (${heroProd.name} + ${getAltProd(0).name} at 12-15% savings), and Gift Trio unlocking complimentary express shipping.`),
+        riskReversalGuarantee: fmt(isHinglish
+          ? `Place a visible "7-Day Easy Exchange + Quality-Checked Dispatch + UPI & COD Safe Checkout" badge directly under Add-to-Cart.`
+          : `Place a crystal-clear "Studio Quality-Checked + Fast Tracked Replacement Promise" badge directly below Add-to-Cart.`),
+        ethicalUrgencyMechanics: fmt(`Tie urgency strictly to genuine operational cutoffs: daily 6 PM courier scans, small-batch studio allocations, and 48-hour VIP subscriber access.`)
+      }
+    : null;
+  const ugcReviewTemplates = counts.ugcReviewTemplates
+    ? {
+        creatorBrief: fmt(`UGC Creator Brief (${brand} — ${heroProd.name}): Film vertical 9:16 in bright natural window light. Open with a 2-second hook addressing ${heroProd.pain_point_solved.toLowerCase()}, show crisp hands-on texture of ${heroProd.name} for 6-10s, highlight ${heroProd.usp.toLowerCase()}, and close with a natural storefront link CTA (22-30s total).`),
+        filmingHooks: [
+          fmt(`"Three things I noticed after seven days using ${heroProd.name}..."`),
+          fmt(`"Stop scrolling if ${heroProd.pain_point_solved.toLowerCase()} keeps ruining your routine."`),
+          fmt(`"Unbox my ${brand} parcel with me — wait until you see the finish up close."`),
+          fmt(`"Honest review: is ${heroProd.name} actually worth switching from cheaper listings?"`),
+          fmt(`"Why I grabbed the ${heroProd.name} + ${getAltProd(0).name} duo instead of buying solo."`)
+        ],
+        reviewAsks: (competitorAndCalendar?.reviewAndUgcScripts || []).map((u) => u.copy),
+        videoTestimonialPrompts: [
+          fmt(`Prompt #1 (Before): "What frustration made you look for a better ${cleanNiche.toLowerCase()} option before ${brand}?"`),
+          fmt(`Prompt #2 (First Impression): "What stood out the moment you unboxed ${heroProd.name}?"`),
+          fmt(`Prompt #3 (Outcome): "What would you tell a friend currently debating whether to try ${brand}?"`)
+        ]
+      }
+    : null;
 
   const pkg = {
     id: `pkg-${Date.now()}`,
     mode: 'full',
+    tier: counts.tier || 'STARTER',
     generatedAt: new Date().toISOString(),
     source: 'v3_product_anchored_fulfillment_engine',
-    agentName: '7. Service Fulfillment Agent (V3 Product-Anchored Suite)',
+    agentName: `7. Service Fulfillment Agent (V4 Locked ${counts.tier || 'STARTER'} Suite)`,
     directiveId: directive?.id || 'DIR-001',
     clientName: brand,
     niche: cleanNiche,
@@ -1477,6 +1566,11 @@ export function buildFallbackServicePackage({
     targetAudience: audience,
     tone: bp.brand_tone,
     brandProfile: bp,
+    brandAudit,
+    websiteCroAudit,
+    offerPsychologyBlueprint,
+    ugcReviewTemplates,
+    hashtagClusters,
     painPointBrief: painPointBrief || null,
     customAddons: Array.isArray(customAddons) ? customAddons : [],
     counts: {
@@ -1486,8 +1580,10 @@ export function buildFallbackServicePackage({
       paidAds: paidAds.length,
       dmScripts: dmPlaybook.length,
       croDescriptions: productDescriptions.length,
+      faqs: allFaqs.length,
       flashSaleDays: flashSaleDays.length,
       emailWaFlows: emailWaFlows.length,
+      calendarDays: competitorAndCalendar?.postingCalendar30Day?.length || 0,
       customAddonsCount: customAddonsItemCount,
       descriptions: descriptions.length,
       captionsAndHooks: captionsAndHooks.length,
@@ -1519,7 +1615,7 @@ export function buildFallbackServicePackage({
 }
 
 /**
- * Formats a complete V3 generated service package into a clean Markdown handoff document.
+ * Formats a complete V3/V4 generated service package into a clean Markdown handoff document.
  */
 export function formatDeliveryPackAsMarkdown(pkg) {
   if (!pkg) return '';
@@ -1527,10 +1623,23 @@ export function formatDeliveryPackAsMarkdown(pkg) {
   const bp = pkg.brandProfile || null;
   const lines = [
     `# ${pkg.clientName} — Content Studio Delivery Package`,
-    `Plan: ${pkg.planName} | Niche: ${pkg.niche} | Language: ${pkg.language} | Quality Directive: ${pkg.directiveId}`,
+    `Plan: ${pkg.planName} | Tier: ${pkg.tier || 'STARTER'} | Niche: ${pkg.niche} | Language: ${pkg.language} | Quality Directive: ${pkg.directiveId}`,
     `Generated By: ${pkg.agentName} (${pkg.source}) on ${pkg.generatedAt}`,
     ''
   ];
+
+  if (pkg.brandAudit) {
+    lines.push('## 00. Custom Brand Audit & Revenue-Leak Diagnosis');
+    lines.push(pkg.brandAudit.executiveSummary || '');
+    if (pkg.brandAudit.positioningEdge) lines.push(`- **Positioning Edge:** ${pkg.brandAudit.positioningEdge}`);
+    for (const leak of pkg.brandAudit.revenueLeaks || []) {
+      lines.push(`- **Revenue Leak:** ${leak}`);
+    }
+    for (const win of pkg.brandAudit.quickWins24h || []) {
+      lines.push(`- **24h Quick Win:** ${win}`);
+    }
+    lines.push('');
+  }
 
   if (bp?.products?.length) {
     lines.push('## Brand Intelligence & Featured Products');
@@ -1602,13 +1711,30 @@ export function formatDeliveryPackAsMarkdown(pkg) {
   }
 
   if (v.croCopy?.productDescriptions?.length > 0) {
-    lines.push(`## 06. CRO Product Descriptions & Bio/Landing Copy (${v.croCopy.productDescriptions.length})`);
+    lines.push(`## 06. Website CRO Audit, Product Descriptions & Brand FAQs (${v.croCopy.productDescriptions.length})`);
     lines.push('### Instagram Bio Rewrite');
     lines.push(v.croCopy.igBioRewrite);
     lines.push('');
+    const webAudit = v.croCopy.websiteCroAudit || pkg.websiteCroAudit;
+    if (webAudit) {
+      lines.push('### Full Website / Shopify CRO Audit');
+      lines.push(`- **Hero:** ${webAudit.heroAudit}`);
+      lines.push(`- **Navigation:** ${webAudit.navigationAudit}`);
+      lines.push(`- **Trust Strip:** ${webAudit.trustStripAudit}`);
+      lines.push(`- **Product Page Layout:** ${webAudit.productPageAudit}`);
+      lines.push(`- **Cart / Checkout / COD:** ${webAudit.cartCheckoutAudit}`);
+      lines.push('');
+    }
     for (const d of v.croCopy.productDescriptions) {
       lines.push(`### ${d.id} — ${d.title}`);
       lines.push(d.copy);
+      lines.push('');
+    }
+    if (Array.isArray(v.croCopy.faqs) && v.croCopy.faqs.length > 0) {
+      lines.push(`### Brand FAQs (${v.croCopy.faqs.length})`);
+      for (const f of v.croCopy.faqs) {
+        lines.push(`- **Q:** ${f.q}\n  **A:** ${f.a}`);
+      }
       lines.push('');
     }
   }
@@ -1634,11 +1760,25 @@ export function formatDeliveryPackAsMarkdown(pkg) {
   }
 
   if (v.competitorAndCalendar) {
-    lines.push('## 09. Competitor Teardown, Offer Blueprint & 30-Day Calendar');
+    lines.push('## 09. Competitor Teardown, Offer Blueprint, UGC & 30-Day Calendar');
     for (const c of v.competitorAndCalendar.competitorTeardown || []) {
       lines.push(`- **${c.competitor}:** Leak: ${c.weakness} | Edge: ${c.winningAngle}`);
     }
     lines.push('');
+    if (pkg.offerPsychologyBlueprint) {
+      lines.push('### Offer Psychology Blueprint');
+      lines.push(`- **Price Anchoring:** ${pkg.offerPsychologyBlueprint.priceAnchoring}`);
+      lines.push(`- **Bundle Architecture:** ${pkg.offerPsychologyBlueprint.bundleArchitecture}`);
+      lines.push(`- **Risk Reversal:** ${pkg.offerPsychologyBlueprint.riskReversalGuarantee}`);
+      lines.push(`- **Ethical Urgency:** ${pkg.offerPsychologyBlueprint.ethicalUrgencyMechanics}`);
+      lines.push('');
+    }
+    if (pkg.ugcReviewTemplates) {
+      lines.push('### UGC & Review Generation Templates');
+      lines.push(`- **Creator Brief:** ${pkg.ugcReviewTemplates.creatorBrief}`);
+      for (const h of pkg.ugcReviewTemplates.filmingHooks || []) lines.push(`- **UGC Hook:** ${h}`);
+      lines.push('');
+    }
     for (const day of v.competitorAndCalendar.postingCalendar30Day || []) {
       lines.push(`- ${day.day}: ${day.format} (${day.assetRef}) -> ${day.goal}`);
     }
@@ -1656,7 +1796,13 @@ export function formatDeliveryPackAsMarkdown(pkg) {
     }
   }
 
-  if (pkg.deliverables?.hashtags?.length) {
+  if (pkg.hashtagClusters?.small?.length) {
+    lines.push('## Niche Hashtag Clusters');
+    lines.push(`- **Small Niche:** ${pkg.hashtagClusters.small.join(' ')}`);
+    lines.push(`- **Medium Intent:** ${pkg.hashtagClusters.medium.join(' ')}`);
+    lines.push(`- **Broad Discovery:** ${pkg.hashtagClusters.broad.join(' ')}`);
+    lines.push('');
+  } else if (pkg.deliverables?.hashtags?.length) {
     lines.push(`## Niche Hashtag Bank (${pkg.deliverables.hashtags.length})`);
     lines.push(pkg.deliverables.hashtags.join(' '));
     lines.push('');

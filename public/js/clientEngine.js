@@ -82,9 +82,10 @@ export function loadLocalApiKeys() {
       SMTP_PORT: parsed.SMTP_PORT || '465',
       SMTP_USER: parsed.SMTP_USER || '',
       SMTP_PASS: parsed.SMTP_PASS || '',
-      RAZORPAY_KEY_ID: parsed.RAZORPAY_KEY_ID || '',
-      RAZORPAY_KEY_SECRET: parsed.RAZORPAY_KEY_SECRET || '',
-      RAZORPAY_WEBHOOK_SECRET: parsed.RAZORPAY_WEBHOOK_SECRET || '',
+      CASHFREE_APP_ID: parsed.CASHFREE_APP_ID || '',
+      CASHFREE_ENV: parsed.CASHFREE_ENV || 'SANDBOX',
+      CASHFREE_API_VERSION: parsed.CASHFREE_API_VERSION || '2026-01-01',
+      CASHFREE_PAYMENT_LINK_BASE: parsed.CASHFREE_PAYMENT_LINK_BASE || '',
       STRIPE_PAYMENT_LINK_URL: parsed.STRIPE_PAYMENT_LINK_URL || '',
       WISE_PAYMENT_LINK_URL: parsed.WISE_PAYMENT_LINK_URL || '',
       META_VERIFY_TOKEN: parsed.META_VERIFY_TOKEN || '',
@@ -100,7 +101,11 @@ export function loadLocalApiKeys() {
 
 export function saveLocalApiKeys(partial = {}) {
   const current = loadLocalApiKeys();
-  const merged = { ...current, ...partial };
+  const safePartial = { ...(partial || {}) };
+  // Security rule: NEVER persist server signing secrets in client localStorage.
+  delete safePartial.CASHFREE_SECRET_KEY;
+  const merged = { ...current, ...safePartial };
+  delete merged.CASHFREE_SECRET_KEY;
   try {
     window.localStorage.setItem(STORAGE_KEY_API_KEYS, JSON.stringify(merged));
     if (typeof merged.GEMINI_API_KEY === 'string') {
@@ -342,7 +347,7 @@ export function buildWhatsappPricingMenu(plans = [], currency = 'INR', settings 
     lines.push(`  Bonus: ${p.bonus} | ${p.deliveryHours || 48}h Turnaround`);
     lines.push('');
   }
-  lines.push(`Simple start: 50% deposit (${settings.razorpayLinkBase || 'payment link'}), remaining 50% on delivery.`);
+  lines.push(`Simple start: 50% deposit (${settings.cashfreeLinkBase || 'Cashfree payment link'}), remaining 50% on delivery.`);
   lines.push('Which pack would you like to lock in today?');
   return lines.join('\n');
 }
@@ -498,7 +503,8 @@ export function createLocalSeedState() {
     settings: {
       agencyName: 'Content Studio',
       upiId: 'contentstudio@upi',
-      razorpayLinkBase: 'https://rzp.io/l/content-studio',
+      cashfreeLinkBase: '',
+      cashfreeEnv: 'SANDBOX',
       stripeLinkBase: '',
       wiseLinkBase: '',
       marketMode: 'AUTO_TIMEZONE',
@@ -519,10 +525,10 @@ export function createLocalSeedState() {
       widgets: DEFAULT_LAYOUT_WIDGETS.map((w) => ({ ...w }))
     },
     plans: [
-      { id: 'in-growth', currency: 'INR', name: 'Instant Sales Starter Pack', price: 999, assetCount: 43, deliverables: '10 Viral Reels Scripts · 10 Captions + 3 Carousels · 5 Meta/IG Ad Copies · 10 WA & IG DM Closing Scripts · 5-Day Sale Story & WA Broadcast', bonus: 'FREE Niche Hashtags + Luxury Copy-Paste PDF + 1-Click Copy Web View', deliveryHours: 24, edgeNote: '24-Hour Express Delivery | No-Brainer Impulse Buy via Instant UPI', isFocus: true, isRetainer: false },
-      { id: 'in-scale', currency: 'INR', name: 'Complete AI Sales-Booster Pro Pack', price: 1499, assetCount: 95, deliverables: '20 Viral Reels Scripts · 20 Captions · 7 Carousels · 10 Meta/IG Ad Copies + Overlays · 20 WA & IG DM Closing Playbook · 15 CRO Product Desc + IG Bio/Landing Rewrite · 7-Day Flash Sale Kit', bonus: 'FREE Competitor Hook Breakdown + 30-Day Revenue Calendar + Review/Referral Scripts + Luxury PDF', deliveryHours: 24, edgeNote: '2x scripts, ads, CRO copy & 30-day calendar for just ₹500 extra | 24h Express', isFocus: false, isRetainer: false },
-      { id: 'gl-growth', currency: 'USD', name: 'AI Sales Accelerator Pack', price: 99, assetCount: 57, deliverables: '15 Viral Reels/Shorts/TikTok Scripts · 15 Captions + 5 Carousels · 5 Direct-Response Paid Ads (PAS/AIDA) · 10 DM & WA Sales-Closing Scripts · 5 CRO Product Desc · 7-Day Flash Sale Kit', bonus: 'FREE Niche Hashtag Clusters + Luxury Copy-Paste PDF + 1-Click Copy Web View', deliveryHours: 24, edgeNote: '24-Hour Express Delivery | High-Velocity Impulse Offer', isFocus: true, isRetainer: false },
-      { id: 'gl-scale', currency: 'USD', name: 'Complete AI Revenue & Growth OS', price: 999, assetCount: 185, deliverables: '30 Viral Reels Scripts · 30 Captions · 15 Carousels · Competitor Spy Teardown · 20 Paid Ads Vault · Full Website/Shopify CRO + 30 Product Desc + FAQs · 14 Email/WA Automated Flows · 25 DM Closing Playbook', bonus: 'FREE Offer Psychology Blueprint + 30-Day Posting & Sales Calendar + UGC/Review Templates + Luxury PDF', deliveryHours: 48, edgeNote: '48-Hour Full Brand Overhaul | Flagship High-Ticket Revenue OS', isFocus: false, isRetainer: false }
+      { id: 'in-growth', tier: 'STARTER', currency: 'INR', name: 'STARTER — AI Sales-Booster Pack', price: 999, assetCount: 67, deliverables: 'Brand Audit · 15 Viral Reels Scripts · 15 Social Captions · 5 Carousel Decks · 5 Paid Ads (PAS/AIDA) · 10 DM & WA Closing Scripts · 5 CRO Product Desc + Bio/Hero · 7-Day Flash Sale Kit', bonus: 'FREE Segmented Niche Hashtag Clusters + Luxury Copy-Paste PDF + 1-Click Copy Web View', deliveryHours: 24, edgeNote: 'Locked STARTER Tier | 24-Hour Express Delivery via Instant UPI', isFocus: true, isRetainer: false },
+      { id: 'in-scale', tier: 'PRO', currency: 'INR', name: 'PRO — Complete AI Revenue & Growth OS', price: 1499, assetCount: 181, deliverables: 'Brand Audit · 30 Viral Reels Scripts · 30 Captions · 15 Carousels · Competitor Spy Teardown · 20 Paid Ads Vault · Website/Shopify CRO + 30 CRO Product Desc + 10 FAQs · 14 Email/WA Flows · 25 DM Closers', bonus: 'FREE Offer Psychology Blueprint + 30-Day Calendar (Exact Asset IDs) + UGC/Review Templates + Hashtag Clusters + Luxury PDF + 1-Click Copy Portal', deliveryHours: 24, edgeNote: 'Locked PRO Tier | Full Brand Revenue OS for ₹1,499', isFocus: false, isRetainer: false },
+      { id: 'gl-growth', tier: 'STARTER', currency: 'USD', name: 'STARTER — AI Sales Accelerator Pack', price: 99, assetCount: 67, deliverables: 'Brand Audit · 15 Viral Reels/Shorts/TikTok Scripts · 15 Captions · 5 Carousels · 5 Direct-Response Paid Ads (PAS/AIDA) · 10 DM & WA Scripts · 5 CRO Product Desc + Bio/Hero · 7-Day Flash Sale Kit', bonus: 'FREE Segmented Niche Hashtag Clusters + Luxury Copy-Paste PDF + 1-Click Copy Web View', deliveryHours: 24, edgeNote: 'Locked STARTER Tier | 24-Hour Express Global Delivery', isFocus: true, isRetainer: false },
+      { id: 'gl-scale', tier: 'PRO', currency: 'USD', name: 'PRO — Complete AI Revenue & Growth OS', price: 199, assetCount: 181, deliverables: 'Brand Audit · 30 Viral Reels Scripts · 30 Captions · 15 Carousels · Competitor Spy Teardown · 20 Paid Ads Vault · Full Website/Shopify CRO + 30 Product Desc + 10 FAQs · 14 Automated Flows · 25 DM Closing Playbook', bonus: 'FREE Offer Psychology Blueprint + 30-Day Posting & Sales Calendar + UGC/Review Templates + Hashtag Clusters + Luxury PDF + 1-Click Copy Portal', deliveryHours: 48, edgeNote: 'Locked PRO Tier | Complete Agency-Grade Global Growth OS', isFocus: false, isRetainer: false }
     ],
     leads: [
       { id: 'lead-101', name: 'Aarav Botanicals', niche: 'Ayurvedic Skincare D2C', channel: 'Instagram Cold DM', handle: '@aaravbotanicals.in', email: '', market: 'IN', currency: 'INR', language: 'hinglish', britishEnglish: false, planId: 'in-growth', status: 'Pending', stage: 1, isHotLead: false, hotLeadReason: '', customAddons: [], painPointBrief: { brand_observation: 'Strong Ayurvedic saffron & kumkumadi visuals on Instagram.', revenue_leaks: ['Weak 3-second Reel hooks causing high early swipe-away.', 'Commenters asking "Price?" in DMs go cold without instant objection scripts.'], tailored_angle: 'Deliver 20 Hinglish Reel scripts, 10 Meta ads & 20 WA/DM closers in 24h.' }, lastClientReply: '', lastAiReply: '', isDemo: true, isSample: true, createdAt: nowIso, updatedAt: nowIso },
@@ -628,7 +634,10 @@ export function runLocalCoachFallback({ state, lead, clientReply, planId, langua
   const priceText = formatMoney(plan.price, plan.currency);
   const adv = formatMoney(Math.round(plan.price * 0.5), plan.currency);
   const upi = state.settings.upiId || 'contentstudio@upi';
-  const payStep = plan.currency === 'INR' ? `50% advance (${adv}) UPI: ${upi}` : `50% deposit (${adv}) via ${state.settings.razorpayLinkBase}`;
+  const globalPayLink = state.settings.stripeLinkBase || state.settings.wiseLinkBase || state.settings.cashfreeLinkBase || 'our secure Cashfree payment link';
+  const payStep = plan.currency === 'INR'
+    ? (state.settings.cashfreeLinkBase ? `50% advance (${adv}) via Cashfree (${state.settings.cashfreeLinkBase}) or UPI: ${upi}` : `50% advance (${adv}) UPI: ${upi}`)
+    : `50% deposit (${adv}) via ${globalPayLink}`;
   let intent = 'value_anchor';
   let stage = 3;
   let isHotLead = false;
@@ -651,7 +660,7 @@ export function runLocalCoachFallback({ state, lead, clientReply, planId, langua
       : (plan.price <= 999 ? 1499 : plan.price + 500);
     const upStr = formatMoney(suggestedUpgradePrice, plan.currency);
     const upAdv = formatMoney(Math.round(suggestedUpgradePrice * 0.5), plan.currency);
-    const upPay = plan.currency === 'INR' ? `50% advance (${upAdv}) UPI: ${upi}` : `50% deposit (${upAdv}) via ${state.settings.stripeLinkBase || state.settings.wiseLinkBase || state.settings.razorpayLinkBase}`;
+    const upPay = plan.currency === 'INR' ? `50% advance (${upAdv}) UPI: ${upi}` : `50% deposit (${upAdv}) via ${globalPayLink}`;
     reply = isHinglish
       ? `Bilkul kar denge — 100% included! Aapke extra deliverables + bilingual captions Luxury PDF & 1-Click Copy Pack mein add karke tailored upgrade ${upStr} mein ${hours}h ke andar ready kar denge. Lock karne ke liye ${upPay} share karun?`
       : `Absolutely, 100% included inside your Luxury PDF + 1-Click Copy Pack! Tailored upgrade total is ${upStr} (${hours}h delivery). Ready to lock your custom bundle with ${upPay}?`;
@@ -1128,10 +1137,10 @@ export function runLocalMasterAgentCommand(rawCommand, state) {
       clientDirectives.navigateTab = 'api';
       executed.push('Auto-healed all inboxes.');
       reply = 'Sabhi inboxes heal kar diye aur purane errors clear ho gaye ✓';
-    } else if (/\b(api|key|serper|gemini|razorpay|stripe|wise|upstash)\b/i.test(lower) && /\b(kahan|where|milega|daalu|change|setup)\b/i.test(lower)) {
+    } else if (/\b(api|key|serper|gemini|cashfree|stripe|wise|upstash)\b/i.test(lower) && /\b(kahan|where|milega|daalu|change|setup)\b/i.test(lower)) {
       clientDirectives.navigateTab = 'app';
       clientDirectives.scrollToSection = 'setup-apis-card';
-      reply = '📍 Saari API Keys (Gemini, Serper, Email Relay, Razorpay, Stripe/Wise, Upstash) 08 Settings → 02 Live Server Credential Audit & API Vault mein hain. Maine open kar diya hai!';
+      reply = '📍 Saari API Keys (Gemini, Serper, Email Relay, Cashfree Payments, Stripe/Wise, Upstash) 08 Settings → 02 Live Server Credential Audit & API Vault mein hain. Maine open kar diya hai!';
     } else if (/\b(email|relay|code\.gs|apps script|inbox)\b/i.test(lower) && /\b(kahan|where|milega|daalu|change|replace)\b/i.test(lower)) {
       clientDirectives.navigateTab = 'api';
       clientDirectives.scrollToSection = 'api-inline-relay-drawer';

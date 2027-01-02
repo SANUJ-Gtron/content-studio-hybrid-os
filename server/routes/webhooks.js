@@ -5,8 +5,8 @@ import {
   normalizeHandle,
   safeNumber,
   timingSafeEqualStr,
-  verifyMetaSignature,
-  verifyRazorpaySignature
+  verifyCashfreeSignature,
+  verifyMetaSignature
 } from '../lib/security.js';
 import { buildOutreachPitch, findPlanOrFocus, formatMoney, generateCoachReply } from '../services/aiCoach.js';
 import { recordDealWon } from '../services/crmService.js';
@@ -116,24 +116,78 @@ export function processNewLeadWebhook(state, payload = {}, meta = {}) {
   return { ok: true, deduplicated, lead, brochureReply };
 }
 
-export function processRazorpayWebhook(state, payload = {}, meta = {}) {
-  const event = String(payload.event || 'payment_link.paid');
-  const plEntity = payload?.payload?.payment_link?.entity || payload?.payment_link || payload || {};
-  const notes = plEntity.notes || payload.notes || {};
-  const handle = String(notes.handle || plEntity.customer?.contact || plEntity.customer?.email || payload.handle || '').trim();
-  const email = String(notes.email || plEntity.customer?.email || payload.email || '').trim();
-  const name = String(notes.clientName || plEntity.customer?.name || payload.name || 'Paid Client').trim();
-  const stage = String(notes.paymentStage || payload.paymentStage || 'advance').toLowerCase(); // 'advance' | 'final' | 'full'
-  const planId = notes.planId || payload.planId;
-  const paymentLinkId = String(plEntity.id || payload.paymentLinkId || `plink_${Date.now()}`);
-  const market = String(notes.market || payload.market || 'IN').toUpperCase();
+/**
+ * Processes Cashfree Payments webhook events:
+ * - Returns 200 OK immediately on Dashboard Test pings (`WEBHOOK_TEST` / `test_object`).
+ * - Handles `PAYMENT_SUCCESS_WEBHOOK` and `PAYMENT_LINK_EVENT` (when `link_status === 'PAID'`).
+ * - Extracts client metadata from `data.order.order_tags` / `data.link_notes` / `data.customer_details`.
+ */
+export function processCashfreeWebhook(state, payload = {}, meta = {}) {
+  const eventType = String(payload.type || payload.event || '').trim().toUpperCase();
+  const data = payload?.data && typeof payload.data === 'object' ? payload.data : {};
 
-  if (event !== 'payment_link.paid' && event !== 'payment.captured') {
-    return { ok: true, ignored: true, event, message: `Ignored non-settlement Razorpay event: ${event}` };
+  // Cashfree Dashboard endpoint verification ping
+  if (
+    eventType === 'WEBHOOK_TEST' ||
+    Boolean(payload?.test_object) ||
+    Boolean(data?.test_object)
+  ) {
+    return {
+      ok: true,
+      testPing: true,
+      ignored: true,
+      event: eventType || 'WEBHOOK_TEST',
+      message: 'Cashfree webhook test ping acknowledged.'
+    };
   }
 
+  const linkStatus = String(data.link_status || payload.link_status || '').trim().toUpperCase();
+  const paymentStatus = String(data.payment?.payment_status || payload.payment_status || '').trim().toUpperCase();
+
+  const isPaymentSuccess =
+    eventType === 'PAYMENT_SUCCESS_WEBHOOK' ||
+    (eventType === 'PAYMENT_LINK_EVENT' && linkStatus === 'PAID') ||
+    (!eventType && (linkStatus === 'PAID' || paymentStatus === 'SUCCESS' || Boolean(payload.handle)));
+
+  if (!isPaymentSuccess) {
+    return {
+      ok: true,
+      ignored: true,
+      event: eventType || 'UNKNOWN',
+      message: `Ignored non-settlement Cashfree event: ${eventType || 'UNKNOWN'}${linkStatus ? ` (${linkStatus})` : ''}`
+    };
+  }
+
+  const orderTags = data.order?.order_tags && typeof data.order.order_tags === 'object' ? data.order.order_tags : {};
+  const linkNotes = data.link_notes && typeof data.link_notes === 'object' ? data.link_notes : {};
+  const customer = data.customer_details && typeof data.customer_details === 'object'
+    ? data.customer_details
+    : (data.order?.customer_details && typeof data.order.customer_details === 'object' ? data.order.customer_details : {});
+
+  const notes = { ...orderTags, ...linkNotes, ...(payload.notes || {}) };
+  const handle = String(
+    notes.handle ||
+    customer.customer_phone ||
+    customer.customer_email ||
+    payload.handle ||
+    ''
+  ).trim();
+  const email = String(notes.email || customer.customer_email || payload.email || '').trim();
+  const name = String(notes.clientName || customer.customer_name || payload.name || 'Paid Client').trim();
+  const stage = String(notes.paymentStage || payload.paymentStage || 'advance').toLowerCase(); // 'advance' | 'final' | 'full'
+  const planId = notes.planId || payload.planId;
+  const paymentLinkId = String(
+    data.link_id ||
+    data.cf_link_id ||
+    data.order?.order_id ||
+    data.payment?.cf_payment_id ||
+    payload.paymentLinkId ||
+    `cf_${Date.now()}`
+  );
+  const market = String(notes.market || payload.market || 'IN').toUpperCase();
+
   if (!handle) {
-    return { ok: false, status: 400, error: 'Missing client handle/contact/email in Razorpay payment notes.' };
+    return { ok: false, status: 400, error: 'Missing client handle/phone/email in Cashfree webhook metadata.' };
   }
 
   const advancePaid = stage === 'advance' || stage === 'full';
@@ -154,17 +208,17 @@ export function processRazorpayWebhook(state, payload = {}, meta = {}) {
 
   const nowIso = new Date().toISOString();
   state.webhookEvents.unshift({
-    id: `wh-rzp-${Date.now()}`,
+    id: `wh-cf-${Date.now()}`,
     at: nowIso,
-    channel: 'Razorpay Payment Sync',
+    channel: 'Cashfree Payment Sync',
     status: 'PAID_SYNCED',
     ip: meta.ip || 'internal',
     isDemo: Boolean(meta.isDemo),
-    summary: `${event}: ${result.client.name} (${result.client.handle}) marked ${finalPaid ? 'Final' : '50% Advance'} Paid.`
+    summary: `${eventType || 'PAYMENT_LINK_EVENT'}: ${result.client.name} (${result.client.handle}) marked ${finalPaid ? 'Final' : '50% Advance'} Paid.`
   });
   state.webhookEvents = state.webhookEvents.slice(0, 60);
 
-  return { ok: true, event, stage, client: result.client, deduplicated: result.deduplicated };
+  return { ok: true, event: eventType || 'PAYMENT_LINK_EVENT', stage, client: result.client, deduplicated: result.deduplicated };
 }
 
 /**
@@ -328,19 +382,43 @@ export function createWebhookRouter({ store, env, fetchFn = globalThis.fetch }) 
     return res.status(result.ok ? 200 : result.status || 400).json(result);
   });
 
-  // 2. Razorpay Payment Links & Settlement Webhook
-  // AUTOMATICALLY triggers Agent #7 Work Generation + Demo Preview + Final 50% Link on Advance Paid,
+  // 2. Cashfree Payments Webhook (`/webhook/cashfree`)
+  // Verifies `x-webhook-signature` + `x-webhook-timestamp` against exact `req.rawBody` using `CASHFREE_SECRET_KEY`.
+  // Returns 200 OK immediately on Cashfree Dashboard Test pings (`WEBHOOK_TEST` / `test_object`).
+  // AUTOMATICALLY triggers Agent #7 Demo Preview + Final 50% Link on Advance Paid,
   // and AUTOMATICALLY unlocks 100% Full Handover Portal + Review Request on Final Paid!
-  router.post('/razorpay', async (req, res) => {
-    if (env.RAZORPAY_WEBHOOK_SECRET) {
-      const sig = req.get('x-razorpay-signature') || '';
-      const raw = req.rawBody || JSON.stringify(req.body || {});
-      if (!verifyRazorpaySignature(raw, sig, env.RAZORPAY_WEBHOOK_SECRET)) {
-        return res.status(401).json({ ok: false, error: 'Invalid Razorpay webhook signature.' });
+  router.post('/cashfree', async (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const eventType = String(body.type || body.event || '').trim().toUpperCase();
+    const isTestPing =
+      eventType === 'WEBHOOK_TEST' ||
+      Boolean(body.test_object) ||
+      Boolean(body.data?.test_object);
+
+    if (env.CASHFREE_SECRET_KEY) {
+      const sig = req.get('x-webhook-signature') || '';
+      const ts = req.get('x-webhook-timestamp') || '';
+      const raw = typeof req.rawBody === 'string' ? req.rawBody : '';
+      // Cashfree Dashboard Test pings may omit signature on bare probe OR sign with client secret;
+      // enforce strict HMAC whenever NOT an unsigned test probe, and always verify when signature header is sent!
+      if (!isTestPing || sig) {
+        if (!raw || !sig || !ts || !verifyCashfreeSignature(raw, sig, ts, env.CASHFREE_SECRET_KEY)) {
+          return res.status(401).json({ ok: false, error: 'Invalid Cashfree webhook signature.' });
+        }
       }
     }
+
+    if (isTestPing) {
+      return res.status(200).json({
+        ok: true,
+        testPing: true,
+        event: eventType || 'WEBHOOK_TEST',
+        message: 'Cashfree webhook endpoint verified.'
+      });
+    }
+
     const state = store.getState();
-    const result = processRazorpayWebhook(state, req.body, { ip: getClientIp(req) });
+    const result = processCashfreeWebhook(state, body, { ip: getClientIp(req) });
     if (!result.ok || result.ignored) {
       store.update(() => {});
       return res.status(result.ok ? 200 : result.status || 400).json(result);

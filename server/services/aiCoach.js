@@ -250,7 +250,7 @@ export function detectReplyIntent(rawReply) {
   // 3. Ready to close / UPI / Payment link / Micro-CTA "YES" or "GO"
   if (
     /^(yes|go|interested|sure|ok|okay|yep|haan|ha)[.!?\s]*$/i.test(lower) ||
-    /\b(done|upi|bhejo|send link|payment link|ready to pay|let'?s start|lets start|book it|confirm|kar do|shuru karo|start karte|pay now|invoice|razorpay|stripe|wise|lock it|reply go|reply yes)\b/i.test(lower)
+    /\b(done|upi|bhejo|send link|payment link|ready to pay|let'?s start|lets start|book it|confirm|kar do|shuru karo|start karte|pay now|invoice|cashfree|stripe|wise|lock it|reply go|reply yes)\b/i.test(lower)
   ) {
     return { intent: 'ready_to_close', stage: 5, isHotLead: true, hotLeadReason: 'Ready to Pay / Requested Link', requestedAddons: [] };
   }
@@ -620,7 +620,7 @@ export function buildFallbackCoachReply({ lead, clientReply, plans = [], setting
 
   const payCfg = resolvePaymentConfigForMarket({ settings, env, currency: plan.currency });
   const upiId = payCfg.upiId || settings?.upiId || 'contentstudio@upi';
-  const paymentLink = payCfg.primaryUrl || settings?.razorpayLinkBase || 'our secure payment link';
+  const paymentLink = payCfg.primaryUrl || settings?.cashfreeLinkBase || 'our secure Cashfree payment link';
   const payStepIn = upiId ? `50% advance (${advanceAmount}) UPI: ${upiId}` : `50% advance (${advanceAmount}) via UPI link`;
   const payStepGl = paymentLink && /^https?:\/\//i.test(paymentLink)
     ? `50% deposit (${advanceAmount}) via ${paymentLink}`
@@ -660,9 +660,10 @@ export function buildFallbackCoachReply({ lead, clientReply, plans = [], setting
       : `Absolutely, we can include ${addonLabels} right inside your Luxury PDF + 1-Click Copy Pack! Tailored upgrade total is ${upgradeStr} (+10% extra volume, ${hours}h delivery). Ready to lock your custom bundle with ${upgradePay}?`;
     nextAction = `HOT UPSELL: Pin lead, persist ${requestedAddons.length || 1} add-on(s), quote ${upgradeStr}, and send 50% advance link.`;
   } else if (intent === 'ready_to_close') {
+    const shortDeliv = String(plan.deliverables || '').split('·').slice(0, 4).join('·').trim();
     reply = isHinglish
-      ? `Awesome, let's start! ${plan.name} (${priceText}): ${plan.deliverables} (+10% extra copy) + ${plan.bonus}, ${hours}h delivery. Start karne ke liye ${payStep} par send karke screenshot share kar dijiye. Baaki 50% final delivery ke baad.`
-      : `Wonderful, let's get started! ${plan.name} (${priceText}) includes ${plan.deliverables} (+10% extra volume) + ${plan.bonus}, delivered in ${hours}h. Please send the ${payStep} and share your brand links — remaining 50% is due on delivery.`;
+      ? `Awesome, let's start! ${plan.name} (${priceText}): ${shortDeliv} + Luxury PDF & 1-Click Copy Portal (${hours}h delivery). Start karne ke liye ${payStep} par send karke screenshot share kar dijiye. Baaki 50% final delivery ke baad.`
+      : `Wonderful, let's get started! ${plan.name} (${priceText}) includes ${shortDeliv} + Luxury PDF & 1-Click Copy Portal, delivered in ${hours}h. Please send the ${payStep} and share your brand links — remaining 50% is due on delivery.`;
     nextAction = 'HOT LEAD: Collect 50% advance and click Deal Won to trigger automated PDF fulfillment.';
   } else if (intent === 'advance_objection') {
     reply = isHinglish

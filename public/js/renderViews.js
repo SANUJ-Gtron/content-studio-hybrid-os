@@ -222,7 +222,7 @@ export function renderQuickStartBar(state, ui) {
   const demoEmails = hasDemoEmails(state);
   const demoData = hasDemoRecords(state);
   const keys = loadLocalApiKeys();
-  const hasAnyKey = Boolean(keys.GEMINI_API_KEY || keys.GAS_EMAIL_RELAY_URL || keys.BREVO_API_KEY || keys.RESEND_API_KEY || keys.RAZORPAY_KEY_ID || ui.serverIntegrations?.gemini?.configured || ui.serverIntegrations?.emailRelays?.brevoApi || ui.serverIntegrations?.emailRelays?.gasHttpsRelay);
+  const hasAnyKey = Boolean(keys.GEMINI_API_KEY || keys.GAS_EMAIL_RELAY_URL || keys.BREVO_API_KEY || keys.RESEND_API_KEY || keys.CASHFREE_APP_ID || ui.serverIntegrations?.gemini?.configured || ui.serverIntegrations?.cashfree?.apiConfigured || ui.serverIntegrations?.emailRelays?.brevoApi || ui.serverIntegrations?.emailRelays?.gasHttpsRelay);
   const customUpi = Boolean(state.settings?.upiId && state.settings.upiId !== 'contentstudio@upi');
 
   return `
@@ -247,7 +247,7 @@ export function renderQuickStartBar(state, ui) {
           <span class="qs-step-num">${hasAnyKey ? '✓' : '02'}</span>
           <span class="qs-step-text">
             <strong>API Credentials Vault</strong>
-            <span>${hasAnyKey ? 'Live keys connected ✓' : 'Gemini · Serper · Razorpay'}</span>
+            <span>${hasAnyKey ? 'Live keys connected ✓' : 'Gemini · Serper · Cashfree'}</span>
           </span>
         </button>
 
@@ -950,6 +950,154 @@ export function renderGlobalTab(state, ui) {
         ` : ''}
       </section>
 
+      <!-- V4 LOCKED-TIER ASYNC PACK STUDIO (STARTER $99/₹999 & PRO $199/₹1,499) -->
+      ${(() => {
+        const ps = ui.packStudio || {};
+        const pv = ps.preview || null;
+        const job = ps.activeJob || null;
+        const bp = pv?.brandProfile || null;
+        const recentJobs = Array.isArray(ps.jobs) && ps.jobs.length ? ps.jobs : (state.generationJobs || []).slice(0, 5);
+        return `
+      <section class="card mt-md" id="v4-pack-studio-card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">V4 Locked-Tier Async Pack Studio (STARTER · PRO)</h3>
+            <p class="card-subtitle">Zero timeouts · Smart Shopify Scraper + Manual Review Gate · Real Competitor Spy · &le;35% Similarity QA · Luxury PDF &amp; 1-Click Copy Web Portal</p>
+          </div>
+          <span class="badge badge-gold">Hard Count Lock ON</span>
+        </div>
+
+        <form id="form-v4-pack-scrape" class="form-grid" novalidate>
+          <div class="field">
+            <label for="v4-brand-name">Brand Name (Clean 1–4 words)</label>
+            <input class="input" id="v4-brand-name" name="brandName" value="${escapeHtml(bp?.brand_name || ps.draft?.brandName || '')}" placeholder="e.g. Veda Botanics" />
+          </div>
+          <div class="field">
+            <label for="v4-website">Storefront Website URL (Shopify / D2C)</label>
+            <input class="input" id="v4-website" name="website" value="${escapeHtml(ps.draft?.website || '')}" placeholder="https://storefront.com" />
+          </div>
+          <div class="field">
+            <label for="v4-tier">Locked Deliverable Tier</label>
+            <select class="select" id="v4-tier" name="tier">
+              <option value="STARTER" ${(ps.draft?.tier || 'STARTER') === 'STARTER' ? 'selected' : ''}>STARTER ($99 / ₹999) — 15 Reels · 15 Captions · 5 Carousels · 5 Ads · 10 DMs · 5 CRO · 7-Day Flash</option>
+              <option value="PRO" ${ps.draft?.tier === 'PRO' ? 'selected' : ''}>PRO ($199 / ₹1,499) — 30 Reels · 30 Captions · 15 Carousels · 20 Ads · 30 CRO · 14 Flows · 25 DMs · 30-Day OS</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="v4-market">Market &amp; Currency</label>
+            <select class="select" id="v4-market" name="marketMode">
+              <option value="INDIA" ${(ps.draft?.marketMode || 'INDIA') === 'INDIA' ? 'selected' : ''}>India (₹ INR · UPI &amp; COD)</option>
+              <option value="GLOBAL" ${ps.draft?.marketMode === 'GLOBAL' ? 'selected' : ''}>Global ($ USD · US / UK / UAE)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="v4-lang">Copy Language Style</label>
+            <select class="select" id="v4-lang" name="languageStyle">
+              <option value="hinglish" ${(ps.draft?.languageStyle || 'hinglish') === 'hinglish' ? 'selected' : ''}>Hinglish (India D2C)</option>
+              <option value="english_us" ${ps.draft?.languageStyle === 'english_us' ? 'selected' : ''}>English (US / Global)</option>
+              <option value="english_uk" ${ps.draft?.languageStyle === 'english_uk' ? 'selected' : ''}>British English (UK)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="v4-competitors">Competitor URLs (1–2 for PRO Spy Teardown)</label>
+            <input class="input" id="v4-competitors" name="competitorUrls" value="${escapeHtml(ps.draft?.competitorUrls || '')}" placeholder="https://comp1.com, https://comp2.com" />
+          </div>
+          <div class="field" style="grid-column: 1 / -1;">
+            <label for="v4-brief">Products / Offer Brief (Optional if Website URL provided)</label>
+            <textarea class="textarea" id="v4-brief" name="clientBrief" rows="2" placeholder="Top SKUs, prices, USP, COD/UPI details...">${escapeHtml(ps.draft?.clientBrief || '')}</textarea>
+          </div>
+          <div class="btn-row" style="grid-column: 1 / -1;">
+            <button type="submit" class="btn btn-outline" id="btn-v4-scrape-preview" ${ps.previewLoading ? 'disabled' : ''}>
+              ${ps.previewLoading ? 'Scraping Storefront & Competitors…' : '1. Scrape & Review Brand Profile'}
+            </button>
+            <button type="button" class="btn btn-gold" id="btn-v4-start-job" data-action="v4-launch-pack-job" ${ps.jobLaunching ? 'disabled' : ''}>
+              ${ps.jobLaunching ? 'Queueing Async Job…' : '2. Launch Async Generation (202)'}
+            </button>
+          </div>
+        </form>
+
+        ${pv ? `
+          <div class="pitch-box mt-md" id="v4-scrape-review-box">
+            <div class="card-header" style="margin-bottom:6px;">
+              <strong>Scraped Brand Profile Review (${pv.skuCountFound || 0} Real SKUs Found)</strong>
+              <span class="badge ${pv.needsManualReview ? 'badge-red' : 'badge-green'}">
+                ${pv.needsManualReview ? 'MANUAL REVIEW REQUIRED' : 'CLEAN STOREFRONT ✓'}
+              </span>
+            </div>
+            ${pv.needsManualReview ? `
+              <div class="badge badge-red" style="display:block;margin-bottom:8px;white-space:normal;">
+                Junk/Directory Filter Alert: ${escapeHtml((pv.reviewReasons || []).join(' | '))} — Edit the clean Brand Name &amp; Niche below before launching!
+              </div>
+            ` : ''}
+            <div class="grid-2">
+              <div class="field">
+                <label for="v4-review-brand">Verified Clean Brand Name</label>
+                <input class="input" id="v4-review-brand" value="${escapeHtml(bp?.brand_name || '')}" />
+              </div>
+              <div class="field">
+                <label for="v4-review-niche">Verified Sub-Niche</label>
+                <input class="input" id="v4-review-niche" value="${escapeHtml(bp?.niche || '')}" />
+              </div>
+            </div>
+            <div class="muted mt-sm">
+              Products: ${escapeHtml((bp?.products || []).slice(0, 8).map((p) => `${p.name}${p.price ? ` (${p.price})` : ''}`).join(' · '))}
+              ${pv.competitorIntelligence ? `<br/>Competitor Mode: <strong>${escapeHtml(pv.competitorIntelligence.mode)}</strong> (${(pv.competitorIntelligence.competitors || []).length} scraped)` : ''}
+            </div>
+          </div>
+        ` : ''}
+
+        ${job ? `
+          <div class="pitch-box mt-md" id="v4-active-job-box">
+            <div class="card-header" style="margin-bottom:6px;">
+              <strong>Active Job: ${escapeHtml(job.brandName || 'Pack')} · ${escapeHtml(job.tier)} (${escapeHtml(job.marketMode)})</strong>
+              <span class="badge ${job.status === 'completed' ? 'badge-green' : job.status === 'failed' || job.status === 'needs_manual_review' ? 'badge-red' : 'badge-gold'}">${escapeHtml(String(job.status || '').toUpperCase())} · ${safeNumber(job.progressPercent, 0)}%</span>
+            </div>
+            <div class="muted">${escapeHtml(job.currentStep || '')}</div>
+            <div style="height:8px;background:rgba(255,255,255,0.1);border-radius:999px;overflow:hidden;margin:10px 0;">
+              <div style="height:100%;width:${safeNumber(job.progressPercent, 0)}%;background:linear-gradient(90deg,#f3dc8b,#d4af37);transition:width 0.3s ease;"></div>
+            </div>
+            ${job.errorLog ? `<div class="muted" style="color:#fca5a5;">${escapeHtml(job.errorLog)}</div>` : ''}
+            ${job.status === 'completed' ? `
+              <div class="muted mt-sm">
+                QA Audit: <strong>${job.qaReport?.passed ? 'PASSED ✓' : 'CHECK'}</strong>
+                · Max Similarity: <strong>${Math.round((job.qaReport?.maxPairwiseSimilarity || 0) * 100)}%</strong> (&le;35%)
+                · Leaks: <strong>${safeNumber(job.qaReport?.leaksRemaining, 0)}</strong>
+                · Assets Audited: <strong>${safeNumber(job.qaReport?.totalItemsAudited, 0)}</strong>
+              </div>
+              <div class="btn-row mt-sm">
+                <a class="btn btn-sm btn-gold" href="${escapeHtml(job.portalUrl)}" target="_blank" rel="noopener">Open 1-Click Copy Portal</a>
+                <a class="btn btn-sm btn-outline" href="${escapeHtml(job.pdfUrl)}" target="_blank" rel="noopener">Download Luxury PDF</a>
+                <a class="btn btn-sm btn-ghost" href="${escapeHtml(job.samplePdfUrl)}" target="_blank" rel="noopener">2-Page Free Sample PDF</a>
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
+
+        ${recentJobs.length > 0 ? `
+          <div class="log-list mt-md" style="max-height:175px;">
+            ${recentJobs.slice(0, 5).map((j) => {
+              const token = j.shareToken || j.share_token;
+              const name = j.brandName || j.brand_profile_json?.brand_name || j.raw_brand_name || 'Pack';
+              const st = j.status || 'queued';
+              const pct = j.progressPercent ?? j.progress_percent ?? 0;
+              return `
+                <div class="log-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span><strong>${escapeHtml(name)}</strong> · ${escapeHtml(j.tier || 'STARTER')} · <span class="badge ${st === 'completed' ? 'badge-green' : st === 'failed' ? 'badge-red' : ''}">${escapeHtml(st)} (${pct}%)</span></span>
+                  ${st === 'completed' && token ? `
+                    <span class="btn-row">
+                      <a class="btn btn-sm btn-outline" href="/pack/${escapeHtml(token)}" target="_blank" rel="noopener">Portal</a>
+                      <a class="btn btn-sm btn-ghost" href="/pack/${escapeHtml(token)}/pdf" target="_blank" rel="noopener">PDF</a>
+                      <a class="btn btn-sm btn-ghost" href="/pack/${escapeHtml(token)}/sample.pdf" target="_blank" rel="noopener">2p Sample</a>
+                    </span>
+                  ` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
+      </section>`;
+      })()}
+
       <!-- PARALLEL COUNTRY HUNTS -->
       <section class="card mt-md">
         <div class="card-header">
@@ -1486,11 +1634,11 @@ export function renderApiTab(state, ui) {
       <!-- OFFICIAL WEBHOOKS DRAWER -->
       <details class="accordion-card mt-md">
         <summary>
-          <span>05 / Official Webhooks (Instagram Comment-to-DM · WhatsApp Opt-In · Form · Razorpay)</span>
+          <span>05 / Official Webhooks (Instagram Comment-to-DM · WhatsApp Opt-In · Form · Cashfree Payments)</span>
           <span class="badge ${isLive ? 'badge-green' : 'badge-sky'}">${isLive ? '● LIVE Endpoints' : '4 Sandbox Simulators'}</span>
         </summary>
         <div class="accordion-body">
-          ${isLive ? '<div class="helper-hint" style="margin-bottom:14px;">LIVE MODE active: Demo simulator buttons are disabled to keep production clean. Connect Meta &amp; Razorpay directly to the POST endpoints below.</div>' : ''}
+          ${isLive ? '<div class="helper-hint" style="margin-bottom:14px;">LIVE MODE active: Demo simulator buttons are disabled to keep production clean. Connect Meta &amp; Cashfree Payments directly to the POST endpoints below.</div>' : ''}
           <div class="grid-2">
             <div class="inbox-card">
               <strong>Instagram Comment-to-DM (Official Meta)</strong>
@@ -1529,10 +1677,10 @@ export function renderApiTab(state, ui) {
             </div>
 
             <div class="inbox-card">
-              <strong>Razorpay Auto-Paid Sync</strong>
-              <span class="muted">Automatically marks 50% Advance / 50% Final Paid in CRM</span>
-              <div class="code-snippet">POST ${escapeHtml(origin)}/webhook/razorpay</div>
-              <form id="form-sim-rzp" class="form-grid" novalidate>
+              <strong>Cashfree Payments Auto-Paid Sync</strong>
+              <span class="muted">HMAC-SHA256 verified · marks 50% Advance / 50% Final Paid in CRM</span>
+              <div class="code-snippet">POST ${escapeHtml(origin)}/webhook/cashfree</div>
+              <form id="form-sim-cashfree" class="form-grid" novalidate>
                 <input class="input" name="handle" value="@aaravbotanicals.in" aria-label="Client handle" />
                 <select class="select" name="paymentStage" aria-label="Payment stage">
                   <option value="advance">50% Advance Paid</option>
@@ -1894,7 +2042,7 @@ export function renderAppTab(state, ui) {
           </div>
           <div class="helper-hint mt-sm">
             ${isLive
-              ? '<strong>LIVE MODE:</strong> Real APIs/webhooks active (Gemini, Gmail Relay / Brevo / Resend, Razorpay, Stripe/Wise). Demo simulations blocked.'
+              ? '<strong>LIVE MODE:</strong> Real APIs/webhooks active (Gemini, Gmail Relay / Brevo / Resend, Cashfree Payments, Stripe/Wise). Demo simulations blocked.'
               : '<strong>DRY / TRY MODE:</strong> Safe local sandbox — prevents accidental real outbound emails or live payment triggers.'}
           </div>
         </article>
@@ -2104,7 +2252,8 @@ export function renderAppTab(state, ui) {
           const hasLocSearch = Boolean(keys.SERPER_API_KEY || keys.TAVILY_API_KEY);
           const hasSrvDb = Boolean(srv.persistence?.upstashRedisConfigured);
           const hasLocDb = Boolean(keys.UPSTASH_REDIS_REST_URL && keys.UPSTASH_REDIS_REST_TOKEN);
-          const hasSrvRzp = Boolean(srv.razorpay?.apiConfigured);
+          const hasSrvCf = Boolean(srv.cashfree?.apiConfigured);
+          const cfEnvLabel = String(srv.cashfree?.environment || s.cashfreeEnv || keys.CASHFREE_ENV || 'SANDBOX').toUpperCase();
           const hasSrvGlobalPay = Boolean(srv.globalPayments?.stripeConfigured || srv.globalPayments?.wiseConfigured);
           const hasLocGlobalPay = Boolean(keys.STRIPE_PAYMENT_LINK_URL || keys.WISE_PAYMENT_LINK_URL || s.stripeLinkBase || s.wiseLinkBase);
           const hasSrvMeta = Boolean(srv.meta?.instagramConfigured || srv.meta?.whatsappConfigured);
@@ -2116,7 +2265,7 @@ export function renderAppTab(state, ui) {
                 <span class="badge ${srv.gemini?.configured ? 'badge-green' : 'badge-amber'}">Gemini AI: ${srv.gemini?.configured ? 'LIVE ✓' : 'Fallback'}</span>
                 <span class="badge ${hasSrvSearch ? 'badge-green' : 'badge-amber'}">Lead Search: ${srv.leadSearch?.serperConfigured ? 'Serper ✓' : srv.leadSearch?.tavilyConfigured ? 'Tavily ✓' : 'Free OSM'}</span>
                 <span class="badge ${hasSrvEmail ? 'badge-green' : 'badge-red'}">Email Relay: ${hasSrvEmail ? 'LIVE ✓' : 'MISSING'}</span>
-                <span class="badge ${hasSrvRzp ? 'badge-green' : 'badge-amber'}">Razorpay INR: ${hasSrvRzp ? 'LIVE ✓' : 'UPI Fallback'}</span>
+                <span class="badge ${hasSrvCf ? 'badge-green' : 'badge-amber'}">Cashfree Payments: ${hasSrvCf ? `LIVE ✓ (${escapeHtml(cfEnvLabel)})` : 'UPI / Fallback'}</span>
                 <span class="badge ${hasSrvGlobalPay ? 'badge-green' : 'badge-amber'}">Global USD: ${hasSrvGlobalPay ? 'Stripe/Wise ✓' : 'Link Missing'}</span>
                 <span class="badge ${hasSrvMeta ? 'badge-green' : 'badge-amber'}">Meta IG/WA: ${hasSrvMeta ? 'LIVE ✓' : 'Manual Queue'}</span>
                 <span class="badge ${hasSrvDb ? 'badge-green' : 'badge-amber'}">Cloud DB: ${hasSrvDb ? 'Upstash Redis ✓' : 'Local Disk'}</span>
@@ -2176,22 +2325,38 @@ export function renderAppTab(state, ui) {
                 <button type="submit" class="btn btn-sm btn-gold mt-sm">Save Email &amp; SMTP APIs</button>
               </form>
 
-              <form id="form-api-razorpay" class="inbox-card" novalidate>
+              <form id="form-api-cashfree" class="inbox-card" novalidate>
                 <div class="card-header" style="margin-bottom:2px;">
-                  <strong>4. Payments (Razorpay INR · Stripe/Wise USD)</strong>
-                  ${badgeFor(hasSrvRzp || hasSrvGlobalPay, Boolean(keys.RAZORPAY_KEY_ID) || hasLocGlobalPay)}
+                  <strong>4. Cashfree Payments (INR · Stripe/Wise USD)</strong>
+                  ${badgeFor(hasSrvCf || hasSrvGlobalPay, Boolean(keys.CASHFREE_APP_ID) || hasLocGlobalPay)}
                 </div>
-                <p class="muted">Webhook: <code>${escapeHtml(origin)}/webhook/razorpay</code></p>
+                <div class="field mt-sm">
+                  <label for="cashfree-webhook-url">Cashfree Webhook URL (Read-Only · Paste in Cashfree Dashboard)</label>
+                  <div style="display:flex; gap:8px; align-items:center;">
+                    <input class="input mono" id="cashfree-webhook-url" type="text" value="${escapeHtml(origin)}/webhook/cashfree" readonly />
+                    <button type="button" class="btn btn-sm btn-outline" data-action="copy-cashfree-webhook">Copy URL</button>
+                  </div>
+                </div>
                 <div class="form-grid">
-                  <div class="field"><label for="api-rzp-id">RAZORPAY_KEY_ID</label><input class="input mono" id="api-rzp-id" name="RAZORPAY_KEY_ID" value="${escapeHtml(keys.RAZORPAY_KEY_ID || '')}" /></div>
-                  <div class="field"><label for="api-rzp-sec">RAZORPAY_KEY_SECRET</label><input class="input mono" id="api-rzp-sec" name="RAZORPAY_KEY_SECRET" type="password" value="${escapeHtml(keys.RAZORPAY_KEY_SECRET || '')}" autocomplete="off" /></div>
+                  <div class="field"><label for="api-cf-id">CASHFREE_APP_ID (Client ID)</label><input class="input mono" id="api-cf-id" name="CASHFREE_APP_ID" value="${escapeHtml(keys.CASHFREE_APP_ID || '')}" placeholder="TEST..." /></div>
+                  <div class="field"><label for="api-cf-sec">CASHFREE_SECRET_KEY (Server-Only)</label><input class="input mono" id="api-cf-sec" name="CASHFREE_SECRET_KEY" type="password" value="" placeholder="${srv.cashfree?.webhookConfigured ? 'Set on server (leave blank to keep)' : 'cfsk_...'}" autocomplete="new-password" /></div>
                 </div>
-                <div class="field"><label for="api-rzp-wh">RAZORPAY_WEBHOOK_SECRET</label><input class="input mono" id="api-rzp-wh" name="RAZORPAY_WEBHOOK_SECRET" type="password" value="${escapeHtml(keys.RAZORPAY_WEBHOOK_SECRET || '')}" autocomplete="off" /></div>
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="api-cf-env">Cashfree Mode (CASHFREE_ENV)</label>
+                    <select class="select" id="api-cf-env" name="CASHFREE_ENV">
+                      <option value="SANDBOX" ${cfEnvLabel !== 'PRODUCTION' ? 'selected' : ''}>SANDBOX (Test API)</option>
+                      <option value="PRODUCTION" ${cfEnvLabel === 'PRODUCTION' ? 'selected' : ''}>PRODUCTION (Live Payments)</option>
+                    </select>
+                  </div>
+                  <div class="field"><label for="api-cf-ver">CASHFREE_API_VERSION</label><input class="input mono" id="api-cf-ver" name="CASHFREE_API_VERSION" value="${escapeHtml(keys.CASHFREE_API_VERSION || srv.cashfree?.apiVersion || '2026-01-01')}" placeholder="2026-01-01" /></div>
+                </div>
+                <div class="field"><label for="api-cf-fallback">Cashfree Fallback Payment Link</label><input class="input mono" id="api-cf-fallback" name="CASHFREE_PAYMENT_LINK_BASE" type="url" value="${escapeHtml(keys.CASHFREE_PAYMENT_LINK_BASE || s.cashfreeLinkBase || '')}" placeholder="https://payments.cashfree.com/forms/..." /></div>
                 <div class="form-grid">
                   <div class="field"><label for="api-stripe-link">STRIPE_PAYMENT_LINK_URL</label><input class="input mono" id="api-stripe-link" name="STRIPE_PAYMENT_LINK_URL" type="url" value="${escapeHtml(keys.STRIPE_PAYMENT_LINK_URL || s.stripeLinkBase || '')}" placeholder="https://buy.stripe.com/..." /></div>
                   <div class="field"><label for="api-wise-link">WISE_PAYMENT_LINK_URL</label><input class="input mono" id="api-wise-link" name="WISE_PAYMENT_LINK_URL" type="url" value="${escapeHtml(keys.WISE_PAYMENT_LINK_URL || s.wiseLinkBase || '')}" placeholder="https://wise.com/pay/..." /></div>
                 </div>
-                <button type="submit" class="btn btn-sm btn-gold mt-sm">Save Payment Keys &amp; Links</button>
+                <button type="submit" class="btn btn-sm btn-gold mt-sm">Save Cashfree &amp; Payment Keys</button>
               </form>
 
               <form id="form-api-meta" class="inbox-card" novalidate>
@@ -2233,7 +2398,7 @@ export function renderAppTab(state, ui) {
           <div style="display:flex; align-items:center;">
             <span class="step-badge-circle">03</span>
             <div>
-              <h3 class="card-title">Agency Brand, UPI, Global Links &amp; Backup</h3>
+              <h3 class="card-title">Agency Brand, UPI, Cashfree &amp; Global Links</h3>
               <span class="muted">Auto-fills across all AI Coach replies, Client Portals, and Luxury PDFs</span>
             </div>
           </div>
@@ -2242,8 +2407,15 @@ export function renderAppTab(state, ui) {
         <form id="form-settings" class="form-grid form-grid-3 mt-sm" novalidate>
           <div class="field"><label for="set-agency">Agency Name</label><input class="input" id="set-agency" name="agencyName" value="${escapeHtml(s.agencyName || 'Content Studio')}" required /></div>
           <div class="field"><label for="set-upi">India UPI ID</label><input class="input" id="set-upi" name="upiId" value="${escapeHtml(s.upiId || 'contentstudio@upi')}" required /></div>
-          <div class="field"><label for="set-rzp">Razorpay Fallback Link</label><input class="input" id="set-rzp" name="razorpayLinkBase" value="${escapeHtml(s.razorpayLinkBase || '')}" /></div>
-          <div class="field"><label for="set-stripe">Global Stripe Link ($99/$999)</label><input class="input mono" id="set-stripe" name="stripeLinkBase" type="url" value="${escapeHtml(s.stripeLinkBase || '')}" placeholder="https://buy.stripe.com/..." /></div>
+          <div class="field"><label for="set-cf-fallback">Cashfree Fallback Payment Link</label><input class="input mono" id="set-cf-fallback" name="cashfreeLinkBase" type="url" value="${escapeHtml(s.cashfreeLinkBase || '')}" placeholder="https://payments.cashfree.com/forms/..." /></div>
+          <div class="field">
+            <label for="set-cf-env">Cashfree Mode</label>
+            <select class="select" id="set-cf-env" name="cashfreeEnv">
+              <option value="SANDBOX" ${String(s.cashfreeEnv || 'SANDBOX').toUpperCase() !== 'PRODUCTION' ? 'selected' : ''}>SANDBOX</option>
+              <option value="PRODUCTION" ${String(s.cashfreeEnv || 'SANDBOX').toUpperCase() === 'PRODUCTION' ? 'selected' : ''}>PRODUCTION</option>
+            </select>
+          </div>
+          <div class="field"><label for="set-stripe">Global Stripe Link ($99/$199)</label><input class="input mono" id="set-stripe" name="stripeLinkBase" type="url" value="${escapeHtml(s.stripeLinkBase || '')}" placeholder="https://buy.stripe.com/..." /></div>
           <div class="field"><label for="set-wise">Global Wise Link (USD)</label><input class="input mono" id="set-wise" name="wiseLinkBase" type="url" value="${escapeHtml(s.wiseLinkBase || '')}" placeholder="https://wise.com/pay/..." /></div>
           <div class="field"><label for="set-fx">1 USD → INR Rate</label><input class="input" id="set-fx" name="fxUsdToInr" type="number" min="1" max="500" step="0.5" value="${safeNumber(s.fxUsdToInr, 85)}" /></div>
           <div class="field"><label for="set-daily-goal">Daily Clients Goal</label><input class="input" id="set-daily-goal" name="dailyClientGoal" type="number" min="1" max="200" value="${safeNumber(s.dailyClientGoal, 20)}" /></div>

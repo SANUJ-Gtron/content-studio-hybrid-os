@@ -62,6 +62,8 @@ export function loadEnv(source = process.env) {
 
     UPSTASH_REDIS_REST_URL: parseNonEmptyString(source.UPSTASH_REDIS_REST_URL, '').replace(/\/+$/, ''),
     UPSTASH_REDIS_REST_TOKEN: parseNonEmptyString(source.UPSTASH_REDIS_REST_TOKEN, ''),
+    SUPABASE_URL: parseNonEmptyString(source.SUPABASE_URL, '').replace(/\/+$/, ''),
+    SUPABASE_SERVICE_ROLE_KEY: parseNonEmptyString(source.SUPABASE_SERVICE_ROLE_KEY, ''),
 
     GAS_EMAIL_RELAY_URL: parseNonEmptyString(source.GAS_EMAIL_RELAY_URL, ''),
     GAS_EMAIL_RELAY_SECRET: parseNonEmptyString(source.GAS_EMAIL_RELAY_SECRET, ''),
@@ -74,9 +76,11 @@ export function loadEnv(source = process.env) {
     SMTP_PASS: parseNonEmptyString(source.SMTP_PASS, ''),
     SMTP_TIMEOUT_MS: parsePositiveInt(source.SMTP_TIMEOUT_MS, 12000, { min: 1000, max: 60000 }),
 
-    RAZORPAY_KEY_ID: parseNonEmptyString(source.RAZORPAY_KEY_ID, ''),
-    RAZORPAY_KEY_SECRET: parseNonEmptyString(source.RAZORPAY_KEY_SECRET, ''),
-    RAZORPAY_WEBHOOK_SECRET: parseNonEmptyString(source.RAZORPAY_WEBHOOK_SECRET, ''),
+    CASHFREE_APP_ID: parseNonEmptyString(source.CASHFREE_APP_ID, ''),
+    CASHFREE_SECRET_KEY: parseNonEmptyString(source.CASHFREE_SECRET_KEY, ''),
+    CASHFREE_ENV: parseNonEmptyString(source.CASHFREE_ENV, 'SANDBOX').toUpperCase() === 'PRODUCTION' ? 'PRODUCTION' : 'SANDBOX',
+    CASHFREE_API_VERSION: parseNonEmptyString(source.CASHFREE_API_VERSION, '2026-01-01'),
+    CASHFREE_PAYMENT_LINK_BASE: parseNonEmptyString(source.CASHFREE_PAYMENT_LINK_BASE, ''),
 
     STRIPE_PAYMENT_LINK_URL: parseNonEmptyString(source.STRIPE_PAYMENT_LINK_URL, ''),
     WISE_PAYMENT_LINK_URL: parseNonEmptyString(source.WISE_PAYMENT_LINK_URL, ''),
@@ -140,9 +144,12 @@ export function getIntegrationStatus(env = loadEnv()) {
       smtpFallback: Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS),
       smtpPort: env.SMTP_PORT
     },
-    razorpay: {
-      apiConfigured: Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET),
-      webhookSecured: Boolean(env.RAZORPAY_WEBHOOK_SECRET)
+    cashfree: {
+      apiConfigured: Boolean(env.CASHFREE_APP_ID && env.CASHFREE_SECRET_KEY),
+      webhookSecured: Boolean(env.CASHFREE_SECRET_KEY),
+      environment: env.CASHFREE_ENV,
+      apiVersion: env.CASHFREE_API_VERSION,
+      fallbackLinkConfigured: Boolean(env.CASHFREE_PAYMENT_LINK_BASE)
     },
     globalPayments: {
       stripeConfigured: Boolean(env.STRIPE_PAYMENT_LINK_URL),

@@ -65,14 +65,21 @@ import {
   renderLuxuryCopyViewHtml
 } from '../services/pdfGenerator.js';
 import {
+  processCashfreeWebhook,
   processInstagramCommentWebhook,
   processNewLeadWebhook,
-  processRazorpayWebhook,
   processWhatsAppWebhook
 } from './webhooks.js';
 
 import { clearDemoData, DEFAULT_LAYOUT_WIDGETS, loadDemoData } from '../data/defaults.js';
 import { runMasterAgentCommand } from '../services/masterAgent.js';
+import { buildTwoPageSampleFromPack } from '../services/packGenerator.js';
+import {
+  getJobById,
+  listJobs,
+  previewStorefrontAndCompetitors,
+  startPackGenerationJob
+} from '../services/jobRunner.js';
 
 function buildFullPayload(state, env) {
   const inFocus = findPlanOrFocus(state.plans, null, 'INR');
@@ -270,9 +277,11 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       'SMTP_HOST',
       'SMTP_USER',
       'SMTP_PASS',
-      'RAZORPAY_KEY_ID',
-      'RAZORPAY_KEY_SECRET',
-      'RAZORPAY_WEBHOOK_SECRET',
+      'CASHFREE_APP_ID',
+      'CASHFREE_SECRET_KEY',
+      'CASHFREE_ENV',
+      'CASHFREE_API_VERSION',
+      'CASHFREE_PAYMENT_LINK_BASE',
       'STRIPE_PAYMENT_LINK_URL',
       'WISE_PAYMENT_LINK_URL',
       'META_VERIFY_TOKEN',
@@ -292,9 +301,13 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       if (typeof body[key] === 'string') {
         const cleanVal = body[key].trim();
         if (cleanVal.length > 0) {
-          env[key] = key === 'UPSTASH_REDIS_REST_URL' || key === 'APP_BASE_URL'
-            ? cleanVal.replace(/\/+$/, '')
-            : cleanVal;
+          if (key === 'CASHFREE_ENV') {
+            env[key] = cleanVal.toUpperCase() === 'PRODUCTION' ? 'PRODUCTION' : 'SANDBOX';
+          } else {
+            env[key] = key === 'UPSTASH_REDIS_REST_URL' || key === 'APP_BASE_URL'
+              ? cleanVal.replace(/\/+$/, '')
+              : cleanVal;
+          }
           updatedCount += 1;
         }
       }
@@ -340,8 +353,12 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       if (typeof body.upiId === 'string' && body.upiId.trim()) {
         s.settings.upiId = body.upiId.trim().slice(0, 80);
       }
-      if (typeof body.razorpayLinkBase === 'string' && body.razorpayLinkBase.trim()) {
-        s.settings.razorpayLinkBase = body.razorpayLinkBase.trim().slice(0, 200);
+      if (typeof body.cashfreeLinkBase === 'string') {
+        s.settings.cashfreeLinkBase = body.cashfreeLinkBase.trim().slice(0, 240);
+      }
+      if (['SANDBOX', 'PRODUCTION'].includes(String(body.cashfreeEnv || '').toUpperCase())) {
+        s.settings.cashfreeEnv = String(body.cashfreeEnv).toUpperCase();
+        env.CASHFREE_ENV = s.settings.cashfreeEnv;
       }
       if (typeof body.stripeLinkBase === 'string') {
         s.settings.stripeLinkBase = body.stripeLinkBase.trim().slice(0, 240);
@@ -1303,7 +1320,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
   });
 
   // =========================================================================
-  // CRM, PAYMENT LEDGER, RAZORPAY LINKS, DEMO PREVIEW & FULL HANDOVER
+  // CRM, PAYMENT LEDGER, CASHFREE LINKS, DEMO PREVIEW & FULL HANDOVER
   // =========================================================================
   router.post('/crm/deal-won', (req, res) => {
     const result = store.update((s) => recordDealWon(s, req.body || {}));
@@ -1311,7 +1328,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     res.json({ ok: true, ...result, ...buildFullPayload(store.getState(), env) });
   });
 
-  // 1-Click from Lead -> CRM + Real 50% Advance Razorpay Payment Link + Client Portal Brief Link
+  // 1-Click from Lead -> CRM + Real 50% Advance Cashfree Payment Link + Client Portal Brief Link
   router.post('/leads/:id/send-advance', async (req, res) => {
     const state = store.getState();
     const lead = state.leads.find((l) => l.id === req.params.id);
@@ -1336,7 +1353,7 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
     });
   });
 
-  // 1-Click CRM: Generate 50% Advance Razorpay Link + Brief Portal
+  // 1-Click CRM: Generate 50% Advance Cashfree Link + Brief Portal
   router.post('/crm/:id/advance-link', async (req, res) => {
     const state = store.getState();
     const result = await initiateAdvancePayment({
@@ -1718,8 +1735,8 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       switch (kind) {
         case 'new-lead':
           return processNewLeadWebhook(s, req.body, { ip, isDemo: true });
-        case 'razorpay':
-          return processRazorpayWebhook(s, req.body, { ip, isDemo: true });
+        case 'cashfree':
+          return processCashfreeWebhook(s, req.body, { ip, isDemo: true });
         case 'instagram':
           return processInstagramCommentWebhook(s, req.body, { ip, isDemo: true });
         case 'whatsapp':
@@ -1805,6 +1822,136 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
 
   router.post('/cron/tick', handleCronTick);
   router.get('/cron/tick', handleCronTick);
+
+  // =========================================================================
+  // V4 LOCKED-TIER ASYNC PACK GENERATION JOBS (ZERO HTTP TIMEOUTS!)
+  // =========================================================================
+  router.post('/jobs/scrape-preview', async (req, res, next) => {
+    try {
+      const state = store.getState();
+      const body = req.body || {};
+      const result = await previewStorefrontAndCompetitors({
+        website: String(body.website || '').trim(),
+        competitorUrls: body.competitorUrls || [],
+        rawBrandName: String(body.brandName || body.clientName || '').trim(),
+        niche: String(body.niche || '').trim(),
+        clientBrief: String(body.clientBrief || '').trim(),
+        currency: String(body.currency || (String(body.marketMode || '').toUpperCase() === 'INDIA' ? 'INR' : 'USD')),
+        market: String(body.market || (String(body.marketMode || '').toUpperCase() === 'INDIA' ? 'IN' : 'US')),
+        manualCompetitorNotes: String(body.manualCompetitorNotes || '').trim(),
+        env: {
+          ...env,
+          GEMINI_API_KEY: String(body.apiKey || state.settings?.geminiApiKey || env?.GEMINI_API_KEY || '').trim()
+        },
+        fetchFn
+      });
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/jobs/start', async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const started = await startPackGenerationJob({
+        store,
+        env,
+        payload: body,
+        fetchFn,
+        runSyncForTest: Boolean(body.runSyncForTest)
+      });
+      const statusCode = body.runSyncForTest ? 200 : 202;
+      res.status(statusCode).json({
+        ok: true,
+        job: started.job,
+        statusUrl: `/api/jobs/${encodeURIComponent(started.job.id)}/status`,
+        portalUrl: started.job.portalUrl,
+        pdfUrl: started.job.pdfUrl,
+        samplePdfUrl: started.job.samplePdfUrl
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/jobs', (_req, res) => {
+    res.json({ ok: true, jobs: listJobs(store, 30) });
+  });
+
+  router.get('/jobs/:jobId/status', (req, res) => {
+    const job = getJobById(store, req.params.jobId);
+    if (!job) return res.status(404).json({ ok: false, error: 'Generation job not found.' });
+    const pack = job.pack_content_json || null;
+    res.json({
+      ok: true,
+      job: {
+        id: job.id,
+        clientId: job.client_id || null,
+        tier: job.tier,
+        marketMode: job.market_mode,
+        languageStyle: job.language_style,
+        status: job.status,
+        progressPercent: job.progress_percent,
+        currentStep: job.current_step,
+        brandName: job.brand_profile_json?.brand_name || pack?.clientName || job.raw_brand_name || '',
+        niche: job.brand_profile_json?.niche || pack?.niche || '',
+        shareToken: job.share_token,
+        portalUrl: `/pack/${job.share_token}`,
+        pdfUrl: job.pdf_url || `/pack/${job.share_token}/pdf`,
+        samplePdfUrl: job.sample_pdf_url || `/pack/${job.share_token}/sample.pdf`,
+        counts: pack?.counts || null,
+        qaReport: job.qa_report_json || null,
+        needsManualReview: Boolean(job.needs_manual_review),
+        reviewReasons: job.review_reasons || [],
+        brandProfile: job.brand_profile_json || null,
+        errorLog: job.error_log || null,
+        createdAt: job.created_at,
+        updatedAt: job.updated_at
+      }
+    });
+  });
+
+  router.get('/jobs/:jobId/pdf', async (req, res, next) => {
+    try {
+      const job = getJobById(store, req.params.jobId);
+      if (!job || job.status !== 'completed' || !job.pack_content_json) {
+        return res.status(404).json({ ok: false, error: 'Completed job PDF not ready yet.' });
+      }
+      const pdfBuf = await generateLuxuryVectorPdfBuffer({
+        pkg: job.pack_content_json,
+        mode: 'full',
+        settings: store.getState().settings
+      });
+      const slug = String(job.pack_content_json.clientName || 'brand').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'brand';
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${slug}-${String(job.tier || 'starter').toLowerCase()}-pack.pdf"`);
+      res.send(pdfBuf);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/jobs/:jobId/sample.pdf', async (req, res, next) => {
+    try {
+      const job = getJobById(store, req.params.jobId);
+      if (!job || job.status !== 'completed' || !job.pack_content_json) {
+        return res.status(404).json({ ok: false, error: 'Completed job sample PDF not ready yet.' });
+      }
+      const samplePkg = job.sample_pack_json || buildTwoPageSampleFromPack(job.pack_content_json);
+      const pdfBuf = await generateLuxuryVectorPdfBuffer({
+        pkg: samplePkg,
+        mode: 'sample',
+        settings: store.getState().settings
+      });
+      const slug = String(job.pack_content_json.clientName || 'brand').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'brand';
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${slug}-2page-sample.pdf"`);
+      res.send(pdfBuf);
+    } catch (err) {
+      next(err);
+    }
+  });
 
   return router;
 }

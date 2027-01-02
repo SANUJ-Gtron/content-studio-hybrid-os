@@ -41,11 +41,11 @@ const APP_NAVIGATION_MAP = [
     summary: 'Har inbox box mein seedha apna email edit karke Save dabayein, ya "+ Add / Bulk Replace All Sender Emails" khol kar saare demo emails 1 click mein replace karein.'
   },
   {
-    keys: /\b(api key|api keys|credentials|serper|tavily|gemini key|upstash|redis|razorpay|stripe|wise|meta token|vault|env)\b/i,
+    keys: /\b(api key|api keys|credentials|serper|tavily|gemini key|upstash|redis|cashfree|stripe|wise|meta token|vault|env)\b/i,
     tab: 'app',
     sectionId: 'setup-apis-card',
     location: '08 Settings → 02 Live Server Credential Audit & API Vault',
-    summary: 'Saari API keys (Gemini, Serper/Tavily, Email Relays, Razorpay/Stripe/Wise, Meta IG/WA, Upstash Redis) ek hi jagah 08 Settings → API Vault mein milti hain + "Copy All Keys for Render" button bhi wahin hai.'
+    summary: 'Saari API keys (Gemini, Serper/Tavily, Email Relays, Cashfree/Stripe/Wise, Meta IG/WA, Upstash Redis) ek hi jagah 08 Settings → API Vault mein milti hain + "Copy All Keys for Render" button bhi wahin hai.'
   },
   {
     keys: /\b(upi|agency name|fx rate|usd rate|backup|standalone|offline html|install)\b/i,
@@ -168,7 +168,7 @@ export function buildSystemDiagnosticReport(state, env = null) {
       fix: '04 API Auto → Section 01 mein Gmail Apps Script URL + Secret ya Resend/Brevo key save karein.'
     });
 
-    if (integrations.razorpay.apiConfigured) working.push('Razorpay INR Payments');
+    if (integrations.cashfree?.apiConfigured) working.push(`Cashfree Payments (${integrations.cashfree.environment || 'SANDBOX'})`);
     if (integrations.globalPayments.stripeConfigured || integrations.globalPayments.wiseConfigured || settings.stripeLinkBase || settings.wiseLinkBase) {
       working.push('Global USD Payment Links');
     } else {

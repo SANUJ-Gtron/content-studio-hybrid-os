@@ -2,7 +2,7 @@
  * V2.2 Dual-Market Smart Timezone Scheduler & Payment Link Guard:
  * - AUTO_TIMEZONE:
  *     - IST 22:00 – 06:00 -> GLOBAL_USD (US/UK/UAE/AU brands during active business hours; $99 / $999 + Stripe/Wise)
- *     - IST 09:00 – 18:00 -> INDIA_UPI  (Indian D2C, boutiques, coaches, clinics & salons; ₹999 / ₹1,499 + Razorpay/UPI)
+ *     - IST 09:00 – 18:00 -> INDIA_UPI  (Indian D2C, boutiques, coaches, clinics & salons; ₹999 / ₹1,499 + Cashfree/UPI)
  *     - Transition hours  -> Bridge mode (IST 18:00–22:00 prioritizes India/UAE; IST 06:00–09:00 prioritizes Global/UAE)
  * - GLOBAL_USD / INDIA_UPI explicit overrides always respected.
  */
@@ -92,37 +92,36 @@ export function resolvePaymentConfigForMarket({ settings = {}, env = {}, currenc
   const rawUpi = String(settings?.upiId || env?.DEFAULT_UPI_ID || '').trim();
   const isDefaultDummyUpi = !rawUpi || rawUpi.toLowerCase() === 'contentstudio@upi';
 
-  const rawRzpBase = String(settings?.razorpayLinkBase || '').trim();
-  const isDummyRzpBase = !rawRzpBase || rawRzpBase === 'https://rzp.io/l/content-studio';
-  const hasRzpApi = Boolean(env?.RAZORPAY_KEY_ID && env?.RAZORPAY_KEY_SECRET);
+  const cashfreeLinkBase = String(settings?.cashfreeLinkBase || env?.CASHFREE_PAYMENT_LINK_BASE || '').trim();
+  const hasCashfreeApi = Boolean(env?.CASHFREE_APP_ID && env?.CASHFREE_SECRET_KEY);
 
   const stripeLink = String(settings?.stripeLinkBase || env?.STRIPE_PAYMENT_LINK_URL || '').trim();
   const wiseLink = String(settings?.wiseLinkBase || env?.WISE_PAYMENT_LINK_URL || '').trim();
 
   if (cur === 'USD') {
-    const primaryUrl = stripeLink || wiseLink || (hasRzpApi ? '' : (!isDummyRzpBase ? rawRzpBase : ''));
-    const missingInLive = isLive && !primaryUrl && !hasRzpApi;
+    const primaryUrl = stripeLink || wiseLink || (hasCashfreeApi ? '' : cashfreeLinkBase);
+    const missingInLive = isLive && !primaryUrl && !hasCashfreeApi;
     return {
       currency: 'USD',
       primaryUrl: missingInLive ? '' : (primaryUrl || (!isLive ? 'https://buy.stripe.com/demo-preview' : '')),
       stripeLink,
       wiseLink,
-      hasLiveLink: Boolean(stripeLink || wiseLink || hasRzpApi),
+      hasLiveLink: Boolean(stripeLink || wiseLink || hasCashfreeApi || cashfreeLinkBase),
       warning: missingInLive
-        ? 'LIVE MODE Warning: Configure STRIPE_PAYMENT_LINK_URL or WISE_PAYMENT_LINK_URL (or Razorpay) in Settings/Render before sending Global USD checkout links.'
+        ? 'LIVE MODE Warning: Configure STRIPE_PAYMENT_LINK_URL or WISE_PAYMENT_LINK_URL (or Cashfree) in Settings/Render before sending Global USD checkout links.'
         : ''
     };
   }
 
-  const primaryUrl = !isDummyRzpBase ? rawRzpBase : '';
-  const missingInLive = isLive && isDefaultDummyUpi && !hasRzpApi && !primaryUrl;
+  const primaryUrl = cashfreeLinkBase;
+  const missingInLive = isLive && isDefaultDummyUpi && !hasCashfreeApi && !primaryUrl;
   return {
     currency: 'INR',
-    primaryUrl: missingInLive ? '' : (primaryUrl || (!isLive ? 'https://rzp.io/l/content-studio' : '')),
+    primaryUrl: missingInLive ? '' : primaryUrl,
     upiId: isLive && isDefaultDummyUpi ? '' : (rawUpi || 'contentstudio@upi'),
-    hasLiveLink: Boolean(hasRzpApi || !isDefaultDummyUpi || primaryUrl),
+    hasLiveLink: Boolean(hasCashfreeApi || !isDefaultDummyUpi || primaryUrl),
     warning: missingInLive
-      ? 'LIVE MODE Warning: Configure your real India UPI ID (DEFAULT_UPI_ID) or Razorpay API keys in Settings/Render before collecting INR payments.'
+      ? 'LIVE MODE Warning: Configure your real India UPI ID (DEFAULT_UPI_ID) or Cashfree Payments API keys in Settings/Render before collecting INR payments.'
       : ''
   };
 }

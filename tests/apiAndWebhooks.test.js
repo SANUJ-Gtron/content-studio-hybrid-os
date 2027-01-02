@@ -11,7 +11,10 @@ function startTestServer(extraEnv = {}, fetchFn) {
     NODE_ENV: 'test',
     PORT: '0',
     WEBHOOK_SECRET: 'test-wh-secret-999',
-    RAZORPAY_WEBHOOK_SECRET: 'test-rzp-secret-888',
+    CASHFREE_APP_ID: 'TEST_APP_ID_888',
+    CASHFREE_SECRET_KEY: 'cfsk_test_secret_888',
+    CASHFREE_ENV: 'SANDBOX',
+    CASHFREE_API_VERSION: '2026-01-01',
     META_VERIFY_TOKEN: 'test-meta-verify-777',
     META_APP_SECRET: 'test-meta-app-666',
     CRON_SECRET: 'test-cron-secret-555',
@@ -39,17 +42,26 @@ async function reqJson(baseUrl, path, { method = 'GET', body, headers = {} } = {
   return { status: res.status, text, json, headers: res.headers };
 }
 
-test('1. Health check, PWA static serving, standalone HTML, and strict 404 on unknown /api routes', async () => {
-  const { server, baseUrl } = await startTestServer();
+test('1. Health check, PWA static serving, standalone HTML, zero CASHFREE_SECRET_KEY leak, and strict 404 on unknown /api routes', async () => {
+  const { server, baseUrl, env } = await startTestServer();
   try {
     const health = await reqJson(baseUrl, '/api/health');
     assert.equal(health.status, 200);
     assert.equal(health.json.ok, true);
     assert.equal(health.json.reelsLocked, true);
+    assert.equal(health.json.integrations.cashfree.apiConfigured, true);
+    assert.equal(health.json.integrations.cashfree.environment, 'SANDBOX');
+    assert.equal(health.text.includes(env.CASHFREE_SECRET_KEY), false, 'CASHFREE_SECRET_KEY must NEVER be leaked in /api/health');
+
+    const stateRes = await reqJson(baseUrl, '/api/state');
+    assert.equal(stateRes.status, 200);
+    assert.equal(stateRes.text.includes(env.CASHFREE_SECRET_KEY), false, 'CASHFREE_SECRET_KEY must NEVER be leaked in /api/state');
 
     const html = await fetch(`${baseUrl}/`);
     assert.equal(html.status, 200);
-    assert.match(await html.text(), /Content Studio — Hybrid OS/);
+    const htmlText = await html.text();
+    assert.match(htmlText, /Content Studio — Hybrid OS/);
+    assert.equal(htmlText.includes(env.CASHFREE_SECRET_KEY), false, 'CASHFREE_SECRET_KEY must NEVER be rendered in frontend HTML');
 
     const manifest = await reqJson(baseUrl, '/manifest.json');
     assert.equal(manifest.status, 200);
@@ -123,7 +135,7 @@ test('2. Full Lead -> AI Coach -> Deal Won (Zero Duplicates) -> Agent #7 Fulfill
     });
     assert.equal(fulfill.status, 200);
     assert.equal(fulfill.json.package.counts.descriptions, 5);
-    assert.equal(fulfill.json.package.counts.reelsScripts, 10);
+    assert.equal(fulfill.json.package.counts.reelsScripts, 15);
     assert.equal(fulfill.json.package.counts.paidAds, 5);
     assert.equal(fulfill.json.package.counts.salesScripts, 10);
     const updatedClient = fulfill.json.state.crmClients.find((c) => c.id === crmClientId);
@@ -181,7 +193,7 @@ test('3. Dynamic Pricing Manager edits & Focus Plan switch sync immediately to C
   }
 });
 
-test('4. Policy-Compliant Webhooks enforce secrets/HMAC, 24h Meta windows, Opt-In guard, and CRON_SECRET', async () => {
+test('4. Policy-Compliant Webhooks enforce secrets/HMAC, Cashfree Test ping + Paid sync, 24h Meta windows, Opt-In guard, and CRON_SECRET', async () => {
   const { server, baseUrl, env } = await startTestServer();
   try {
     // 1. Lead capture webhook requires X-Webhook-Secret
@@ -199,33 +211,63 @@ test('4. Policy-Compliant Webhooks enforce secrets/HMAC, 24h Meta windows, Opt-I
     assert.equal(authLead.status, 200);
     assert.ok(authLead.json.brochureReply.length > 20);
 
-    // 2. Razorpay HMAC signature verification + automatic CRM paid sync
-    const rzpBody = JSON.stringify({
-      event: 'payment_link.paid',
-      payload: {
-        payment_link: {
-          entity: {
-            id: 'plink_test_001',
-            notes: { clientName: 'Form Client', handle: '+91 9900112233', paymentStage: 'advance', market: 'IN', planId: 'in-growth' }
-          }
-        }
+    // 2a. Cashfree Dashboard WEBHOOK_TEST ping returns 200 OK immediately
+    const cfTestPing = await reqJson(baseUrl, '/webhook/cashfree', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'WEBHOOK_TEST', data: { test_object: { test_key: 'test_value' } } })
+    });
+    assert.equal(cfTestPing.status, 200);
+    assert.equal(cfTestPing.json.ok, true);
+    assert.equal(cfTestPing.json.testPing, true);
+
+    // 2b. Cashfree HMAC-SHA256 verification rejects bad/missing signature with 401
+    const cfAdvBody = JSON.stringify({
+      type: 'PAYMENT_LINK_EVENT',
+      data: {
+        link_id: 'cf_advance_test_001',
+        link_status: 'PAID',
+        link_notes: { clientName: 'Form Client', handle: '+91 9900112233', paymentStage: 'advance', market: 'IN', planId: 'in-growth' },
+        customer_details: { customer_name: 'Form Client', customer_phone: '9900112233' }
       }
     });
-    const badRzp = await reqJson(baseUrl, '/webhook/razorpay', {
+    const cfTimestamp = '1767340000123';
+    const badCf = await reqJson(baseUrl, '/webhook/cashfree', {
       method: 'POST',
-      headers: { 'X-Razorpay-Signature': 'wrong' },
-      body: rzpBody
+      headers: { 'x-webhook-signature': 'wrong_sig', 'x-webhook-timestamp': cfTimestamp },
+      body: cfAdvBody
     });
-    assert.equal(badRzp.status, 401);
+    assert.equal(badCf.status, 401);
 
-    const validSig = crypto.createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET).update(rzpBody).digest('hex');
-    const goodRzp = await reqJson(baseUrl, '/webhook/razorpay', {
+    // 2c. Valid Cashfree HMAC-SHA256 (timestamp + exact rawBody, base64) marks Advance Paid in CRM
+    const validCfAdvSig = crypto.createHmac('sha256', env.CASHFREE_SECRET_KEY).update(`${cfTimestamp}${cfAdvBody}`).digest('base64');
+    const goodCfAdv = await reqJson(baseUrl, '/webhook/cashfree', {
       method: 'POST',
-      headers: { 'X-Razorpay-Signature': validSig },
-      body: rzpBody
+      headers: { 'x-webhook-signature': validCfAdvSig, 'x-webhook-timestamp': cfTimestamp },
+      body: cfAdvBody
     });
-    assert.equal(goodRzp.status, 200);
-    assert.equal(goodRzp.json.client.advancePaid, true);
+    assert.equal(goodCfAdv.status, 200);
+    assert.equal(goodCfAdv.json.client.advancePaid, true);
+
+    // 2d. PAYMENT_SUCCESS_WEBHOOK with order_tags marks Final Paid in CRM
+    const cfFinalBody = JSON.stringify({
+      type: 'PAYMENT_SUCCESS_WEBHOOK',
+      data: {
+        order: {
+          order_id: 'cf_order_final_002',
+          order_tags: { clientName: 'Form Client', handle: '+91 9900112233', paymentStage: 'final', market: 'IN', planId: 'in-growth' }
+        },
+        payment: { payment_status: 'SUCCESS' }
+      }
+    });
+    const cfFinalTs = '1767340099999';
+    const validCfFinalSig = crypto.createHmac('sha256', env.CASHFREE_SECRET_KEY).update(`${cfFinalTs}${cfFinalBody}`).digest('base64');
+    const goodCfFinal = await reqJson(baseUrl, '/webhook/cashfree', {
+      method: 'POST',
+      headers: { 'x-webhook-signature': validCfFinalSig, 'x-webhook-timestamp': cfFinalTs },
+      body: cfFinalBody
+    });
+    assert.equal(goodCfFinal.status, 200);
+    assert.equal(goodCfFinal.json.client.finalPaid, true);
 
     // 3. Meta IG webhook verification + 24h window enforcement
     const igVerify = await fetch(`${baseUrl}/webhook/meta/instagram?hub.mode=subscribe&hub.verify_token=${env.META_VERIFY_TOKEN}&hub.challenge=CHALLENGE123`);

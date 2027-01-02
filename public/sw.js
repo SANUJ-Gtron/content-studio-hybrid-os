@@ -1,4 +1,4 @@
-const CACHE_NAME = 'content-studio-hybrid-os-v2.4.1';
+const CACHE_NAME = 'content-studio-hybrid-os-v2.5.0';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -32,6 +32,7 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/webhook/') ||
     url.pathname.startsWith('/portal/') ||
+    url.pathname.startsWith('/pack/') ||
     url.pathname.startsWith('/images/') ||
     url.pathname.startsWith('/icons/')
   ) {

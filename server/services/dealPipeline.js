@@ -4,7 +4,7 @@ import { findPlanOrFocus, formatMoney, generateCoachReply } from './aiCoach.js';
 import { recordDealWon } from './crmService.js';
 import { deliverEmailWithRelayFailover, normalizeInboxStatuses } from './emailRotation.js';
 import { runServiceFulfillmentAgent } from './fulfillmentAgent.js';
-import { createRazorpayPaymentLink } from './razorpayService.js';
+import { createCashfreePaymentLink } from './cashfreeService.js';
 
 /**
  * Guarantees every CRM client has a secure random portal token and lifecycle tracking fields
@@ -121,7 +121,7 @@ export async function sendOfficialInstagramReply({ commentId = '', recipientId =
 
 /**
  * STEP A OF DEAL LIFECYCLE:
- * Creates a CRM deal (idempotent) + real 50% Advance Razorpay Payment Link (or UPI fallback),
+ * Creates a CRM deal (idempotent) + real 50% Advance Cashfree Payment Link (or fallback),
  * and optionally dispatches the Advance Payment + Brief Portal email to the client.
  */
 export async function initiateAdvancePayment({
@@ -154,7 +154,7 @@ export async function initiateAdvancePayment({
   const plan = findPlanOrFocus(state.plans, client.planId, client.currency);
   const portalUrl = buildClientPortalUrl(client, env);
 
-  const linkRes = await createRazorpayPaymentLink({
+  const linkRes = await createCashfreePaymentLink({
     client,
     plan,
     stage: 'advance',
@@ -183,8 +183,8 @@ export async function initiateAdvancePayment({
       `Excited to start your ${plan.name} (${formatMoney(plan.price, plan.currency)}: ${plan.deliverables} + ${plan.bonus}, 48h delivery)!`,
       '',
       `Step 1 — Pay 50% Advance (${linkRes.formattedAmount}):`,
-      `Payment Link: ${linkRes.shortUrl}`,
-      plan.currency === 'INR' ? `Or India UPI ID: ${linkRes.upiId}` : '',
+      linkRes.shortUrl ? `Payment Link: ${linkRes.shortUrl}` : '',
+      plan.currency === 'INR' && linkRes.upiId ? `Or India UPI ID: ${linkRes.upiId}` : '',
       '',
       `Step 2 — Share Your Brand / Product Description here:`,
       `${portalUrl}`,
@@ -220,7 +220,7 @@ export async function initiateAdvancePayment({
  * STEP B OF DEAL LIFECYCLE (AUTOMATIC ON 50% ADVANCE PAID):
  * 1. Marks 50% Advance Paid.
  * 2. Runs Agent #7 Service Fulfillment automatically using the client's brief/niche to generate full deliverables.
- * 3. Creates the 50% Final Balance Razorpay Payment Link automatically.
+ * 3. Creates the 50% Final Balance Cashfree Payment Link automatically.
  * 4. Opens the Branded Client Demo Preview Portal (`/portal/:token` — 25% unlocked preview, 75% locked until final payment).
  * 5. Emails (and/or WhatsApps) the client their Demo Preview + Final 50% Payment Link!
  */
@@ -279,9 +279,9 @@ export async function triggerAdvancePaidDemoFlow({
     }
   }
 
-  // 2. Automatically generate 50% Final Balance Payment Link
+  // 2. Automatically generate 50% Final Balance Cashfree Payment Link
   const portalUrl = buildClientPortalUrl(client, env);
-  const finalLink = await createRazorpayPaymentLink({
+  const finalLink = await createCashfreePaymentLink({
     client,
     plan,
     stage: 'final',

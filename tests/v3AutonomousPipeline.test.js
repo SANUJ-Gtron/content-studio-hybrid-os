@@ -15,7 +15,9 @@ function startTestServer(extraEnv = {}, fetchFn) {
     PORT: '0',
     APP_BASE_URL: 'https://contentcraft-content-studio.onrender.com',
     WEBHOOK_SECRET: 'test-v3-wh-secret',
-    RAZORPAY_WEBHOOK_SECRET: 'test-v3-rzp-wh-secret',
+    CASHFREE_SECRET_KEY: 'cfsk_test_v3_secret',
+    CASHFREE_ENV: 'SANDBOX',
+    CASHFREE_API_VERSION: '2026-01-01',
     META_VERIFY_TOKEN: 'test-v3-meta-verify',
     META_APP_SECRET: 'test-v3-meta-app-secret',
     ...extraEnv
@@ -188,21 +190,22 @@ test('V3-2: Automated V2.2 +6h / +18h / +30h Value-Add Follow-Up sequence dispat
   assert.equal(sentEmails.length, 3);
 });
 
-test('V3-3 & V3-4: FULL AUTONOMOUS DEAL LIFECYCLE (Inbound Reply -> Auto 50% Advance Razorpay Link -> Advance Paid -> Agent #7 Demo Preview Portal -> Final 50% Paid -> 100% Unlocked Handover + Verified 5-Star Review)', async () => {
+test('V3-3 & V3-4: FULL AUTONOMOUS DEAL LIFECYCLE (Inbound Reply -> Auto 50% Advance Cashfree Link -> Advance Paid -> Agent #7 Demo Preview Portal -> Final 50% Paid -> 100% Unlocked Handover + Verified 5-Star Review)', async () => {
   const outboundEmails = [];
-  const razorpayCalls = [];
+  const cashfreeCalls = [];
 
   const mockFetch = async (url, opts) => {
-    if (url.includes('api.razorpay.com/v1/payment_links')) {
+    if (url.includes('sandbox.cashfree.com/pg/links')) {
       const payload = JSON.parse(opts.body);
-      razorpayCalls.push(payload);
-      const stage = payload.notes?.paymentStage || 'advance';
+      cashfreeCalls.push({ url, headers: opts.headers, payload });
+      const stage = payload.link_notes?.paymentStage || 'advance';
       return {
         ok: true,
         status: 200,
         text: async () => JSON.stringify({
-          id: `plink_${stage}_${razorpayCalls.length}`,
-          short_url: `https://rzp.io/i/mock_${stage}_${razorpayCalls.length}`
+          cf_link_id: `cflink_${stage}_${cashfreeCalls.length}`,
+          link_id: payload.link_id,
+          link_url: `https://payments-test.cashfree.com/links/mock_${stage}_${cashfreeCalls.length}`
         })
       };
     }
@@ -216,15 +219,17 @@ test('V3-3 & V3-4: FULL AUTONOMOUS DEAL LIFECYCLE (Inbound Reply -> Auto 50% Adv
 
   const { server, env, baseUrl } = await startTestServer({
     BREVO_API_KEY: 'test-brevo-life',
-    RAZORPAY_KEY_ID: 'rzp_test_abc123',
-    RAZORPAY_KEY_SECRET: 'rzp_test_secret_xyz',
+    CASHFREE_APP_ID: 'TEST_APP_ABC123',
+    CASHFREE_SECRET_KEY: 'cfsk_test_secret_xyz',
+    CASHFREE_ENV: 'SANDBOX',
+    CASHFREE_API_VERSION: '2026-01-01',
     DEFAULT_SENDER_EMAILS: 'agency@contentstudio-live.in',
     DEFAULT_APP_MODE: 'live',
     START_CLEAN: 'true'
   }, mockFetch);
 
   try {
-    // STEP 1: Inbound prospect email reply saying they are ready to pay -> AI Closer auto-creates 50% Advance Razorpay Link & emails it!
+    // STEP 1: Inbound prospect email reply saying they are ready to pay -> AI Closer auto-creates 50% Advance Cashfree Link & emails it!
     const replyRes = await reqRaw(baseUrl, '/webhook/email-reply', {
       method: 'POST',
       headers: { 'X-Webhook-Secret': env.WEBHOOK_SECRET },
@@ -238,9 +243,14 @@ test('V3-3 & V3-4: FULL AUTONOMOUS DEAL LIFECYCLE (Inbound Reply -> Auto 50% Adv
     assert.equal(replyRes.status, 200);
     assert.equal(replyRes.json.ok, true);
     assert.equal(replyRes.json.coach.intent, 'ready_to_close');
-    assert.ok(replyRes.json.advanceFlow.paymentLink.shortUrl.includes('rzp.io/i/mock_advance_1'));
-    assert.equal(razorpayCalls.length, 1);
-    assert.equal(razorpayCalls[0].notes.paymentStage, 'advance');
+    assert.ok(replyRes.json.advanceFlow.paymentLink.shortUrl.includes('payments-test.cashfree.com/links/mock_advance_1'));
+    assert.equal(replyRes.json.advanceFlow.paymentLink.mode, 'live_cashfree');
+    assert.equal(cashfreeCalls.length, 1);
+    assert.equal(cashfreeCalls[0].headers['x-client-id'], 'TEST_APP_ABC123');
+    assert.equal(cashfreeCalls[0].headers['x-client-secret'], 'cfsk_test_secret_xyz');
+    assert.equal(cashfreeCalls[0].headers['x-api-version'], '2026-01-01');
+    assert.equal(cashfreeCalls[0].payload.link_notes.paymentStage, 'advance');
+    assert.match(cashfreeCalls[0].payload.link_meta.notify_url, /\/webhook\/cashfree$/);
     assert.equal(outboundEmails.length, 1);
     assert.match(outboundEmails[0].textContent, /mock_advance_1/);
     assert.match(outboundEmails[0].textContent, /\/portal\//);
@@ -255,29 +265,31 @@ test('V3-3 & V3-4: FULL AUTONOMOUS DEAL LIFECYCLE (Inbound Reply -> Auto 50% Adv
     assert.equal(autoBounce.json.ignored, true);
     assert.equal(outboundEmails.length, 1);
 
-    // STEP 2: Razorpay 50% Advance Paid webhook arrives -> AUTOMATICALLY triggers Agent #7 Fulfillment + Final 50% Link + Demo Preview Email!
+    // STEP 2: Cashfree 50% Advance Paid webhook arrives -> AUTOMATICALLY triggers Agent #7 Fulfillment + Final 50% Link + Demo Preview Email!
     const advPayload = JSON.stringify({
-      event: 'payment_link.paid',
-      payload: {
-        payment_link: {
-          entity: {
-            id: 'plink_advance_1',
-            notes: {
-              clientName: 'Zari House Jaipur',
-              handle: 'founder@zarihouse.in',
-              email: 'founder@zarihouse.in',
-              paymentStage: 'advance',
-              market: 'IN',
-              planId: 'in-growth'
-            }
-          }
+      type: 'PAYMENT_LINK_EVENT',
+      data: {
+        link_id: 'cf_advance_1',
+        link_status: 'PAID',
+        link_notes: {
+          clientName: 'Zari House Jaipur',
+          handle: 'founder@zarihouse.in',
+          email: 'founder@zarihouse.in',
+          paymentStage: 'advance',
+          market: 'IN',
+          planId: 'in-growth'
+        },
+        customer_details: {
+          customer_name: 'Zari House Jaipur',
+          customer_email: 'founder@zarihouse.in'
         }
       }
     });
-    const advSig = crypto.createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET).update(advPayload).digest('hex');
-    const advWebhook = await reqRaw(baseUrl, '/webhook/razorpay', {
+    const advTs = '1767341111111';
+    const advSig = crypto.createHmac('sha256', env.CASHFREE_SECRET_KEY).update(`${advTs}${advPayload}`).digest('base64');
+    const advWebhook = await reqRaw(baseUrl, '/webhook/cashfree', {
       method: 'POST',
-      headers: { 'X-Razorpay-Signature': advSig },
+      headers: { 'x-webhook-signature': advSig, 'x-webhook-timestamp': advTs },
       body: advPayload
     });
     assert.equal(advWebhook.status, 200);
@@ -285,8 +297,8 @@ test('V3-3 & V3-4: FULL AUTONOMOUS DEAL LIFECYCLE (Inbound Reply -> Auto 50% Adv
     assert.equal(advWebhook.json.client.finalPaid, false);
     assert.equal(advWebhook.json.automationStage, 'demo_sent');
     assert.ok(advWebhook.json.client.deliveryPackage, 'Agent #7 must have auto-generated deliverables on Advance Paid!');
-    assert.equal(razorpayCalls.length, 2, '50% Final Balance Razorpay Payment Link must be auto-created!');
-    assert.equal(razorpayCalls[1].notes.paymentStage, 'final');
+    assert.equal(cashfreeCalls.length, 2, '50% Final Balance Cashfree Payment Link must be auto-created!');
+    assert.equal(cashfreeCalls[1].payload.link_notes.paymentStage, 'final');
     assert.equal(outboundEmails.length, 2, 'Demo Preview + Final 50% Link email must be auto-sent!');
     assert.match(outboundEmails[1].subject, /Demo Preview is Ready/i);
     assert.match(outboundEmails[1].textContent, /mock_final_2/);
@@ -294,12 +306,13 @@ test('V3-3 & V3-4: FULL AUTONOMOUS DEAL LIFECYCLE (Inbound Reply -> Auto 50% Adv
     const portalToken = advWebhook.json.client.portalToken;
     assert.ok(portalToken && portalToken.length >= 16);
 
-    // STEP 3: Client inspects Demo Preview Portal BEFORE Final Payment -> First ~25% visible, remaining locked, download returns 402!
+    // STEP 3: Client inspects Demo Preview Portal BEFORE Final Payment -> Pay button opens Cashfree link (never razorpay.io!), download returns 402!
     const demoPortal = await reqRaw(baseUrl, `/portal/${portalToken}`);
     assert.equal(demoPortal.status, 200);
     assert.match(demoPortal.text, /LIVE DEMO PREVIEW/i);
     assert.match(demoPortal.text, /locked until Final 50% payment/i);
-    assert.match(demoPortal.text, /mock_final_2/);
+    assert.match(demoPortal.text, /https:\/\/payments-test\.cashfree\.com\/links\/mock_final_2/);
+    assert.equal(/razorpay\.io|rzp\.io/i.test(demoPortal.text), false, 'Portal Pay button must NEVER reference razorpay.io or rzp.io');
 
     const blockedDownload = await reqRaw(baseUrl, `/portal/${portalToken}/download`);
     assert.equal(blockedDownload.status, 402);
@@ -314,29 +327,27 @@ test('V3-3 & V3-4: FULL AUTONOMOUS DEAL LIFECYCLE (Inbound Reply -> Auto 50% Adv
     assert.equal(briefRes.json.ok, true);
     assert.match(briefRes.json.package.clientBrief, /Banarasi sarees/i);
 
-    // STEP 4: Razorpay 50% Final Balance Paid webhook arrives -> AUTOMATICALLY unlocks 100% Full Handover + emails download & 5-star review link!
+    // STEP 4: Cashfree 50% Final Balance Paid webhook arrives -> AUTOMATICALLY unlocks 100% Full Handover + emails download & 5-star review link!
     const finalPayload = JSON.stringify({
-      event: 'payment_link.paid',
-      payload: {
-        payment_link: {
-          entity: {
-            id: 'plink_final_2',
-            notes: {
-              clientName: 'Zari House Jaipur',
-              handle: 'founder@zarihouse.in',
-              email: 'founder@zarihouse.in',
-              paymentStage: 'final',
-              market: 'IN',
-              planId: 'in-growth'
-            }
-          }
+      type: 'PAYMENT_LINK_EVENT',
+      data: {
+        link_id: 'cf_final_2',
+        link_status: 'PAID',
+        link_notes: {
+          clientName: 'Zari House Jaipur',
+          handle: 'founder@zarihouse.in',
+          email: 'founder@zarihouse.in',
+          paymentStage: 'final',
+          market: 'IN',
+          planId: 'in-growth'
         }
       }
     });
-    const finalSig = crypto.createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET).update(finalPayload).digest('hex');
-    const finalWebhook = await reqRaw(baseUrl, '/webhook/razorpay', {
+    const finalTs = '1767342222222';
+    const finalSig = crypto.createHmac('sha256', env.CASHFREE_SECRET_KEY).update(`${finalTs}${finalPayload}`).digest('base64');
+    const finalWebhook = await reqRaw(baseUrl, '/webhook/cashfree', {
       method: 'POST',
-      headers: { 'X-Razorpay-Signature': finalSig },
+      headers: { 'x-webhook-signature': finalSig, 'x-webhook-timestamp': finalTs },
       body: finalPayload
     });
     assert.equal(finalWebhook.status, 200);

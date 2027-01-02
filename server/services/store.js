@@ -118,10 +118,28 @@ export class StateStore {
 
   _hydrateMissingKeys(existing) {
     const defaults = createInitialState(this.env);
+    const mergedSettings = { ...defaults.settings, ...(existing.settings || {}) };
+    // Auto-migrate legacy persisted state cleanly off deprecated payment link keys
+    if ('razorpayLinkBase' in mergedSettings) {
+      delete mergedSettings.razorpayLinkBase;
+    }
+    if (!mergedSettings.cashfreeLinkBase && this.env?.CASHFREE_PAYMENT_LINK_BASE) {
+      mergedSettings.cashfreeLinkBase = this.env.CASHFREE_PAYMENT_LINK_BASE;
+    }
+    if (!['SANDBOX', 'PRODUCTION'].includes(String(mergedSettings.cashfreeEnv || '').toUpperCase())) {
+      mergedSettings.cashfreeEnv = defaults.settings.cashfreeEnv || 'SANDBOX';
+    }
+    const cleanClients = (Array.isArray(existing.crmClients) ? existing.crmClients : defaults.crmClients).map((c) => {
+      if (!c || typeof c !== 'object') return c;
+      const copy = { ...c };
+      if (/rzp\.io|razorpay/i.test(String(copy.advancePaymentUrl || ''))) copy.advancePaymentUrl = '';
+      if (/rzp\.io|razorpay/i.test(String(copy.finalPaymentUrl || ''))) copy.finalPaymentUrl = '';
+      return copy;
+    });
     return {
       ...defaults,
       ...existing,
-      settings: { ...defaults.settings, ...(existing.settings || {}) },
+      settings: mergedSettings,
       layoutConfig: existing.layoutConfig && Array.isArray(existing.layoutConfig.widgets)
         ? { ...defaults.layoutConfig, ...existing.layoutConfig }
         : defaults.layoutConfig,
@@ -133,14 +151,15 @@ export class StateStore {
       plans: Array.isArray(existing.plans) && existing.plans.length > 0 ? existing.plans : defaults.plans,
       leads: Array.isArray(existing.leads) ? existing.leads : defaults.leads,
       inboxes: Array.isArray(existing.inboxes) && existing.inboxes.length > 0 ? existing.inboxes : defaults.inboxes,
-      crmClients: Array.isArray(existing.crmClients) ? existing.crmClients : defaults.crmClients,
+      crmClients: cleanClients,
       reviews: Array.isArray(existing.reviews) ? existing.reviews : defaults.reviews,
       executionAgents: Array.isArray(existing.executionAgents) && existing.executionAgents.length > 0
         ? existing.executionAgents
         : defaults.executionAgents,
       parallelHunts: Array.isArray(existing.parallelHunts) && existing.parallelHunts.length > 0
         ? existing.parallelHunts
-        : defaults.parallelHunts
+        : defaults.parallelHunts,
+      generationJobs: Array.isArray(existing.generationJobs) ? existing.generationJobs : []
     };
   }
 

@@ -27,7 +27,7 @@ function sliceDemoItems(arr = []) {
   };
 }
 
-function renderPortalHtml({ client, state, message = '', error = '' }) {
+function renderPortalHtml({ client, state, env = {}, message = '', error = '' }) {
   const agency = state.settings?.agencyName || 'Content Studio';
   const fin = calculateClientFinancials(client);
   const pkg = client.deliveryPackage || null;
@@ -75,9 +75,10 @@ function renderPortalHtml({ client, state, message = '', error = '' }) {
     `;
   };
 
+  const fallbackCfUrl = String(state.settings?.cashfreeLinkBase || env?.CASHFREE_PAYMENT_LINK_BASE || process.env.CASHFREE_PAYMENT_LINK_BASE || '').trim();
   const payUrl = !client.advancePaid
-    ? (client.advancePaymentUrl || state.settings?.razorpayLinkBase || '')
-    : (client.finalPaymentUrl || state.settings?.razorpayLinkBase || '');
+    ? (client.advancePaymentUrl || client.finalPaymentUrl || fallbackCfUrl)
+    : (client.finalPaymentUrl || client.advancePaymentUrl || fallbackCfUrl);
   const payAmountLabel = !client.advancePaid
     ? formatMoney(fin.half, client.currency)
     : formatMoney(fin.balanceDue || fin.half, client.currency);
@@ -225,7 +226,7 @@ export function createPortalRouter({ store, env, fetchFn = globalThis.fetch }) {
     const msg = String(req.query?.msg || '').trim();
     const err = String(req.query?.err || '').trim();
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    return res.status(200).send(renderPortalHtml({ client, state, message: msg, error: err }));
+    return res.status(200).send(renderPortalHtml({ client, state, env, message: msg, error: err }));
   });
 
   // Client updates their brand/product description -> Agent #7 immediately refreshes their Demo Preview!

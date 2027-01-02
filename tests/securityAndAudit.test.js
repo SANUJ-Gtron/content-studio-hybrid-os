@@ -14,8 +14,8 @@ import {
   safeDivide,
   safeNumber,
   sanitizeCsvCell,
-  verifyMetaSignature,
-  verifyRazorpaySignature
+  verifyCashfreeSignature,
+  verifyMetaSignature
 } from '../server/lib/security.js';
 import { calculateScaleMetrics, extractPublicEmailsFromHtml } from '../server/services/agentsEngine.js';
 
@@ -116,13 +116,16 @@ test('4. XSS escapeHtml, CSV formula neutralization, email validation, and autom
   assert.deepEqual(extracted, ['hello@mayfairlinen.co.uk', 'info@other.com']);
 });
 
-test('5. Timing-safe HMAC verification for Razorpay & Meta webhooks rejects tampered payloads', () => {
-  const payload = JSON.stringify({ event: 'payment_link.paid', amount: 49900 });
-  const rzpSecret = 'rzp_wh_test_secret_123';
-  const validRzpSig = crypto.createHmac('sha256', rzpSecret).update(payload).digest('hex');
-  assert.equal(verifyRazorpaySignature(payload, validRzpSig, rzpSecret), true);
-  assert.equal(verifyRazorpaySignature(payload, 'deadbeef', rzpSecret), false);
-  assert.equal(verifyRazorpaySignature(payload, validRzpSig, ''), false);
+test('5. Timing-safe HMAC verification for Cashfree & Meta webhooks rejects tampered payloads and wrong timestamps', () => {
+  const payload = JSON.stringify({ type: 'PAYMENT_LINK_EVENT', data: { link_status: 'PAID', link_amount: 499 } });
+  const cfSecret = 'cfsk_wh_test_secret_123';
+  const cfTimestamp = '1767340000123';
+  const validCfSig = crypto.createHmac('sha256', cfSecret).update(`${cfTimestamp}${payload}`).digest('base64');
+  assert.equal(verifyCashfreeSignature(payload, validCfSig, cfTimestamp, cfSecret), true);
+  assert.equal(verifyCashfreeSignature(payload, 'invalid_base64_sig', cfTimestamp, cfSecret), false);
+  assert.equal(verifyCashfreeSignature(payload, validCfSig, '1767340000999', cfSecret), false);
+  assert.equal(verifyCashfreeSignature(`${payload} `, validCfSig, cfTimestamp, cfSecret), false);
+  assert.equal(verifyCashfreeSignature(payload, validCfSig, cfTimestamp, ''), false);
 
   const metaSecret = 'meta_app_secret_456';
   const validMetaSig = 'sha256=' + crypto.createHmac('sha256', metaSecret).update(payload).digest('hex');
@@ -151,7 +154,7 @@ test('6. Safe math guards prevent NaN, Infinity, negative prices, and divide-by-
   assert.match(warned.capWarning, /above 50/i);
 });
 
-test('7. Codebase scope isolation, zero browser alert/confirm/prompt popups, and zero exposed secrets', () => {
+test('7. Codebase scope isolation, zero browser alert/confirm/prompt popups, zero active legacy gateways, and zero exposed secrets', () => {
   const dirs = ['server', 'public/js', 'public/css', 'api'];
   const files = [];
   for (const d of dirs) {
@@ -166,10 +169,14 @@ test('7. Codebase scope isolation, zero browser alert/confirm/prompt popups, and
     const content = fs.readFileSync(file, 'utf8');
     // Zero real-estate leakage
     assert.ok(!/ai-estate-os|Real Estate Acquisition|property_management|estate_agent/i.test(content), `Scope leak in ${file}`);
-    // Zero hardcoded Google/Brevo/Resend/Razorpay live secret keys
+    // Zero hardcoded Google/Brevo/Cashfree live secret keys
     assert.ok(!/AIzaSy[0-9A-Za-z_-]{20,}/.test(content), `Hardcoded Gemini key in ${file}`);
     assert.ok(!/xkeysib-[0-9A-Za-z]{20,}/.test(content), `Hardcoded Brevo key in ${file}`);
-    assert.ok(!/rzp_live_[0-9A-Za-z]{10,}/.test(content), `Hardcoded Razorpay live key in ${file}`);
+    assert.ok(!/cfsk_ma_prod_[0-9A-Za-z]{10,}/.test(content), `Hardcoded Cashfree prod secret in ${file}`);
+    // Zero active razorpay.io or rzp.io URLs anywhere in frontend or backend routes
+    if (!file.endsWith(`${path.sep}store.js`)) {
+      assert.ok(!/razorpay\.io|rzp\.io/i.test(content), `Legacy payment redirect URL left in ${file}`);
+    }
     // Zero browser alert(), confirm(), prompt() calls in frontend JS (allows BeforeInstallPromptEvent.prompt())
     if (file.includes(`${path.sep}public${path.sep}`)) {
       assert.ok(!/(?<![.\w])(?:window\.)?(?:alert|confirm|prompt)\s*\(/.test(content), `Forbidden browser popup in ${file}`);

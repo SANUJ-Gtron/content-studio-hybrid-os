@@ -240,14 +240,15 @@ export function timingSafeEqualStr(a, b) {
 }
 
 /**
- * Verifies Razorpay HMAC-SHA256 webhook signature (`X-Razorpay-Signature`).
+ * Verifies Cashfree Payments HMAC-SHA256 webhook signature (`x-webhook-signature` + `x-webhook-timestamp`).
+ * Strictly computes HMAC-SHA256(secretKey, `${timestamp}${rawBody}`).digest('base64') using exact rawBody string.
  */
-export function verifyRazorpaySignature(rawBody, signature, secret) {
-  if (!secret || !signature) return false;
+export function verifyCashfreeSignature(rawBody, signature, timestamp, secretKey) {
+  if (!secretKey || !signature || !timestamp || typeof rawBody !== 'string') return false;
   const expected = crypto
-    .createHmac('sha256', String(secret))
-    .update(typeof rawBody === 'string' ? rawBody : JSON.stringify(rawBody ?? {}))
-    .digest('hex');
+    .createHmac('sha256', String(secretKey))
+    .update(`${String(timestamp)}${rawBody}`)
+    .digest('base64');
   return timingSafeEqualStr(expected, String(signature).trim());
 }
 

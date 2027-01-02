@@ -78,7 +78,15 @@ const ui = {
   marketWindow: null,
   paymentWarnings: {},
   lastHotLeadCount: null,
-  aiChatHistory: []
+  aiChatHistory: [],
+  packStudio: {
+    draft: { tier: 'STARTER', marketMode: 'INDIA', languageStyle: 'hinglish' },
+    previewLoading: false,
+    preview: null,
+    jobLaunching: false,
+    activeJob: null,
+    jobs: []
+  }
 };
 
 let appState = null;
@@ -755,7 +763,9 @@ async function triggerCoachGeneration() {
 }
 
 async function saveRuntimeKeys(partial, label) {
-  saveLocalApiKeys(partial);
+  const localSafe = { ...(partial || {}) };
+  delete localSafe.CASHFREE_SECRET_KEY;
+  saveLocalApiKeys(localSafe);
   const nonEmptyPayload = {};
   for (const [k, v] of Object.entries(partial || {})) {
     if (String(v ?? '').trim().length > 0) nonEmptyPayload[k] = String(v).trim();
@@ -998,6 +1008,14 @@ async function handleClick(e) {
       break;
     }
 
+    case 'copy-cashfree-webhook': {
+      const origin = typeof window !== 'undefined' && window.location.origin.startsWith('http')
+        ? window.location.origin
+        : 'https://contentcraft-content-studio.onrender.com';
+      await copyToClipboard(`${origin}/webhook/cashfree`, 'Cashfree Webhook URL');
+      break;
+    }
+
     case 'copy-render-env': {
       const k = loadLocalApiKeys();
       const realSenders = (appState.inboxes || [])
@@ -1010,6 +1028,8 @@ async function handleClick(e) {
         ['APP_BASE_URL', origin],
         ['AGENCY_NAME', appState.settings.agencyName || 'Content Studio'],
         ['DEFAULT_UPI_ID', appState.settings.upiId || 'contentstudio@upi'],
+        ['CASHFREE_ENV', String(appState.settings.cashfreeEnv || k.CASHFREE_ENV || 'SANDBOX').toUpperCase()],
+        ['CASHFREE_API_VERSION', String(k.CASHFREE_API_VERSION || '2026-01-01')],
         ['DEFAULT_FX_USD_TO_INR', String(appState.settings.fxUsdToInr || 85)],
         ['DEFAULT_APP_MODE', appState.settings.appMode || 'live'],
         ['DEFAULT_MARKET_MODE', appState.settings.marketMode || 'AUTO_TIMEZONE'],
@@ -1021,6 +1041,9 @@ async function handleClick(e) {
       if (realSenders.length > 0) {
         envMap.set('DEFAULT_SENDER_EMAILS', realSenders.join(','));
       }
+      if (String(appState.settings.cashfreeLinkBase || '').trim()) {
+        envMap.set('CASHFREE_PAYMENT_LINK_BASE', String(appState.settings.cashfreeLinkBase).trim());
+      }
       if (String(appState.settings.stripeLinkBase || '').trim()) {
         envMap.set('STRIPE_PAYMENT_LINK_URL', String(appState.settings.stripeLinkBase).trim());
       }
@@ -1028,6 +1051,7 @@ async function handleClick(e) {
         envMap.set('WISE_PAYMENT_LINK_URL', String(appState.settings.wiseLinkBase).trim());
       }
       for (const [envKey, val] of Object.entries(k)) {
+        if (envKey === 'CASHFREE_SECRET_KEY') continue;
         if (String(val || '').trim()) envMap.set(envKey, String(val).trim());
       }
       const lines = [...envMap.entries()].map(([ek, ev]) => `${ek}=${ev}`);
@@ -1121,8 +1145,8 @@ async function handleClick(e) {
           const plan = findPlanOrFocus(s.plans, lead.planId, lead.currency);
           const isUsd = (plan?.currency || lead.currency) === 'USD';
           const fallbackPay = isUsd
-            ? (s.settings?.stripeLinkBase || s.settings?.wiseLinkBase || 'Configure Stripe/Wise link in Settings')
-            : (s.settings?.razorpayLinkBase || `upi://pay?pa=${encodeURIComponent(s.settings?.upiId || 'contentstudio@upi')}`);
+            ? (s.settings?.stripeLinkBase || s.settings?.wiseLinkBase || s.settings?.cashfreeLinkBase || 'Configure Stripe/Wise or Cashfree link in Settings')
+            : (s.settings?.cashfreeLinkBase || `upi://pay?pa=${encodeURIComponent(s.settings?.upiId || 'contentstudio@upi')}`);
           return {
             ok: true,
             paymentLink: {
@@ -1281,6 +1305,77 @@ async function handleClick(e) {
       break;
     }
 
+    case 'v4-launch-pack-job': {
+      const formEl = document.getElementById('form-v4-pack-scrape');
+      const fd = formEl ? Object.fromEntries(new FormData(formEl).entries()) : (ui.packStudio.draft || {});
+      ui.packStudio.draft = { ...ui.packStudio.draft, ...fd };
+      const revBrand = document.getElementById('v4-review-brand')?.value?.trim();
+      const revNiche = document.getElementById('v4-review-niche')?.value?.trim();
+      const baseProfile = ui.packStudio.preview?.brandProfile
+        ? {
+            ...ui.packStudio.preview.brandProfile,
+            ...(revBrand ? { brand_name: revBrand } : {}),
+            ...(revNiche ? { niche: revNiche } : {})
+          }
+        : null;
+      const brandName = revBrand || fd.brandName || baseProfile?.brand_name || '';
+      if (!brandName && !fd.website && !fd.clientBrief) {
+        showToast('Enter a Brand Name, Website URL, or Product Brief first.', 'warning');
+        return;
+      }
+      ui.packStudio.jobLaunching = true;
+      renderApp();
+      const res = await apiFetch('/api/jobs/start', {
+        method: 'POST',
+        includeGeminiKey: true,
+        timeoutMs: 25000,
+        body: {
+          brandName,
+          website: fd.website || '',
+          tier: fd.tier || 'STARTER',
+          marketMode: fd.marketMode || 'INDIA',
+          languageStyle: fd.languageStyle || 'hinglish',
+          competitorUrls: String(fd.competitorUrls || '').split(/[\n,]+/).map((s) => s.trim()).filter(Boolean),
+          clientBrief: fd.clientBrief || '',
+          brandProfile: baseProfile,
+          competitorData: ui.packStudio.preview?.competitorIntelligence || null,
+          approvedBrandProfile: Boolean(baseProfile)
+        }
+      });
+      ui.packStudio.jobLaunching = false;
+      if (!res.offline && res.ok && res.job) {
+        ui.packStudio.activeJob = res.job;
+        showToast(`Queued ${res.job.tier} async pack job — tracking live progress!`, 'success');
+        renderApp();
+        const pollId = res.job.id;
+        const pollLoop = async () => {
+          const st = await apiFetch(`/api/jobs/${encodeURIComponent(pollId)}/status`, { method: 'GET', timeoutMs: 12000 });
+          if (!st.offline && st.ok && st.job) {
+            ui.packStudio.activeJob = st.job;
+            const listRes = await apiFetch('/api/jobs', { method: 'GET', timeoutMs: 10000 });
+            if (!listRes.offline && listRes.ok && Array.isArray(listRes.jobs)) {
+              ui.packStudio.jobs = listRes.jobs;
+            }
+            renderApp();
+            if (['queued', 'scraping', 'generating', 'validating'].includes(st.job.status)) {
+              setTimeout(pollLoop, 1500);
+            } else if (st.job.status === 'completed') {
+              showToast(`${st.job.tier} Pack Ready! Portal & Luxury PDF unlocked.`, 'success');
+            } else if (st.job.status === 'needs_manual_review') {
+              showToast('Job paused for manual brand review — edit name & click Launch.', 'warning');
+            } else {
+              showToast(st.job.errorLog || 'Pack generation failed.', 'error');
+            }
+          }
+        };
+        setTimeout(pollLoop, 1200);
+      } else {
+        showToast(res.error || 'Async pack generation requires online server.', 'warning');
+        renderApp();
+      }
+      break;
+    }
+
     case 'broadcast-directive': {
       const marketEl = document.getElementById('broadcast-market-select');
       const focusMarket = marketEl ? marketEl.value : 'ALL';
@@ -1389,7 +1484,7 @@ async function handleClick(e) {
         const portalUrl = res.portalUrl || '';
         const copyBundle = `50% Advance (${res.paymentLink?.formattedAmount || ''}): ${payUrl}\nBrief & Demo Portal: ${portalUrl}`;
         await copyToClipboard(copyBundle, '50% Advance + Portal Link');
-        showToast(`💳 50% Advance Link ready (${res.paymentLink?.mode === 'live_razorpay' ? 'Live Razorpay ✓' : 'UPI/Fallback'}) & copied!`, 'success');
+        showToast(`💳 50% Advance Link ready (${res.paymentLink?.mode === 'live_cashfree' ? 'Cashfree Live ✓' : 'UPI/Fallback'}) & copied!`, 'success');
       }
       break;
     }
@@ -1576,7 +1671,7 @@ async function handleClick(e) {
         const payUrl = res.paymentLink?.shortUrl || '';
         const portalUrl = res.portalUrl || '';
         await copyToClipboard(`50% Advance (${res.paymentLink?.formattedAmount || ''}): ${payUrl}\nClient Portal: ${portalUrl}`, '50% Advance Link');
-        showToast(`💳 50% Advance Link generated (${res.paymentLink?.mode === 'live_razorpay' ? 'Razorpay Live ✓' : 'UPI Fallback'})!`, 'success');
+        showToast(`💳 50% Advance Link generated (${res.paymentLink?.mode === 'live_cashfree' ? 'Cashfree Live ✓' : 'UPI Fallback'})!`, 'success');
       }
       break;
     }
@@ -1985,6 +2080,39 @@ async function handleSubmit(e) {
     return;
   }
 
+  // 0E-V4. Scrape & Review Brand Profile + Competitor URLs before launching Async Pack Job
+  if (form.id === 'form-v4-pack-scrape') {
+    ui.packStudio.draft = { ...ui.packStudio.draft, ...data };
+    ui.packStudio.previewLoading = true;
+    renderApp();
+    const res = await apiFetch('/api/jobs/scrape-preview', {
+      method: 'POST',
+      includeGeminiKey: true,
+      timeoutMs: 25000,
+      body: {
+        brandName: data.brandName || '',
+        website: data.website || '',
+        marketMode: data.marketMode || 'INDIA',
+        clientBrief: data.clientBrief || '',
+        competitorUrls: String(data.competitorUrls || '').split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
+      }
+    });
+    ui.packStudio.previewLoading = false;
+    if (!res.offline && res.ok) {
+      ui.packStudio.preview = res;
+      showToast(
+        res.needsManualReview
+          ? 'Review alert: Junk/directory text detected — edit clean Brand Name before launching!'
+          : `Clean BrandProfile ready (${res.skuCountFound || 0} real SKUs extracted). Click Step 2 to generate!`,
+        res.needsManualReview ? 'warning' : 'success'
+      );
+    } else {
+      showToast(res.error || 'Storefront scraping requires online server.', 'warning');
+    }
+    renderApp();
+    return;
+  }
+
   // 0F. REAL Live Internet Business Lead Hunter Form
   if (form.id === 'form-live-hunt') {
     ui.liveHuntLoading = true;
@@ -2089,7 +2217,7 @@ async function handleSubmit(e) {
     return;
   }
 
-  // 3. Save API Key Forms (Gemini / Lead Search / Email / Razorpay / Meta / Cloud DB)
+  // 3. Save API Key Forms (Gemini / Lead Search / Email / Cashfree / Meta / Cloud DB)
   if (form.id === 'form-api-gemini') {
     await saveRuntimeKeys({ GEMINI_API_KEY: String(data.GEMINI_API_KEY || '').trim() }, 'Gemini AI Key');
     return;
@@ -2123,30 +2251,42 @@ async function handleSubmit(e) {
     }, 'Email Relay Keys');
     return;
   }
-  if (form.id === 'form-api-razorpay') {
+  if (form.id === 'form-api-cashfree') {
+    const cfAppId = String(data.CASHFREE_APP_ID || '').trim();
+    const cfSecret = String(data.CASHFREE_SECRET_KEY || '').trim();
+    const cfEnv = String(data.CASHFREE_ENV || 'SANDBOX').trim().toUpperCase() === 'PRODUCTION' ? 'PRODUCTION' : 'SANDBOX';
+    const cfApiVer = String(data.CASHFREE_API_VERSION || '2026-01-01').trim() || '2026-01-01';
+    const cfFallback = String(data.CASHFREE_PAYMENT_LINK_BASE || '').trim();
     const stripeLink = String(data.STRIPE_PAYMENT_LINK_URL || '').trim();
     const wiseLink = String(data.WISE_PAYMENT_LINK_URL || '').trim();
     await saveRuntimeKeys({
-      RAZORPAY_KEY_ID: String(data.RAZORPAY_KEY_ID || '').trim(),
-      RAZORPAY_KEY_SECRET: String(data.RAZORPAY_KEY_SECRET || '').trim(),
-      RAZORPAY_WEBHOOK_SECRET: String(data.RAZORPAY_WEBHOOK_SECRET || '').trim(),
+      CASHFREE_APP_ID: cfAppId,
+      ...(cfSecret ? { CASHFREE_SECRET_KEY: cfSecret } : {}),
+      CASHFREE_ENV: cfEnv,
+      CASHFREE_API_VERSION: cfApiVer,
+      CASHFREE_PAYMENT_LINK_BASE: cfFallback,
       STRIPE_PAYMENT_LINK_URL: stripeLink,
       WISE_PAYMENT_LINK_URL: wiseLink
-    }, 'Payment Keys & Global Links');
-    if (stripeLink || wiseLink) {
-      await syncCall('/api/settings', {
-        method: 'PUT',
-        body: {
-          ...(stripeLink ? { stripeLinkBase: stripeLink } : {}),
-          ...(wiseLink ? { wiseLinkBase: wiseLink } : {})
-        },
-        localMutator: (s) => {
-          if (stripeLink) s.settings.stripeLinkBase = stripeLink;
-          if (wiseLink) s.settings.wiseLinkBase = wiseLink;
-          return { ok: true };
-        }
-      });
-    }
+    }, 'Cashfree & Global Payment Keys');
+    // Clear secret input from DOM immediately so CASHFREE_SECRET_KEY never stays in page HTML
+    const secretEl = form.querySelector('input[name="CASHFREE_SECRET_KEY"]');
+    if (secretEl) secretEl.value = '';
+    await syncCall('/api/settings', {
+      method: 'PUT',
+      body: {
+        cashfreeEnv: cfEnv,
+        ...(cfFallback ? { cashfreeLinkBase: cfFallback } : {}),
+        ...(stripeLink ? { stripeLinkBase: stripeLink } : {}),
+        ...(wiseLink ? { wiseLinkBase: wiseLink } : {})
+      },
+      localMutator: (s) => {
+        s.settings.cashfreeEnv = cfEnv;
+        if (cfFallback) s.settings.cashfreeLinkBase = cfFallback;
+        if (stripeLink) s.settings.stripeLinkBase = stripeLink;
+        if (wiseLink) s.settings.wiseLinkBase = wiseLink;
+        return { ok: true };
+      }
+    });
     return;
   }
   if (form.id === 'form-api-meta') {
@@ -2303,7 +2443,7 @@ async function handleSubmit(e) {
     return;
   }
 
-  if (form.id === 'form-sim-ig' || form.id === 'form-sim-wa' || form.id === 'form-sim-lead' || form.id === 'form-sim-rzp') {
+  if (form.id === 'form-sim-ig' || form.id === 'form-sim-wa' || form.id === 'form-sim-lead' || form.id === 'form-sim-cashfree') {
     if (appState.settings?.appMode === 'live') {
       showToast('Demo simulations are blocked in LIVE MODE. Switch to TRY / DEMO Mode to test.', 'warning');
       return;
@@ -2324,9 +2464,9 @@ async function handleSubmit(e) {
     if (res.ok) showToast('Form lead captured & brochure ready ✓', 'success');
     return;
   }
-  if (form.id === 'form-sim-rzp') {
-    const res = await syncCall('/api/webhooks/simulate/razorpay', { method: 'POST', body: { event: 'payment_link.paid', ...data } });
-    if (res.ok) showToast(`Razorpay synced ${data.handle} in CRM ✓`, 'success');
+  if (form.id === 'form-sim-cashfree') {
+    const res = await syncCall('/api/webhooks/simulate/cashfree', { method: 'POST', body: { type: 'PAYMENT_LINK_EVENT', link_status: 'PAID', ...data } });
+    if (res.ok) showToast(`Cashfree synced ${data.handle} in CRM ✓`, 'success');
     return;
   }
 
@@ -2435,12 +2575,14 @@ async function handleSubmit(e) {
   }
 
   if (form.id === 'form-settings') {
+    const cfEnv = String(data.cashfreeEnv || 'SANDBOX').trim().toUpperCase() === 'PRODUCTION' ? 'PRODUCTION' : 'SANDBOX';
     const res = await syncCall('/api/settings', {
       method: 'PUT',
       body: {
         agencyName: data.agencyName,
         upiId: data.upiId,
-        razorpayLinkBase: data.razorpayLinkBase,
+        cashfreeLinkBase: data.cashfreeLinkBase,
+        cashfreeEnv: cfEnv,
         stripeLinkBase: data.stripeLinkBase,
         wiseLinkBase: data.wiseLinkBase,
         fxUsdToInr: safeNumber(data.fxUsdToInr, 85, { min: 1, max: 500 }),
@@ -2450,7 +2592,8 @@ async function handleSubmit(e) {
       localMutator: (s) => {
         s.settings.agencyName = data.agencyName || s.settings.agencyName;
         s.settings.upiId = data.upiId || s.settings.upiId;
-        s.settings.razorpayLinkBase = data.razorpayLinkBase ?? s.settings.razorpayLinkBase;
+        s.settings.cashfreeLinkBase = data.cashfreeLinkBase ?? s.settings.cashfreeLinkBase;
+        s.settings.cashfreeEnv = cfEnv;
         s.settings.stripeLinkBase = data.stripeLinkBase ?? s.settings.stripeLinkBase;
         s.settings.wiseLinkBase = data.wiseLinkBase ?? s.settings.wiseLinkBase;
         s.settings.fxUsdToInr = safeNumber(data.fxUsdToInr, 85, { min: 1, max: 500 });
@@ -2459,7 +2602,7 @@ async function handleSubmit(e) {
         return { ok: true };
       }
     });
-    if (res.ok) showToast('Agency Info, UPI & Global Payment Links saved ✓', 'success');
+    if (res.ok) showToast('Agency Info, UPI, Cashfree & Global Links saved ✓', 'success');
   }
 }
 

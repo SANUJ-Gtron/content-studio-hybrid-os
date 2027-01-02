@@ -147,14 +147,14 @@ test('4. Dedicated Agent #7 (Service Fulfillment Agent) builds full plan-matched
     language: 'hinglish'
   });
   assert.equal(resIn.ok, true);
-  assert.equal(resIn.package.counts.reelsScripts, 10);
-  assert.equal(resIn.package.counts.captionsAndHooks, 10);
-  assert.equal(resIn.package.counts.carousels, 3);
+  assert.equal(resIn.package.counts.reelsScripts, 15);
+  assert.equal(resIn.package.counts.captionsAndHooks, 15);
+  assert.equal(resIn.package.counts.carousels, 5);
   assert.equal(resIn.package.counts.paidAds, 5);
   assert.equal(resIn.package.counts.salesScripts, 10);
   assert.equal(resIn.package.counts.descriptions, 5);
-  assert.equal(resIn.package.counts.flashSaleDays, 5);
-  assert.equal(resIn.package.counts.hashtags, 30);
+  assert.equal(resIn.package.counts.flashSaleDays, 7);
+  assert.ok(resIn.package.counts.hashtags >= 30);
   assert.match(resIn.markdown, /Zari Craft Studio — Content Studio Delivery Package/);
   assert.match(resIn.markdown, /Banarasi/i);
 
