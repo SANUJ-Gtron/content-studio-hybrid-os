@@ -224,7 +224,7 @@ export function renderChannelAndPlanSplitWidget(state) {
       ${buckets.map((b) => {
         const pct = total > 0 ? Math.round(safeDivide(b.count * 100, total, 0)) : 0;
         return `
-          <div class="split-bar-row">
+          <div class="split-bar-row" data-tip-title="${escapeHtml(b.label)}" data-tip-val="${b.count} active record(s) · ${pct}% of total mix">
             <div class="split-bar-head">
               <span class="split-bar-name">
                 <i class="legend-dot" style="background:${b.color}; margin:0;"></i>
@@ -546,7 +546,7 @@ export function renderInboxHealthChart(state) {
             ? 'badge-red'
             : 'badge-amber';
         return `
-          <div style="display:flex; flex-direction:column; gap:5px;">
+          <div style="display:flex; flex-direction:column; gap:5px;" data-tip-title="${escapeHtml(ib.label)} · ${escapeHtml(ib.status || 'STANDBY')}" data-tip-val="${escapeHtml(ib.email)} · ${sent}/${cap} sent (${pct}%) · Health ${safeNumber(ib.health, 98)}%">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px;">
               <span class="mono" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; color:var(--text-primary);">${escapeHtml(ib.label)} · ${escapeHtml(ib.email)}</span>
               <span style="display:inline-flex; align-items:center; gap:6px; flex-shrink:0;">

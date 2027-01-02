@@ -16,31 +16,109 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;1,400;1,600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/styles.css?v=3.0.0" />
+  <link rel="stylesheet" href="/css/styles.css?v=3.1.0" />
 </head>
-<body class="accent-normal density-spacious theme-amber glass-v2-shell">
-  <!-- Full-Viewport Atmospheric Dark Lake / Dusk Blurred Gradient Mesh Backdrop -->
+<body class="accent-normal density-spacious theme-amber glass-v2-shell liquid-glass-v3">
+  <!-- 3-LAYER AUTONOMOUS 3D LIQUID-GLASS & ATMOSPHERIC BACKDROP (100% Self-Generated in Code — Zero User Assets) -->
   <div class="glass-atmosphere" id="glass-backdrop" aria-hidden="true">
+    <!-- Atmospheric color orbs driven smoothly by active theme -->
     <div class="glass-mesh-orb orb-1"></div>
     <div class="glass-mesh-orb orb-2"></div>
     <div class="glass-mesh-orb orb-3"></div>
+
+    <!-- LAYER 1: Procedural Obsidian Dusk Mountain & Reflective Lake Horizon Panorama (Inline High-Detail SVG) -->
+    <div class="dusk-mountain-panorama" id="dusk-mountain-panorama">
+      <svg class="dusk-mountain-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="dusk-moon-glow" cx="56%" cy="32%" r="44%">
+            <stop offset="0%" stop-color="var(--dusk-halo-core, rgba(236,208,111,0.30))"/>
+            <stop offset="38%" stop-color="var(--dusk-halo-mid, rgba(56,112,174,0.24))"/>
+            <stop offset="100%" stop-color="rgba(7,11,18,0)"/>
+          </radialGradient>
+          <linearGradient id="dusk-sky-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--dusk-sky-top, #0A1424)"/>
+            <stop offset="56%" stop-color="var(--dusk-sky-mid, #12243B)"/>
+            <stop offset="100%" stop-color="var(--dusk-sky-bot, #080E18)"/>
+          </linearGradient>
+          <linearGradient id="ridge-far" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--dusk-ridge-far, #1B304D)" stop-opacity="0.82"/>
+            <stop offset="100%" stop-color="var(--dusk-ridge-far-bot, #0E1B2E)" stop-opacity="0.95"/>
+          </linearGradient>
+          <linearGradient id="ridge-mid" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--dusk-ridge-mid, #111F33)" stop-opacity="0.92"/>
+            <stop offset="100%" stop-color="var(--dusk-ridge-mid-bot, #09111E)" stop-opacity="0.98"/>
+          </linearGradient>
+          <linearGradient id="ridge-near" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--dusk-ridge-near, #0A111D)"/>
+            <stop offset="100%" stop-color="var(--dusk-ridge-near-bot, #06090F)"/>
+          </linearGradient>
+          <linearGradient id="lake-surface" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--dusk-lake-top, #162B45)" stop-opacity="0.86"/>
+            <stop offset="35%" stop-color="var(--dusk-lake-mid, #0B1626)" stop-opacity="0.94"/>
+            <stop offset="100%" stop-color="var(--dusk-lake-bot, #05080E)" stop-opacity="0.99"/>
+          </linearGradient>
+          <linearGradient id="mist-band" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--dusk-mist, rgba(164,202,240,0.20))"/>
+            <stop offset="100%" stop-color="rgba(8,14,24,0)"/>
+          </linearGradient>
+          <linearGradient id="lake-moon-reflect" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--dusk-halo-core, rgba(236,208,111,0.32))"/>
+            <stop offset="55%" stop-color="var(--dusk-halo-mid, rgba(56,112,174,0.14))"/>
+            <stop offset="100%" stop-color="rgba(0,0,0,0)"/>
+          </linearGradient>
+        </defs>
+
+        <!-- Dusk Sky & Moonlit Halo -->
+        <rect width="1600" height="900" fill="url(#dusk-sky-grad)"/>
+        <ellipse cx="900" cy="300" rx="680" ry="340" fill="url(#dusk-moon-glow)"/>
+
+        <!-- Subtle Alpine Twilight Starlight -->
+        <g class="dusk-stars" fill="#FFFFFF" opacity="0.48">
+          <circle cx="180" cy="110" r="1.1"/><circle cx="340" cy="78" r="0.9"/><circle cx="520" cy="140" r="1.2"/>
+          <circle cx="690" cy="64" r="0.8"/><circle cx="840" cy="126" r="1.3"/><circle cx="1040" cy="88" r="1.0"/>
+          <circle cx="1220" cy="138" r="1.4"/><circle cx="1390" cy="96" r="0.9"/><circle cx="1480" cy="165" r="1.1"/>
+          <circle cx="265" cy="195" r="0.8"/><circle cx="1135" cy="192" r="0.9"/><circle cx="610" cy="210" r="1.0"/>
+        </g>
+
+        <!-- Far Misty Mountain Range -->
+        <path class="mountain-ridge ridge-far" d="M-40 612 L145 456 L280 512 L460 368 L628 486 L790 344 L968 474 L1140 326 L1315 462 L1468 386 L1640 532 L1640 640 L-40 640 Z" fill="url(#ridge-far)"/>
+
+        <!-- Atmospheric Alpine Valley Mist -->
+        <rect x="0" y="470" width="1600" height="175" fill="url(#mist-band)" opacity="0.65"/>
+
+        <!-- Mid Obsidian Crags -->
+        <path class="mountain-ridge ridge-mid" d="M-40 616 L118 524 L256 566 L392 438 L552 544 L732 414 L886 530 L1052 442 L1238 552 L1412 430 L1640 568 L1640 642 L-40 642 Z" fill="url(#ridge-mid)"/>
+
+        <!-- Near Dark Silhouetted Peaks -->
+        <path class="mountain-ridge ridge-near" d="M-40 618 L185 510 L355 594 L590 546 L760 604 L995 538 L1210 598 L1435 496 L1640 590 L1640 624 L-40 624 Z" fill="url(#ridge-near)"/>
+
+        <!-- Reflective Dusk Lake Horizon -->
+        <rect x="0" y="612" width="1600" height="288" fill="url(#lake-surface)"/>
+
+        <!-- Inverted Soft Mountain Reflection on Lake Water -->
+        <path d="M-40 614 L185 718 L355 640 L590 688 L760 632 L995 696 L1210 638 L1435 734 L1640 642 L1640 614 Z" fill="url(#ridge-near)" opacity="0.34"/>
+        <ellipse cx="900" cy="656" rx="420" ry="125" fill="url(#lake-moon-reflect)" opacity="0.68"/>
+        <line x1="0" y1="613" x2="1600" y2="613" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+      </svg>
+    </div>
+
+    <!-- LAYER 2: Real-Time 60fps 3D Perspective Liquid-Flow Ribbons & Luminous 3D Bokeh Particles -->
+    <canvas class="liquid-3d-canvas" id="liquid-3d-canvas" aria-hidden="true"></canvas>
+
+    <!-- Atmospheric depth glaze + LAYER 3: Interactive Cursor Ambient Spotlight -->
     <div class="glass-lake-horizon"></div>
-    <!-- Subtle ambient photo layer softly refracted behind the mesh -->
     <div class="obys-ambient-stage" id="obys-ambient-stage">
-      <div class="obys-bg-layer is-active" id="obys-bg-layer-a" style="background-image:url('/images/obys-hero-studio.jpg');"></div>
-      <div class="obys-bg-layer" id="obys-bg-layer-b"></div>
-      <div class="obys-bg-veil"></div>
       <div class="obys-cursor-glow" id="obys-cursor-glow"></div>
     </div>
   </div>
 
-  <!-- Optional Desktop Fine-Pointer Reveal Preview (Lazy Loaded) -->
+  <!-- Optional Desktop Fine-Pointer Reveal Preview (100% Procedural Inline SVG Data-URI — Zero External Requests) -->
   <div class="obys-cursor-reveal" id="obys-cursor-reveal" aria-hidden="true">
-    <img class="obys-cursor-reveal-img" id="obys-cursor-reveal-img" src="/images/obys-hero-studio.jpg" alt="" loading="lazy" decoding="async" />
+    <img class="obys-cursor-reveal-img" id="obys-cursor-reveal-img" src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20200%22%3E%3Crect%20width%3D%22320%22%20height%3D%22200%22%20rx%3D%2216%22%20fill%3D%22%230E1522%22%2F%3E%3Cpolygon%20points%3D%22160%2C38%20214%2C80%20194%2C146%20126%2C146%20106%2C80%22%20fill%3D%22rgba(236%2C208%2C111%2C0.18)%22%20stroke%3D%22%23ECD06F%22%20stroke-width%3D%222%22%2F%3E%3C%2Fsvg%3E" alt="" loading="lazy" decoding="async" />
     <span class="obys-cursor-reveal-tag" id="obys-cursor-reveal-tag">01 / OVERVIEW</span>
   </div>
 
-  <!-- Interactive Floating Glass Chart Tooltip -->
+  <!-- Interactive Floating Glass Chart & KPI Hover Popover -->
   <div class="glass-chart-tooltip" id="glass-chart-tooltip" role="tooltip" hidden></div>
 
   <!-- Two-Panel Floating Frosted-Glass Application Shell -->
@@ -412,6 +490,6 @@
   <!-- Toast Stack -->
   <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="/js/app.js?v=3.0.0"></script>
+  <script type="module" src="/js/app.js?v=3.1.0"></script>
 </body>
 </html>

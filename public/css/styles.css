@@ -2714,4 +2714,553 @@ body.light-glass .chart-svg line { stroke: rgba(15, 23, 42, 0.12); }
   body.glass-v2-shell .toggle-pill { min-height: 44px; }
 }
 
+/* ============================================================================
+   12. ULTRA-PREMIUM OBSIDIAN LIQUID GLASS V3.1 (SPECULAR GLASSMORPHISM,
+       AUTONOMOUS 3D BACKDROP, PROCEDURAL STUDIO EMBLEMS & SPRING HOVER POP-UP)
+   ============================================================================ */
+:root {
+  --liquid-glass-surface: linear-gradient(135deg, rgba(255, 255, 255, 0.085) 0%, rgba(14, 19, 28, 0.62) 100%);
+  --liquid-glass-card: linear-gradient(140deg, rgba(255, 255, 255, 0.078) 0%, rgba(14, 19, 28, 0.56) 100%);
+  --liquid-glass-card-hover: linear-gradient(140deg, rgba(255, 255, 255, 0.125) 0%, rgba(18, 25, 38, 0.68) 100%);
+  --liquid-specular-border: rgba(255, 255, 255, 0.16);
+  --liquid-specular-inset: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 1px 0 0 rgba(255, 255, 255, 0.08);
+  --liquid-elevation: 0 24px 64px rgba(0, 0, 0, 0.50);
+  --liquid-hover-border: rgba(245, 208, 97, 0.50);
+  --liquid-hover-glow: rgba(212, 175, 55, 0.20);
+  --liquid-spring: 260ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Procedural Dusk Mountain & Lake Theme Variables (Amber Default) */
+  --dusk-sky-top: #07101E;
+  --dusk-sky-mid: #11233A;
+  --dusk-sky-bot: #091321;
+  --dusk-halo-core: rgba(245, 208, 97, 0.30);
+  --dusk-halo-mid: rgba(56, 112, 174, 0.24);
+  --dusk-ridge-far: #1B304D;
+  --dusk-ridge-far-bot: #0D1A2D;
+  --dusk-ridge-mid: #101E33;
+  --dusk-ridge-mid-bot: #08101C;
+  --dusk-ridge-near: #09101C;
+  --dusk-ridge-near-bot: #05080E;
+  --dusk-lake-top: #152B44;
+  --dusk-lake-mid: #0A1524;
+  --dusk-lake-bot: #05080E;
+  --dusk-mist: rgba(164, 202, 240, 0.20);
+}
+
+/* Theme-Synchronized Hover Glows + Dusk Mountain Palettes */
+body.theme-amber {
+  --liquid-hover-border: rgba(245, 208, 97, 0.50);
+  --liquid-hover-glow: rgba(212, 175, 55, 0.20);
+  --dusk-halo-core: rgba(245, 208, 97, 0.30);
+  --dusk-halo-mid: rgba(52, 118, 168, 0.24);
+}
+
+body.theme-obsidian {
+  --liquid-hover-border: rgba(96, 165, 250, 0.50);
+  --liquid-hover-glow: rgba(59, 130, 246, 0.24);
+  --dusk-sky-top: #060D20;
+  --dusk-sky-mid: #11224A;
+  --dusk-halo-core: rgba(96, 165, 250, 0.34);
+  --dusk-halo-mid: rgba(79, 70, 229, 0.24);
+  --dusk-ridge-far: #1A2F5C;
+  --dusk-lake-top: #132852;
+}
+
+body.theme-graphite {
+  --liquid-hover-border: rgba(228, 228, 231, 0.48);
+  --liquid-hover-glow: rgba(228, 228, 231, 0.16);
+  --dusk-sky-top: #0B0D12;
+  --dusk-sky-mid: #1B202A;
+  --dusk-halo-core: rgba(228, 228, 231, 0.26);
+  --dusk-halo-mid: rgba(113, 128, 150, 0.20);
+  --dusk-ridge-far: #272E3B;
+  --dusk-ridge-mid: #181D26;
+  --dusk-lake-top: #1E2430;
+}
+
+body.theme-aurora {
+  --liquid-hover-border: rgba(45, 212, 191, 0.52);
+  --liquid-hover-glow: rgba(20, 184, 166, 0.22);
+  --dusk-sky-top: #051618;
+  --dusk-sky-mid: #0C2E31;
+  --dusk-halo-core: rgba(45, 212, 191, 0.32);
+  --dusk-halo-mid: rgba(16, 185, 129, 0.22);
+  --dusk-ridge-far: #133B3F;
+  --dusk-ridge-mid: #0B2529;
+  --dusk-lake-top: #0E3438;
+}
+
+/* Crisp Light Liquid Glass (Night mode OFF — >=7:1 AAA Dark Ink Contrast) */
+body.light-glass {
+  --liquid-glass-surface: linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(248, 250, 252, 0.80) 100%);
+  --liquid-glass-card: linear-gradient(140deg, rgba(255, 255, 255, 0.84) 0%, rgba(241, 246, 252, 0.72) 100%);
+  --liquid-glass-card-hover: linear-gradient(140deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.90) 100%);
+  --liquid-specular-border: rgba(15, 23, 42, 0.14);
+  --liquid-specular-inset: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 1px 0 0 rgba(255, 255, 255, 0.72);
+  --liquid-elevation: 0 22px 54px rgba(15, 23, 42, 0.14);
+  --liquid-hover-border: rgba(154, 107, 18, 0.48);
+  --liquid-hover-glow: rgba(154, 107, 18, 0.16);
+
+  /* Alpine Morning Mist & Sunlit Lake Palette */
+  --dusk-sky-top: #BFD6EE;
+  --dusk-sky-mid: #DCEAF8;
+  --dusk-sky-bot: #CFE1F3;
+  --dusk-halo-core: rgba(253, 224, 148, 0.56);
+  --dusk-halo-mid: rgba(147, 197, 253, 0.42);
+  --dusk-ridge-far: #9CB6D4;
+  --dusk-ridge-far-bot: #B4C9E0;
+  --dusk-ridge-mid: #7F9DBE;
+  --dusk-ridge-mid-bot: #9DB5D0;
+  --dusk-ridge-near: #6583A6;
+  --dusk-ridge-near-bot: #7B98B8;
+  --dusk-lake-top: #B8CFE6;
+  --dusk-lake-mid: #CEDFEF;
+  --dusk-lake-bot: #D9E6F4;
+  --dusk-mist: rgba(255, 255, 255, 0.65);
+}
+
+body.light-glass.theme-obsidian {
+  --liquid-hover-border: rgba(29, 78, 216, 0.46);
+  --liquid-hover-glow: rgba(37, 99, 235, 0.16);
+}
+body.light-glass.theme-graphite {
+  --liquid-hover-border: rgba(30, 41, 59, 0.42);
+  --liquid-hover-glow: rgba(30, 41, 59, 0.12);
+}
+body.light-glass.theme-aurora {
+  --liquid-hover-border: rgba(15, 118, 110, 0.48);
+  --liquid-hover-glow: rgba(15, 118, 110, 0.16);
+}
+
+/* Safe Horizontal Clipping on Viewport Without Clipping Card Hover Lifts */
+html, body.liquid-glass-v3 {
+  overflow-x: clip;
+}
+
+/* LAYER 1: Procedural Obsidian Dusk Mountain & Lake Horizon Panorama */
+.dusk-mountain-panorama {
+  position: absolute;
+  inset: -4%;
+  z-index: 1;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0) scale(1.045);
+  transition: opacity 0.4s ease;
+  will-change: transform;
+}
+
+.dusk-mountain-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.dusk-stars {
+  animation: duskStarPulse 7s ease-in-out infinite alternate;
+}
+
+body.light-glass .dusk-stars {
+  opacity: 0;
+}
+
+@keyframes duskStarPulse {
+  from { opacity: 0.32; }
+  to { opacity: 0.66; }
+}
+
+/* LAYER 2: Real-Time 60fps 3D Perspective Liquid-Flow & Luminous Bokeh Canvas */
+.liquid-3d-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  display: block;
+  pointer-events: none;
+}
+
+body.liquid-glass-v3 .glass-lake-horizon {
+  z-index: 3;
+  background:
+    radial-gradient(ellipse 85% 55% at 50% 0%, transparent 0%, rgba(5, 9, 16, 0.22) 100%),
+    linear-gradient(180deg, rgba(6, 10, 18, 0.08) 0%, rgba(8, 14, 24, 0.16) 56%, rgba(4, 7, 13, 0.46) 100%);
+}
+
+body.liquid-glass-v3.light-glass .glass-lake-horizon {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(226, 232, 240, 0.16) 60%, rgba(203, 213, 225, 0.30) 100%);
+}
+
+/* LAYER 3: Interactive Cursor Ambient Spotlight (Refracting Through Glass) */
+body.liquid-glass-v3 .obys-ambient-stage {
+  z-index: 4;
+  opacity: 1;
+  filter: none;
+  background: transparent;
+}
+
+body.liquid-glass-v3 .obys-cursor-glow {
+  width: 580px;
+  height: 580px;
+  margin-left: -290px;
+  margin-top: -290px;
+  background: radial-gradient(circle, var(--glass-accent-soft) 0%, rgba(255, 255, 255, 0.05) 34%, transparent 70%);
+}
+
+/* ============================================================================
+   TRUE SPECULAR LIQUID GLASS SURFACES (Sidebar, Workspace, Cards, Modals, Dock)
+   ============================================================================ */
+body.liquid-glass-v3 .glass-sidebar,
+body.liquid-glass-v3 .glass-workspace {
+  background: var(--liquid-glass-surface);
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  border: 1px solid var(--liquid-specular-border);
+  box-shadow: var(--liquid-elevation), var(--liquid-specular-inset);
+}
+
+/* CRITICAL: Allow hover-lifted cards to pop cleanly above grid boundaries with ZERO clipping */
+body.liquid-glass-v3 .glass-workspace {
+  overflow: visible;
+}
+
+body.liquid-glass-v3 .workspace-topbar {
+  border-radius: 20px 20px 0 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.01) 100%);
+}
+
+body.liquid-glass-v3 .main-content {
+  padding: 24px 28px 142px;
+  overflow: visible;
+}
+
+body.liquid-glass-v3 .tab-stage,
+body.liquid-glass-v3 .grid-2,
+body.liquid-glass-v3 .grid-3,
+body.liquid-glass-v3 .grid-4,
+body.liquid-glass-v3 .glass-split-8-4,
+body.liquid-glass-v3 .health-monitors-strip,
+body.liquid-glass-v3 .wide-progress-grid,
+body.liquid-glass-v3 .dashboard-grid,
+body.liquid-glass-v3 .lead-list,
+body.liquid-glass-v3 .crm-list,
+body.liquid-glass-v3 .quickstart-steps,
+body.liquid-glass-v3 .sidebar-nav {
+  overflow: visible;
+}
+
+/* Silky 180ms Upward Fade on Tab Switch */
+@keyframes liquidTabEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+body.liquid-glass-v3 .tab-stage.is-tab-entering {
+  animation: liquidTabEnter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Specular Liquid Glass Cards, KPI Tiles, Rows, Modals & Floating Command Bar */
+body.liquid-glass-v3 .card,
+body.liquid-glass-v3 .kpi-tile,
+body.liquid-glass-v3 .plan-card,
+body.liquid-glass-v3 .lead-card,
+body.liquid-glass-v3 .crm-row-card,
+body.liquid-glass-v3 .health-monitor-card,
+body.liquid-glass-v3 .wide-progress-card,
+body.liquid-glass-v3 .accordion-card,
+body.liquid-glass-v3 .quickstart-bar,
+body.liquid-glass-v3 .inbox-card,
+body.liquid-glass-v3 .empty-state-box {
+  position: relative;
+  background: var(--liquid-glass-card);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid var(--liquid-specular-border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.30), var(--liquid-specular-inset);
+  transition: transform var(--liquid-spring), box-shadow 260ms ease, border-color 260ms ease, background 260ms ease;
+  will-change: transform;
+}
+
+body.liquid-glass-v3.light-glass .card,
+body.liquid-glass-v3.light-glass .kpi-tile,
+body.liquid-glass-v3.light-glass .plan-card,
+body.liquid-glass-v3.light-glass .lead-card,
+body.liquid-glass-v3.light-glass .crm-row-card,
+body.liquid-glass-v3.light-glass .health-monitor-card,
+body.liquid-glass-v3.light-glass .wide-progress-card,
+body.liquid-glass-v3.light-glass .accordion-card,
+body.liquid-glass-v3.light-glass .quickstart-bar,
+body.liquid-glass-v3.light-glass .inbox-card {
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08), var(--liquid-specular-inset);
+}
+
+body.liquid-glass-v3 .modal-panel,
+body.liquid-glass-v3 .ai-command-bar,
+body.liquid-glass-v3 .ai-cmd-drawer {
+  background: var(--liquid-glass-surface);
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  border: 1px solid var(--liquid-specular-border);
+  box-shadow: var(--liquid-elevation), var(--liquid-specular-inset);
+}
+
+/* Subtle Diagonal Glass Specular Sheen Layer (Clipped strictly to card's own radius) */
+body.liquid-glass-v3 .kpi-tile::after,
+body.liquid-glass-v3 .health-monitor-card::after,
+body.liquid-glass-v3 .wide-progress-card::after,
+body.liquid-glass-v3 .plan-card::after,
+body.liquid-glass-v3 .lead-card::after,
+body.liquid-glass-v3 .crm-row-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.14) 48%,
+    rgba(255, 255, 255, 0.03) 56%,
+    transparent 74%
+  );
+  background-size: 240% 100%;
+  background-position: 140% 0;
+  opacity: 0;
+  transition: opacity 260ms ease, background-position 540ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* TACTILE SPRING HOVER POP-UP & 3D LIFT ON EVERY INTERACTIVE ELEMENT */
+@media (hover: hover) {
+  body.liquid-glass-v3 .kpi-tile:hover,
+  body.liquid-glass-v3 .health-monitor-card:hover,
+  body.liquid-glass-v3 .wide-progress-card:hover,
+  body.liquid-glass-v3 .plan-card:hover,
+  body.liquid-glass-v3 .lead-card:hover,
+  body.liquid-glass-v3 .crm-row-card:hover,
+  body.liquid-glass-v3 .inbox-card:hover,
+  body.liquid-glass-v3 .card:hover,
+  body.liquid-glass-v3 .quickstart-bar:hover,
+  body.liquid-glass-v3 .accordion-card:hover {
+    transform: translate3d(0, -6px, 0) scale(1.018);
+    z-index: 10;
+    background: var(--liquid-glass-card-hover);
+    border-color: var(--liquid-hover-border);
+    box-shadow:
+      0 22px 48px rgba(0, 0, 0, 0.55),
+      0 0 24px var(--liquid-hover-glow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+
+  body.liquid-glass-v3.light-glass .kpi-tile:hover,
+  body.liquid-glass-v3.light-glass .health-monitor-card:hover,
+  body.liquid-glass-v3.light-glass .wide-progress-card:hover,
+  body.liquid-glass-v3.light-glass .plan-card:hover,
+  body.liquid-glass-v3.light-glass .lead-card:hover,
+  body.liquid-glass-v3.light-glass .crm-row-card:hover,
+  body.liquid-glass-v3.light-glass .inbox-card:hover,
+  body.liquid-glass-v3.light-glass .card:hover {
+    box-shadow:
+      0 20px 44px rgba(15, 23, 42, 0.16),
+      0 0 22px var(--liquid-hover-glow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  }
+
+  body.liquid-glass-v3 .kpi-tile:hover::after,
+  body.liquid-glass-v3 .health-monitor-card:hover::after,
+  body.liquid-glass-v3 .wide-progress-card:hover::after,
+  body.liquid-glass-v3 .plan-card:hover::after,
+  body.liquid-glass-v3 .lead-card:hover::after,
+  body.liquid-glass-v3 .crm-row-card:hover::after {
+    opacity: 1;
+    background-position: -40% 0;
+  }
+
+  /* Tactile Lift on Sidebar Nav Pills, Filter Pills, Quick-Start Steps & Buttons */
+  body.liquid-glass-v3 .sidebar-nav-item:hover {
+    transform: translate3d(4px, -2px, 0) scale(1.018);
+    z-index: 6;
+    border-color: var(--liquid-hover-border);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.36), 0 0 16px var(--liquid-hover-glow);
+  }
+
+  body.liquid-glass-v3 .market-pill:hover,
+  body.liquid-glass-v3 .accent-chip:hover,
+  body.liquid-glass-v3 .glass-filter-pill:hover,
+  body.liquid-glass-v3 .qs-step-btn:hover,
+  body.liquid-glass-v3 .btn:not(:disabled):hover,
+  body.liquid-glass-v3 .mode-pill:hover {
+    transform: translate3d(0, -3px, 0) scale(1.018);
+    z-index: 6;
+    border-color: var(--liquid-hover-border);
+    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.34), 0 0 18px var(--liquid-hover-glow);
+  }
+
+  body.liquid-glass-v3 .split-bar-row:hover {
+    transform: translate3d(3px, 0, 0);
+  }
+}
+
+body.liquid-glass-v3 .sidebar-nav-item,
+body.liquid-glass-v3 .market-pill,
+body.liquid-glass-v3 .accent-chip,
+body.liquid-glass-v3 .glass-filter-pill,
+body.liquid-glass-v3 .qs-step-btn,
+body.liquid-glass-v3 .btn,
+body.liquid-glass-v3 .mode-pill,
+body.liquid-glass-v3 .split-bar-row {
+  position: relative;
+  transition: transform var(--liquid-spring), box-shadow 260ms ease, border-color 260ms ease, background 260ms ease, color 220ms ease;
+}
+
+/* Bespoke Procedural 3D Metallic-Glass SVG Studio Emblems */
+.studio-head-cluster {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.studio-head-cluster.is-tight {
+  gap: 11px;
+}
+
+.studio-emblem-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 15px;
+  padding: 5px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.12) 0%, rgba(14, 19, 28, 0.56) 100%);
+  border: 1px solid var(--liquid-specular-border);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38), 0 0 18px var(--liquid-hover-glow), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: transform var(--liquid-spring), box-shadow 260ms ease, border-color 260ms ease;
+}
+
+body.light-glass .studio-emblem-badge {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(226, 236, 248, 0.78) 100%);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+}
+
+.studio-emblem-badge.is-sm { border-radius: 12px; padding: 4px; }
+.studio-emblem-badge.is-lg { border-radius: 18px; padding: 8px; }
+
+.studio-emblem-svg {
+  display: block;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.32));
+}
+
+@media (hover: hover) {
+  .studio-head-cluster:hover .studio-emblem-badge,
+  .empty-state-box:hover .studio-emblem-badge {
+    transform: translate3d(0, -3px, 0) scale(1.06);
+    border-color: var(--liquid-hover-border);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.44), 0 0 24px var(--liquid-hover-glow), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  }
+}
+
+/* Floating Liquid-Glass Hover Popover (GPU transform positioning, zero reflow) */
+body.liquid-glass-v3 .glass-chart-tooltip {
+  top: 0;
+  left: 0;
+  max-width: 340px;
+  white-space: normal;
+  padding: 10px 14px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.11) 0%, rgba(11, 16, 26, 0.88) 100%);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid var(--liquid-hover-border);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.56), 0 0 22px var(--liquid-hover-glow), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  will-change: transform;
+}
+
+body.liquid-glass-v3.light-glass .glass-chart-tooltip {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(241, 246, 252, 0.92) 100%);
+  color: #0F172A;
+  border-color: var(--liquid-hover-border);
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+}
+
+.glass-tip-head {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--glass-accent);
+  margin-bottom: 3px;
+}
+
+.glass-tip-body {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+/* Crisp AAA >=7:1 Contrast Polish for Light Liquid Glass (Night mode OFF) */
+body.liquid-glass-v3.light-glass .sidebar-nav-item,
+body.liquid-glass-v3.light-glass .market-pill,
+body.liquid-glass-v3.light-glass .accent-chip,
+body.liquid-glass-v3.light-glass .glass-filter-pill,
+body.liquid-glass-v3.light-glass .night-mode-label,
+body.liquid-glass-v3.light-glass .sidebar-section-label,
+body.liquid-glass-v3.light-glass .brand-subtitle,
+body.liquid-glass-v3.light-glass .btn-outline,
+body.liquid-glass-v3.light-glass .btn-ghost {
+  color: #1E293B;
+}
+
+body.liquid-glass-v3.light-glass .sidebar-nav-item.is-active,
+body.liquid-glass-v3.light-glass .market-pill.is-active,
+body.liquid-glass-v3.light-glass .accent-chip.is-active,
+body.liquid-glass-v3.light-glass .glass-filter-pill.is-active {
+  color: #0F172A;
+  background: rgba(15, 23, 42, 0.085);
+  border-color: var(--glass-accent-border);
+  font-weight: 600;
+}
+
+body.liquid-glass-v3.light-glass .hot-lead-banner strong,
+body.liquid-glass-v3.light-glass .hot-lead-banner .card-header strong {
+  color: #0F172A !important;
+}
+
+body.liquid-glass-v3.light-glass .badge {
+  color: #1E293B;
+}
+
+@media (max-width: 720px) {
+  body.liquid-glass-v3 .main-content {
+    padding: 16px 14px 190px;
+  }
+  .studio-head-cluster {
+    gap: 10px;
+  }
+  .hot-lead-banner .badge {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.35;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dusk-stars,
+  body.liquid-glass-v3 .tab-stage.is-tab-entering {
+    animation: none !important;
+  }
+  body.liquid-glass-v3 .kpi-tile:hover,
+  body.liquid-glass-v3 .card:hover,
+  body.liquid-glass-v3 .lead-card:hover,
+  body.liquid-glass-v3 .plan-card:hover,
+  body.liquid-glass-v3 .health-monitor-card:hover,
+  body.liquid-glass-v3 .sidebar-nav-item:hover {
+    transform: none !important;
+  }
+}
+
+
+
 

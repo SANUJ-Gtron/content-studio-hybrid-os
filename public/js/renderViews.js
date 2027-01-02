@@ -28,6 +28,7 @@ import {
   renderStackedChannelUsageChart,
   renderVelocityGaugeWidget
 } from './charts.js';
+import { renderStudioEmblem } from './studioVisuals.js';
 
 const MARKET_FLAGS = { IN: '🇮🇳', US: '🇺🇸', UK: '🇬🇧', UAE: '🇦🇪', EU: '🇪🇺' };
 
@@ -126,17 +127,17 @@ function watchClientReplies() {
 }`;
 }
 
-/* Per-tab full-bleed studio backdrop map (exported for app.js ambient stage) */
+/* Per-tab procedural backdrop & emblem descriptor map (zero external images) */
 export const TAB_BACKDROPS = {
-  analytics: { img: '/images/obys-hero-studio.jpg', label: '01 / OVERVIEW' },
-  revenue: { img: '/images/obys-bg-plans.jpg', label: '02 / REVENUE & USAGE' },
-  manual: { img: '/images/obys-editorial-desk.jpg', label: '03 / MANUAL + AI REPLY' },
-  global: { img: '/images/obys-motion-prism.jpg', label: '04 / AGENTS & MULTI-HUNT' },
-  api: { img: '/images/obys-bg-api.jpg', label: '05 / API & CASHFREE' },
-  crm: { img: '/images/obys-bg-crm.jpg', label: '06 / CRM & PLANS' },
-  reels: { img: '/images/obys-bg-reels.jpg', label: '07 / AI REELS & ADS' },
-  plans: { img: '/images/obys-bg-plans.jpg', label: '08 / PRICING MATRIX' },
-  app: { img: '/images/obys-bg-settings.jpg', label: '09 / SETTINGS' }
+  analytics: { emblem: 'analytics', label: '01 / OVERVIEW' },
+  revenue: { emblem: 'revenue', label: '02 / REVENUE & USAGE' },
+  manual: { emblem: 'outreach', label: '03 / MANUAL + AI REPLY' },
+  global: { emblem: 'agents', label: '04 / AGENTS & MULTI-HUNT' },
+  api: { emblem: 'cashfree', label: '05 / API & CASHFREE' },
+  crm: { emblem: 'crm', label: '06 / CRM & PLANS' },
+  reels: { emblem: 'reels', label: '07 / AI REELS & ADS' },
+  plans: { emblem: 'plans', label: '08 / PRICING MATRIX' },
+  app: { emblem: 'settings', label: '09 / SETTINGS' }
 };
 
 /* ============================================================================
@@ -158,20 +159,20 @@ export function renderStatusRibbon(state, ui = {}) {
 
   return `
     <div class="telemetry-group">
-      <span class="ribbon-pill">${isLive ? '<strong style="color:var(--emerald);">● LIVE</strong>' : '<strong style="color:var(--amber);">○ DRY / TRY</strong>'}</span>
+      <span class="ribbon-pill" data-tip-title="${isLive ? 'LIVE Production Mode' : 'TRY / Demo Sandbox'}" data-tip-val="${isLive ? 'Real APIs, Email Relay & Cashfree Links armed' : 'Safe sandbox — zero external sends or charges'}">${isLive ? '<strong style="color:var(--emerald);">● LIVE</strong>' : '<strong style="color:var(--amber);">○ DRY / TRY</strong>'}</span>
       <span class="ribbon-sep" aria-hidden="true">/</span>
-      <button type="button" class="ribbon-pill" style="cursor:pointer;" data-action="cycle-market-mode" title="Switch AUTO_TIMEZONE / GLOBAL_USD / INDIA_UPI">
+      <button type="button" class="ribbon-pill" style="cursor:pointer;" data-action="cycle-market-mode" data-tip-title="Active Market Window" data-tip-val="Click to cycle AUTO_TIMEZONE · GLOBAL_USD · INDIA_UPI" title="Switch AUTO_TIMEZONE / GLOBAL_USD / INDIA_UPI">
         WINDOW: <strong>${escapeHtml(marketText)}</strong>
       </button>
       <span class="ribbon-sep" aria-hidden="true">/</span>
-      <span class="ribbon-pill">FOCUS: <strong>${escapeHtml(focus?.name || 'Starter')} (${escapeHtml(formatMoney(focus?.price || 999, cur))})</strong></span>
+      <span class="ribbon-pill" data-tip-title="Primary Focus Tier (${escapeHtml(cur)})" data-tip-val="${escapeHtml(focus?.name || 'Starter')} · ${escapeHtml(formatMoney(focus?.price || 999, cur))}">FOCUS: <strong>${escapeHtml(focus?.name || 'Starter')} (${escapeHtml(formatMoney(focus?.price || 999, cur))})</strong></span>
       <span class="ribbon-sep" aria-hidden="true">/</span>
-      <span class="ribbon-pill">INBOX: <strong>${escapeHtml(activeInbox ? `${activeInbox.label} ${activeInbox.sentToday}/${activeInbox.dailyCap}` : 'STANDBY')}</strong></span>
+      <span class="ribbon-pill" data-tip-title="Active Sending Inbox" data-tip-val="${escapeHtml(activeInbox ? `${activeInbox.email} · ${activeInbox.sentToday}/${activeInbox.dailyCap} sent today` : 'All inboxes standing by')}">INBOX: <strong>${escapeHtml(activeInbox ? `${activeInbox.label} ${activeInbox.sentToday}/${activeInbox.dailyCap}` : 'STANDBY')}</strong></span>
       <span class="ribbon-sep" aria-hidden="true">/</span>
-      <span class="ribbon-pill">SPRINT: <strong>${kpis.realClosedCount}/${safeNumber(state.settings.weeklySprintGoal, 10)}</strong></span>
+      <span class="ribbon-pill" data-tip-title="Weekly Sprint Progress" data-tip-val="${kpis.realClosedCount} genuine deal(s) closed toward ${safeNumber(state.settings.weeklySprintGoal, 10)}-client target">SPRINT: <strong>${kpis.realClosedCount}/${safeNumber(state.settings.weeklySprintGoal, 10)}</strong></span>
     </div>
     <div class="telemetry-group">
-      <span class="ribbon-pill">SYNC: <strong>${ui.offlineMode ? 'LOCAL' : 'CLOUD ✓'}</strong></span>
+      <span class="ribbon-pill" data-tip-title="Workspace Persistence" data-tip-val="${ui.offlineMode ? 'Local browser cache active' : 'Live cloud sync active'}">SYNC: <strong>${ui.offlineMode ? 'LOCAL' : 'CLOUD ✓'}</strong></span>
       ${hotCount > 0 ? `<button type="button" class="ribbon-action-link is-hot" data-tab="manual">HOT LEADS (${hotCount}) ↗</button>` : ''}
       ${demoExists ? '<button type="button" class="ribbon-action-link" data-action="confirm-clear-demo" id="btn-ribbon-clear-demo">Clear Demo</button>' : ''}
     </div>
@@ -359,12 +360,15 @@ export function renderAnalyticsTab(state, ui) {
 
       <!-- TOP HEADER + COMPACT GLASS FILTER PILLS -->
       <div class="glass-page-head">
-        <div>
-          <h2 class="glass-page-title">Overview</h2>
-          <p class="glass-page-sub">
-            ${isLive ? '● Live Production Telemetry' : '○ Try / Demo Sandbox'} · Genuine ${counts.totalGenuine} · Demo ${counts.totalDemo}
-            ${ui.marketWindow?.activeMarket ? ` · ${escapeHtml(ui.marketWindow.activeMarket === 'GLOBAL_USD' ? 'Global USD Window' : 'India UPI Window')}` : ''}
-          </p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('analytics', 'md')}
+          <div>
+            <h2 class="glass-page-title">Overview</h2>
+            <p class="glass-page-sub">
+              ${isLive ? '● Live Production Telemetry' : '○ Try / Demo Sandbox'} · Genuine ${counts.totalGenuine} · Demo ${counts.totalDemo}
+              ${ui.marketWindow?.activeMarket ? ` · ${escapeHtml(ui.marketWindow.activeMarket === 'GLOBAL_USD' ? 'Global USD Window' : 'India UPI Window')}` : ''}
+            </p>
+          </div>
         </div>
 
         <div class="glass-filter-bar" role="group" aria-label="Overview Filters">
@@ -383,22 +387,22 @@ export function renderAnalyticsTab(state, ui) {
 
       <!-- ROW 1: 4 EQUAL TRANSLUCENT KPI CARDS -->
       <section class="grid-4" aria-label="Primary Key Metrics">
-        <article class="kpi-tile">
+        <article class="kpi-tile" data-tip-title="Total Revenue (${escapeHtml(cur)})" data-tip-val="Booked ${escapeHtml(totalRevFormatted)} · Collected ${escapeHtml(totalCollectedFormatted)} · Alt Market ${cur === 'USD' ? escapeHtml(formatMoney(kpis.inr.booked, 'INR')) : escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}">
           <div class="kpi-label">Total Revenue (${escapeHtml(cur)})</div>
           <div class="kpi-value">${escapeHtml(totalRevFormatted)}</div>
           <div class="kpi-note">Collected ${escapeHtml(totalCollectedFormatted)} · Alt ${cur === 'USD' ? escapeHtml(formatMoney(kpis.inr.booked, 'INR')) : escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
         </article>
-        <article class="kpi-tile">
+        <article class="kpi-tile" data-tip-title="Multi-Channel Outreach Volume" data-tip-val="Cold Email ${totalInboxSent}/${totalInboxCap} (${emailUtilPct}%) · Manual DM ${leadsSentCount} sent">
           <div class="kpi-label">Outreach Sent</div>
           <div class="kpi-value is-amber">${totalInboxSent + leadsSentCount}</div>
           <div class="kpi-note">Email ${totalInboxSent}/${totalInboxCap} · Manual DM ${leadsSentCount}</div>
         </article>
-        <article class="kpi-tile">
+        <article class="kpi-tile" data-tip-title="Verified Paid Clients" data-tip-val="${paidClientsCount} paid · ${kpis.totalDeals} CRM deal(s) · Focus Share ${kpis.focusPlanSharePct}%">
           <div class="kpi-label">Paid Clients</div>
           <div class="kpi-value is-green">${paidClientsCount}</div>
           <div class="kpi-note">${kpis.totalDeals} CRM deal(s) · Focus Share ${kpis.focusPlanSharePct}%</div>
         </article>
-        <article class="kpi-tile">
+        <article class="kpi-tile" data-tip-title="Turnaround SLA & Pool Health" data-tip-val="24h Express SLA · ${avgHealth}% avg health across ${inboxes.length} rotating inbox(es)">
           <div class="kpi-label">Avg Turnaround / Health</div>
           <div class="kpi-value">24h · ${avgHealth}%</div>
           <div class="kpi-note">${inboxes.length} rotating inbox(es) · SLA Active</div>
@@ -432,7 +436,7 @@ export function renderAnalyticsTab(state, ui) {
 
       <!-- ROW 3: COMPACT HEALTH MONITORS STRIP -->
       <section class="health-monitors-strip mt-md" aria-label="System Health Monitors">
-        <div class="health-monitor-card">
+        <div class="health-monitor-card" data-tip-title="Email Cap Status · ${emailStatusLabel}" data-tip-val="${totalInboxSent} / ${totalInboxCap} emails dispatched today (${emailUtilPct}% safe utilization)">
           <div class="health-monitor-meta">
             <span class="health-monitor-label">Email Cap Status</span>
             <span class="health-monitor-val">${totalInboxSent} / ${totalInboxCap} sent (${emailUtilPct}%)</span>
@@ -440,7 +444,7 @@ export function renderAnalyticsTab(state, ui) {
           <span class="badge ${emailUtilPct >= 95 ? 'badge-amber' : 'badge-green'}">${emailStatusLabel}</span>
         </div>
 
-        <div class="health-monitor-card">
+        <div class="health-monitor-card" data-tip-title="Cashfree Payments Webhook" data-tip-val="Mode: ${escapeHtml(cfEnv)} · HMAC-SHA256 signature & 24h+ idempotency lock active">
           <div class="health-monitor-meta">
             <span class="health-monitor-label">Cashfree Webhook</span>
             <span class="health-monitor-val">${escapeHtml(cfEnv)} · HMAC Verified</span>
@@ -448,7 +452,7 @@ export function renderAnalyticsTab(state, ui) {
           <span class="badge ${cfConfigured ? 'badge-green' : 'badge-amber'}">${cfConfigured ? 'Active' : 'Setup'}</span>
         </div>
 
-        <div class="health-monitor-card">
+        <div class="health-monitor-card" data-tip-title="Weekly Client Sprint Goal" data-tip-val="${kpis.realClosedCount} genuine deal(s) closed toward ${sprintGoal}-client weekly milestone">
           <div class="health-monitor-meta">
             <span class="health-monitor-label">10-Client Sprint</span>
             <span class="health-monitor-val">${kpis.realClosedCount} / ${sprintGoal} genuine closed</span>
@@ -456,7 +460,7 @@ export function renderAnalyticsTab(state, ui) {
           <span class="badge ${kpis.realClosedCount >= sprintGoal ? 'badge-green' : 'badge-gold'}">${kpis.realClosedCount >= sprintGoal ? 'Healthy' : 'Active'}</span>
         </div>
 
-        <div class="health-monitor-card">
+        <div class="health-monitor-card" data-tip-title="Redis Cache & 7-Day Backups" data-tip-val="${redisUp ? 'Upstash Redis Cloud active' : 'Local TTL cache active'} · ${backupCount} snapshot(s) ready">
           <div class="health-monitor-meta">
             <span class="health-monitor-label">Redis &amp; Backups</span>
             <span class="health-monitor-val">${redisUp ? 'Upstash Redis' : 'Local TTL'} · ${backupCount} snap(s)</span>
@@ -470,6 +474,7 @@ export function renderAnalyticsTab(state, ui) {
       <!-- DRAG-AND-DROP CUSTOMIZABLE ANALYTICS WIDGETS (All existing V2 widgets preserved) -->
       ${visibleWidgets.length === 0 ? `
         <section class="empty-state-box mt-md">
+          ${renderStudioEmblem('analytics', 'lg')}
           <h3 class="empty-state-title">All custom widgets are hidden</h3>
           <p class="empty-state-desc">Restore your default Funnel, Plan Mix, Multi-Inbox Health, and Velocity widgets in one click.</p>
           <button type="button" class="btn btn-gold" data-action="layout-reset">Restore Default Widgets</button>
@@ -542,9 +547,12 @@ export function renderRevenueUsageTab(state, ui) {
   return `
     <div class="tab-stage">
       <div class="glass-page-head">
-        <div>
-          <h2 class="glass-page-title">Revenue &amp; Usage</h2>
-          <p class="glass-page-sub">Daily multi-channel outreach volume, INR/USD booked ledger, and plan-level unit economics.</p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('revenue', 'md')}
+          <div>
+            <h2 class="glass-page-title">Revenue &amp; Usage</h2>
+            <p class="glass-page-sub">Daily multi-channel outreach volume, INR/USD booked ledger, and plan-level unit economics.</p>
+          </div>
         </div>
         <div class="glass-filter-bar">
           <button type="button" class="glass-filter-pill ${rangeDays === 7 ? 'is-active' : ''}" data-action="set-overview-range" data-range="7">7d</button>
@@ -556,22 +564,22 @@ export function renderRevenueUsageTab(state, ui) {
 
       <!-- 4 Summary Mini-Metrics -->
       <section class="grid-4" aria-label="Revenue Summary Metrics">
-        <article class="kpi-tile">
+        <article class="kpi-tile" data-tip-title="India Revenue Ledger (INR)" data-tip-val="Booked ${escapeHtml(formatMoney(kpis.inr.booked, 'INR'))} · Collected ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Balance Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}">
           <div class="kpi-label">India Booked (INR)</div>
           <div class="kpi-value">${escapeHtml(formatMoney(kpis.inr.booked, 'INR'))}</div>
           <div class="kpi-note">Collected ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}</div>
         </article>
-        <article class="kpi-tile">
+        <article class="kpi-tile" data-tip-title="Global Revenue Ledger (USD)" data-tip-val="Booked ${escapeHtml(formatMoney(kpis.usd.booked, 'USD'))} · Collected ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · FX ₹${kpis.fxUsdToInr}">
           <div class="kpi-label">Global Booked (USD)</div>
           <div class="kpi-value">${escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
           <div class="kpi-note">Collected ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · FX ₹${kpis.fxUsdToInr}</div>
         </article>
-        <article class="kpi-tile">
+        <article class="kpi-tile" data-tip-title="Daily Multi-Inbox Pool" data-tip-val="${totalSent} sent out of ${totalCap} safe daily capacity across ${inboxes.length} inbox(es)">
           <div class="kpi-label">Daily Email Usage</div>
           <div class="kpi-value is-amber">${totalSent} / ${totalCap}</div>
           <div class="kpi-note">${inboxes.length} inbox(es) in failover pool</div>
         </article>
-        <article class="kpi-tile">
+        <article class="kpi-tile" data-tip-title="Active Outreach & Pipeline" data-tip-val="${leads.length} lead(s) · ${crm.length} CRM deal(s) · ${kpis.focusPlanSharePct}% Focus Share">
           <div class="kpi-label">Active Outreach Leads</div>
           <div class="kpi-value is-green">${leads.length}</div>
           <div class="kpi-note">${crm.length} CRM deal(s) · ${kpis.focusPlanSharePct}% focus share</div>
@@ -602,6 +610,7 @@ export function renderRevenueUsageTab(state, ui) {
 
         ${breakdownRows.length === 0 ? `
           <div class="empty-state-box">
+            ${renderStudioEmblem('revenue', 'lg')}
             <h4 class="empty-state-title">No pricing plans configured</h4>
             <p class="empty-state-desc">Add your India INR or Global USD plans to track revenue mix cleanly.</p>
             <button type="button" class="btn btn-gold" data-tab="plans">Open Pricing Matrix</button>
@@ -695,9 +704,12 @@ export function renderManualTab(state, ui) {
       ${renderLivePaymentWarning(state, ui)}
 
       <div class="glass-page-head">
-        <div>
-          <h2 class="glass-page-title">Manual + AI Reply</h2>
-          <p class="glass-page-sub">Policy-safe queue for Instagram, WhatsApp, LinkedIn &amp; Facebook — Pain-Point Briefs, 2-Page Preview PDFs, and Hinglish/English AI Closer.</p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('outreach', 'md')}
+          <div>
+            <h2 class="glass-page-title">Manual + AI Reply</h2>
+            <p class="glass-page-sub">Policy-safe queue for Instagram, WhatsApp, LinkedIn &amp; Facebook — Pain-Point Briefs, 2-Page Preview PDFs, and Hinglish/English AI Closer.</p>
+          </div>
         </div>
         <div class="btn-row">
           <button type="button" class="btn btn-sm btn-outline" data-action="open-fulfillment" data-client-id="">Build V2.2 Sales Pack</button>
@@ -706,10 +718,10 @@ export function renderManualTab(state, ui) {
       </div>
 
       <div class="grid-4">
-        <div class="kpi-tile"><div class="kpi-label">Total Leads</div><div class="kpi-value">${leads.length}</div><div class="kpi-note">${hotCount > 0 ? `${hotCount} Hot Lead(s) pinned` : 'Policy-safe DM queue'}</div></div>
-        <div class="kpi-tile"><div class="kpi-label">Messages Sent</div><div class="kpi-value is-amber">${sentOrBeyond}</div><div class="kpi-note">Sent · Talking · Won</div></div>
-        <div class="kpi-tile"><div class="kpi-label">Closed Won</div><div class="kpi-value is-green">${closedCount}</div><div class="kpi-note">Daily goal: ${safeNumber(state.settings.dailyClientGoal, 20)}</div></div>
-        <div class="kpi-tile"><div class="kpi-label">Focus (${escapeHtml(cur)})</div><div class="kpi-value">${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}</div><div class="kpi-note">${escapeHtml(focusPlan?.name || 'Starter')}</div></div>
+        <div class="kpi-tile" data-tip-title="Policy-Safe DM Queue" data-tip-val="${leads.length} active prospect(s) · ${hotCount} Hot Lead(s) pinned"><div class="kpi-label">Total Leads</div><div class="kpi-value">${leads.length}</div><div class="kpi-note">${hotCount > 0 ? `${hotCount} Hot Lead(s) pinned` : 'Policy-safe DM queue'}</div></div>
+        <div class="kpi-tile" data-tip-title="Outbound Touches Logged" data-tip-val="${sentOrBeyond} of ${leads.length} leads contacted or negotiating"><div class="kpi-label">Messages Sent</div><div class="kpi-value is-amber">${sentOrBeyond}</div><div class="kpi-note">Sent · Talking · Won</div></div>
+        <div class="kpi-tile" data-tip-title="Deals Closed Won" data-tip-val="${closedCount} closed toward ${safeNumber(state.settings.dailyClientGoal, 20)}/day target"><div class="kpi-label">Closed Won</div><div class="kpi-value is-green">${closedCount}</div><div class="kpi-note">Daily goal: ${safeNumber(state.settings.dailyClientGoal, 20)}</div></div>
+        <div class="kpi-tile" data-tip-title="Active Focus Offer (${escapeHtml(cur)})" data-tip-val="${escapeHtml(focusPlan?.name || 'Starter')} · ${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}"><div class="kpi-label">Focus (${escapeHtml(cur)})</div><div class="kpi-value">${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}</div><div class="kpi-note">${escapeHtml(focusPlan?.name || 'Starter')}</div></div>
       </div>
 
       <!-- Collapsible Add Lead Card -->
@@ -794,6 +806,7 @@ export function renderManualTab(state, ui) {
       <div class="lead-list mt-md">
         ${pageItems.length === 0 ? `
           <div class="empty-state-box">
+            ${renderStudioEmblem('outreach', 'lg')}
             <h3 class="empty-state-title">${query ? `No leads match "${escapeHtml(query)}"` : 'Your outreach queue is ready for its next genuine brand'}</h3>
             <p class="empty-state-desc">Run a Live Lead Hunt to discover real D2C brands automatically, or add a prospect manually above.</p>
             <div class="btn-row">
@@ -1150,10 +1163,13 @@ export function renderGlobalTab(state, ui) {
   return `
     <div class="tab-stage">
       <div class="section-head">
-        <div>
-          <span class="section-kicker">03 / AUTONOMOUS INTELLIGENCE · DIRECTIVE ${escapeHtml(dir.id || 'DIR-001')}</span>
-          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-motion-prism.jpg" data-reveal-label="03 / MOTION PRISM">Live Lead Hunter &amp; <span class="obys-italic">7 Agents</span></h2>
-          <p class="section-sub">Two-layer collective strategy brain broadcasting live directives to 7 independent execution agents — public business emails route to <strong>04 API Auto</strong> &amp; DM handles route to <strong>02 Outreach</strong>.</p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('agents', 'md')}
+          <div>
+            <span class="section-kicker">03 / AUTONOMOUS INTELLIGENCE · DIRECTIVE ${escapeHtml(dir.id || 'DIR-001')}</span>
+            <h2 class="section-title">Live Lead Hunter &amp; <span class="obys-italic">7 Agents</span></h2>
+            <p class="section-sub">Two-layer collective strategy brain broadcasting live directives to 7 independent execution agents — public business emails route to <strong>04 API Auto</strong> &amp; DM handles route to <strong>02 Outreach</strong>.</p>
+          </div>
         </div>
         <div class="btn-row">
           <span class="badge ${ui.serverIntegrations?.leadSearch?.serperConfigured ? 'badge-green' : 'badge-amber'}">
@@ -1558,10 +1574,13 @@ export function renderApiTab(state, ui) {
   return `
     <div class="tab-stage">
       <div class="section-head">
-        <div>
-          <span class="section-kicker">04 / API &amp; EMAIL AUTOMATION</span>
-          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-bg-api.jpg" data-reveal-label="04 / API AUTOMATION">Cold Email Engine &amp; <span class="obys-italic">24/7 Autopilot</span></h2>
-          <p class="section-sub">Everything for email automation stays right inside this page — Relay Setup, 1-Click Test Email, Prospect Queue, Auto-Pilot, Multi-Inbox Failover &amp; Webhooks.</p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('cashfree', 'md')}
+          <div>
+            <span class="section-kicker">04 / API &amp; EMAIL AUTOMATION</span>
+            <h2 class="section-title">Cold Email Engine &amp; <span class="obys-italic">24/7 Autopilot</span></h2>
+            <p class="section-sub">Everything for email automation stays right inside this page — Relay Setup, 1-Click Test Email, Prospect Queue, Auto-Pilot, Multi-Inbox Failover &amp; Webhooks.</p>
+          </div>
         </div>
         <div class="btn-row">
           <button type="button" class="btn btn-sm ${isLive ? 'btn-emerald' : 'btn-gold'}" data-action="toggle-app-mode">
@@ -1750,9 +1769,12 @@ export function renderApiTab(state, ui) {
         return `
       <section class="card mt-md" id="live-recipient-queue-card">
         <div class="card-header">
-          <div>
-            <h3 class="card-title">Real Prospect Email Queue (Pending: ${pendingOutbox.length} · Sent: ${sentOutbox.length}${pendingLeadEmails > 0 ? ` · +${pendingLeadEmails} Leads` : ''})</h3>
-            <span class="muted">LIVE MODE dispatches strictly to queued real business contacts — never fake demo emails.</span>
+          <div class="studio-head-cluster is-tight">
+            ${renderStudioEmblem('outreach', 'sm')}
+            <div>
+              <h3 class="card-title">Real Prospect Email Queue (Pending: ${pendingOutbox.length} · Sent: ${sentOutbox.length}${pendingLeadEmails > 0 ? ` · +${pendingLeadEmails} Leads` : ''})</h3>
+              <span class="muted">LIVE MODE dispatches strictly to queued real business contacts — never fake demo emails.</span>
+            </div>
           </div>
           <div class="btn-row">
             ${sentOutbox.length > 0 ? '<button type="button" class="btn btn-sm btn-ghost" data-action="clear-sent-recipients">Clear Sent</button>' : ''}
@@ -1789,6 +1811,7 @@ export function renderApiTab(state, ui) {
             <div class="log-list" style="max-height:240px;">
               ${obItems.length === 0 ? `
                 <div class="empty-state-box" style="padding:18px;">
+                  ${renderStudioEmblem('outreach', 'sm')}
                   <div class="muted">${outboxQuery ? `No queued contacts match "${escapeHtml(outboxQuery)}".` : 'No prospect emails queued yet. Paste real emails on the left or run a Live Hunt.'}</div>
                   ${outboxQuery ? '<button type="button" class="btn btn-sm btn-ghost" data-action="clear-search" data-target="outbox">Clear Search</button>' : '<button type="button" class="btn btn-sm btn-outline" data-tab="global">Open Lead Hunter ↗</button>'}
                 </div>
@@ -1978,8 +2001,13 @@ export function renderApiTab(state, ui) {
             </div>
 
             <div class="inbox-card">
-              <strong>Cashfree Payments Auto-Paid Sync</strong>
-              <span class="muted">HMAC-SHA256 verified · marks 50% Advance / 50% Final Paid in CRM</span>
+              <div class="studio-head-cluster is-tight">
+                ${renderStudioEmblem('cashfree', 'sm')}
+                <div>
+                  <strong>Cashfree Payments Auto-Paid Sync</strong>
+                  <div class="muted">HMAC-SHA256 verified · marks 50% Advance / 50% Final Paid in CRM</div>
+                </div>
+              </div>
               <div class="code-snippet">POST ${escapeHtml(origin)}/webhook/cashfree</div>
               <form id="form-sim-cashfree" class="form-grid" novalidate>
                 <input class="input" name="handle" value="@aaravbotanicals.in" aria-label="Client handle" />
@@ -2030,9 +2058,12 @@ export function renderCrmTab(state, ui) {
   return `
     <div class="tab-stage">
       <div class="glass-page-head">
-        <div>
-          <h2 class="glass-page-title">CRM &amp; Plans</h2>
-          <p class="glass-page-sub">Track India (₹) and Global ($) revenue separately, issue Cashfree 50% advance/final links, and export Copy-Friendly Luxury PDFs.</p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('crm', 'md')}
+          <div>
+            <h2 class="glass-page-title">CRM &amp; Plans</h2>
+            <p class="glass-page-sub">Track India (₹) and Global ($) revenue separately, issue Cashfree 50% advance/final links, and export Copy-Friendly Luxury PDFs.</p>
+          </div>
         </div>
         <div class="btn-row">
           <button type="button" class="btn btn-sm btn-outline" data-tab="plans">Manage Pricing Plans →</button>
@@ -2042,22 +2073,22 @@ export function renderCrmTab(state, ui) {
       </div>
 
       <div class="grid-4">
-        <div class="kpi-tile">
+        <div class="kpi-tile" data-tip-title="India Booked Ledger (INR)" data-tip-val="Collected ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Balance Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}">
           <div class="kpi-label">India Booked (INR)</div>
           <div class="kpi-value">${escapeHtml(formatMoney(kpis.inr.booked, 'INR'))}</div>
           <div class="kpi-note">Received ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}</div>
         </div>
-        <div class="kpi-tile">
+        <div class="kpi-tile" data-tip-title="Global Booked Ledger (USD)" data-tip-val="Collected ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · Balance Due ${escapeHtml(formatMoney(kpis.usd.pending, 'USD'))}">
           <div class="kpi-label">Global Booked (USD)</div>
           <div class="kpi-value">${escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
           <div class="kpi-note">Received ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · Due ${escapeHtml(formatMoney(kpis.usd.pending, 'USD'))}</div>
         </div>
-        <div class="kpi-tile">
+        <div class="kpi-tile" data-tip-title="Combined Booked Estimate" data-tip-val="FX Rate 1 USD = ₹${kpis.fxUsdToInr} · Collected Est. ${escapeHtml(formatMoney(kpis.combinedCollectedEstimateInr, 'INR'))}">
           <div class="kpi-label">Combined Est. (1 USD = ₹${kpis.fxUsdToInr})</div>
           <div class="kpi-value is-green">${escapeHtml(formatMoney(kpis.combinedBookedEstimateInr, 'INR'))}</div>
           <div class="kpi-note">Collected Est. ${escapeHtml(formatMoney(kpis.combinedCollectedEstimateInr, 'INR'))}</div>
         </div>
-        <div class="kpi-tile">
+        <div class="kpi-tile" data-tip-title="Primary Focus Plan Share" data-tip-val="${kpis.focusPlanSharePct}% of deals on Focus Tier · ${kpis.realClosedCount} genuine client(s)">
           <div class="kpi-label">Focus Plan Share</div>
           <div class="kpi-value is-amber">${kpis.focusPlanSharePct}%</div>
           <div class="kpi-note">${kpis.realClosedCount} genuine client(s)</div>
@@ -2083,6 +2114,7 @@ export function renderCrmTab(state, ui) {
       <div class="crm-list mt-md" id="crm-client-list">
         ${pageClients.length === 0 ? `
           <div class="empty-state-box">
+            ${renderStudioEmblem('crm', 'lg')}
             <h3 class="empty-state-title">${query ? `No clients match "${escapeHtml(query)}"` : 'No clients in CRM yet'}</h3>
             <p class="empty-state-desc">Close a prospect via <strong>Deal Won → CRM</strong> inside Manual + AI Reply, or build an instant client pack.</p>
             <div class="btn-row">
@@ -2183,10 +2215,13 @@ export function renderReelsTab(state, ui) {
   return `
     <div class="tab-stage">
       <div class="section-head">
-        <div>
-          <span class="section-kicker">06 / STANDBY GROWTH ENGINE</span>
-          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-bg-reels.jpg" data-reveal-label="06 / CINEMA ENGINE">AI Reels &amp; <span class="obys-italic">Paid Ads</span></h2>
-          <p class="section-sub">Strictly locked by default until initial revenue flows — enforces 100% unique YouTube Shorts, 14–30 day IG repeat cooldown, and ≥10% Comment-to-DM ad gating.</p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('reels', 'md')}
+          <div>
+            <span class="section-kicker">06 / STANDBY GROWTH ENGINE</span>
+            <h2 class="section-title">AI Reels &amp; <span class="obys-italic">Paid Ads</span></h2>
+            <p class="section-sub">Strictly locked by default until initial revenue flows — enforces 100% unique YouTube Shorts, 14–30 day IG repeat cooldown, and ≥10% Comment-to-DM ad gating.</p>
+          </div>
         </div>
         <span class="badge ${locked ? 'badge-red' : 'badge-green'}" id="reels-lock-badge">
           ${locked ? 'LOCKED · STANDBY' : 'APPROVED · ACTIVE'}
@@ -2288,10 +2323,13 @@ export function renderPlansTab(state, ui) {
   return `
     <div class="tab-stage">
       <div class="section-head">
-        <div>
-          <span class="section-kicker">07 / OFFER ARCHITECTURE</span>
-          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-bg-plans.jpg" data-reveal-label="07 / OFFER MATRIX">Pricing Matrix <span class="obys-italic">(${escapeHtml(cur)})</span></h2>
-          <p class="section-sub">Edit any tier name, price, or deliverables — changes sync instantly across Outreach pitches, AI Coach, CRM, PDF Generator &amp; WhatsApp Menus.</p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('plans', 'md')}
+          <div>
+            <span class="section-kicker">07 / OFFER ARCHITECTURE</span>
+            <h2 class="section-title">Pricing Matrix <span class="obys-italic">(${escapeHtml(cur)})</span></h2>
+            <p class="section-sub">Edit any tier name, price, or deliverables — changes sync instantly across Outreach pitches, AI Coach, CRM, PDF Generator &amp; WhatsApp Menus.</p>
+          </div>
         </div>
         <button type="button" class="btn btn-gold obys-magnetic" data-action="copy-pricing-menu">Copy WhatsApp Price Menu</button>
       </div>
@@ -2380,9 +2418,12 @@ export function renderAppTab(state, ui) {
   return `
     <div class="tab-stage">
       <div class="glass-page-head">
-        <div>
-          <h2 class="glass-page-title">Controls &amp; Settings</h2>
-          <p class="glass-page-sub">Live usage guardrails, Glass switches, Automatic Daily Backups, Drag-and-Drop Layout, and Server-Only API Vault.</p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('settings', 'md')}
+          <div>
+            <h2 class="glass-page-title">Controls &amp; Settings</h2>
+            <p class="glass-page-sub">Live usage guardrails, Glass switches, Automatic Daily Backups, Drag-and-Drop Layout, and Server-Only API Vault.</p>
+          </div>
         </div>
         <div class="btn-row">
           <button type="button" class="btn btn-sm btn-outline" id="btn-app-install-guide" data-action="open-install-modal">Install App ↓</button>
@@ -2392,7 +2433,7 @@ export function renderAppTab(state, ui) {
 
       <!-- WIDE ANIMATED HORIZONTAL PROGRESS BARS (Exact V2 Controls Spec) -->
       <section class="wide-progress-grid" aria-label="Operational Guardrails">
-        <article class="wide-progress-card">
+        <article class="wide-progress-card" data-tip-title="Daily Safe Email Cap" data-tip-val="${totalSent} of ${totalCap} sent (${emailPct}%) across ${inboxes.length} inbox(es)">
           <div class="wide-progress-head">
             <span class="wide-progress-title">Daily Safe Email Cap</span>
             <span class="wide-progress-metric">${totalSent} / ${totalCap} (${emailPct}%)</span>
@@ -2403,7 +2444,7 @@ export function renderAppTab(state, ui) {
           <span class="muted">${inboxes.length} inbox(es) · Auto-Failover switches instantly on cap hit</span>
         </article>
 
-        <article class="wide-progress-card">
+        <article class="wide-progress-card" data-tip-title="Monthly AI Reels Budget Gate" data-tip-val="${rg.approved ? `Unlocked · ₹${reelsBudget.toLocaleString('en-IN')}/mo cap` : 'Locked Standby — zero ad spend until approved'}">
           <div class="wide-progress-head">
             <span class="wide-progress-title">Monthly AI Reels Budget Gate</span>
             <span class="wide-progress-metric">${rg.approved ? `₹${reelsBudget.toLocaleString('en-IN')}/mo` : 'LOCKED STANDBY'}</span>
@@ -2414,7 +2455,7 @@ export function renderAppTab(state, ui) {
           <span class="muted">${rg.approved ? 'Approved for YT Shorts & IG Cooldown posting' : 'Standby until approved inside AI Reels & Ads'}</span>
         </article>
 
-        <article class="wide-progress-card">
+        <article class="wide-progress-card" data-tip-title="10-Client Weekly Sprint" data-tip-val="${kpis.realClosedCount} genuine deal(s) closed toward ${sprintGoal} weekly target (${sprintPct}%)">
           <div class="wide-progress-head">
             <span class="wide-progress-title">10-Client Weekly Sprint</span>
             <span class="wide-progress-metric">${kpis.realClosedCount} / ${sprintGoal} (${sprintPct}%)</span>

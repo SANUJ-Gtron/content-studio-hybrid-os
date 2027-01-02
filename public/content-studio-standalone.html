@@ -2733,33 +2733,660 @@ body.light-glass .chart-svg line { stroke: rgba(15, 23, 42, 0.12); }
   body.glass-v2-shell .toggle-pill { min-height: 44px; }
 }
 
+/* ============================================================================
+   12. ULTRA-PREMIUM OBSIDIAN LIQUID GLASS V3.1 (SPECULAR GLASSMORPHISM,
+       AUTONOMOUS 3D BACKDROP, PROCEDURAL STUDIO EMBLEMS & SPRING HOVER POP-UP)
+   ============================================================================ */
+:root {
+  --liquid-glass-surface: linear-gradient(135deg, rgba(255, 255, 255, 0.085) 0%, rgba(14, 19, 28, 0.62) 100%);
+  --liquid-glass-card: linear-gradient(140deg, rgba(255, 255, 255, 0.078) 0%, rgba(14, 19, 28, 0.56) 100%);
+  --liquid-glass-card-hover: linear-gradient(140deg, rgba(255, 255, 255, 0.125) 0%, rgba(18, 25, 38, 0.68) 100%);
+  --liquid-specular-border: rgba(255, 255, 255, 0.16);
+  --liquid-specular-inset: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 1px 0 0 rgba(255, 255, 255, 0.08);
+  --liquid-elevation: 0 24px 64px rgba(0, 0, 0, 0.50);
+  --liquid-hover-border: rgba(245, 208, 97, 0.50);
+  --liquid-hover-glow: rgba(212, 175, 55, 0.20);
+  --liquid-spring: 260ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Procedural Dusk Mountain & Lake Theme Variables (Amber Default) */
+  --dusk-sky-top: #07101E;
+  --dusk-sky-mid: #11233A;
+  --dusk-sky-bot: #091321;
+  --dusk-halo-core: rgba(245, 208, 97, 0.30);
+  --dusk-halo-mid: rgba(56, 112, 174, 0.24);
+  --dusk-ridge-far: #1B304D;
+  --dusk-ridge-far-bot: #0D1A2D;
+  --dusk-ridge-mid: #101E33;
+  --dusk-ridge-mid-bot: #08101C;
+  --dusk-ridge-near: #09101C;
+  --dusk-ridge-near-bot: #05080E;
+  --dusk-lake-top: #152B44;
+  --dusk-lake-mid: #0A1524;
+  --dusk-lake-bot: #05080E;
+  --dusk-mist: rgba(164, 202, 240, 0.20);
+}
+
+/* Theme-Synchronized Hover Glows + Dusk Mountain Palettes */
+body.theme-amber {
+  --liquid-hover-border: rgba(245, 208, 97, 0.50);
+  --liquid-hover-glow: rgba(212, 175, 55, 0.20);
+  --dusk-halo-core: rgba(245, 208, 97, 0.30);
+  --dusk-halo-mid: rgba(52, 118, 168, 0.24);
+}
+
+body.theme-obsidian {
+  --liquid-hover-border: rgba(96, 165, 250, 0.50);
+  --liquid-hover-glow: rgba(59, 130, 246, 0.24);
+  --dusk-sky-top: #060D20;
+  --dusk-sky-mid: #11224A;
+  --dusk-halo-core: rgba(96, 165, 250, 0.34);
+  --dusk-halo-mid: rgba(79, 70, 229, 0.24);
+  --dusk-ridge-far: #1A2F5C;
+  --dusk-lake-top: #132852;
+}
+
+body.theme-graphite {
+  --liquid-hover-border: rgba(228, 228, 231, 0.48);
+  --liquid-hover-glow: rgba(228, 228, 231, 0.16);
+  --dusk-sky-top: #0B0D12;
+  --dusk-sky-mid: #1B202A;
+  --dusk-halo-core: rgba(228, 228, 231, 0.26);
+  --dusk-halo-mid: rgba(113, 128, 150, 0.20);
+  --dusk-ridge-far: #272E3B;
+  --dusk-ridge-mid: #181D26;
+  --dusk-lake-top: #1E2430;
+}
+
+body.theme-aurora {
+  --liquid-hover-border: rgba(45, 212, 191, 0.52);
+  --liquid-hover-glow: rgba(20, 184, 166, 0.22);
+  --dusk-sky-top: #051618;
+  --dusk-sky-mid: #0C2E31;
+  --dusk-halo-core: rgba(45, 212, 191, 0.32);
+  --dusk-halo-mid: rgba(16, 185, 129, 0.22);
+  --dusk-ridge-far: #133B3F;
+  --dusk-ridge-mid: #0B2529;
+  --dusk-lake-top: #0E3438;
+}
+
+/* Crisp Light Liquid Glass (Night mode OFF — >=7:1 AAA Dark Ink Contrast) */
+body.light-glass {
+  --liquid-glass-surface: linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(248, 250, 252, 0.80) 100%);
+  --liquid-glass-card: linear-gradient(140deg, rgba(255, 255, 255, 0.84) 0%, rgba(241, 246, 252, 0.72) 100%);
+  --liquid-glass-card-hover: linear-gradient(140deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.90) 100%);
+  --liquid-specular-border: rgba(15, 23, 42, 0.14);
+  --liquid-specular-inset: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 1px 0 0 rgba(255, 255, 255, 0.72);
+  --liquid-elevation: 0 22px 54px rgba(15, 23, 42, 0.14);
+  --liquid-hover-border: rgba(154, 107, 18, 0.48);
+  --liquid-hover-glow: rgba(154, 107, 18, 0.16);
+
+  /* Alpine Morning Mist & Sunlit Lake Palette */
+  --dusk-sky-top: #BFD6EE;
+  --dusk-sky-mid: #DCEAF8;
+  --dusk-sky-bot: #CFE1F3;
+  --dusk-halo-core: rgba(253, 224, 148, 0.56);
+  --dusk-halo-mid: rgba(147, 197, 253, 0.42);
+  --dusk-ridge-far: #9CB6D4;
+  --dusk-ridge-far-bot: #B4C9E0;
+  --dusk-ridge-mid: #7F9DBE;
+  --dusk-ridge-mid-bot: #9DB5D0;
+  --dusk-ridge-near: #6583A6;
+  --dusk-ridge-near-bot: #7B98B8;
+  --dusk-lake-top: #B8CFE6;
+  --dusk-lake-mid: #CEDFEF;
+  --dusk-lake-bot: #D9E6F4;
+  --dusk-mist: rgba(255, 255, 255, 0.65);
+}
+
+body.light-glass.theme-obsidian {
+  --liquid-hover-border: rgba(29, 78, 216, 0.46);
+  --liquid-hover-glow: rgba(37, 99, 235, 0.16);
+}
+body.light-glass.theme-graphite {
+  --liquid-hover-border: rgba(30, 41, 59, 0.42);
+  --liquid-hover-glow: rgba(30, 41, 59, 0.12);
+}
+body.light-glass.theme-aurora {
+  --liquid-hover-border: rgba(15, 118, 110, 0.48);
+  --liquid-hover-glow: rgba(15, 118, 110, 0.16);
+}
+
+/* Safe Horizontal Clipping on Viewport Without Clipping Card Hover Lifts */
+html, body.liquid-glass-v3 {
+  overflow-x: clip;
+}
+
+/* LAYER 1: Procedural Obsidian Dusk Mountain & Lake Horizon Panorama */
+.dusk-mountain-panorama {
+  position: absolute;
+  inset: -4%;
+  z-index: 1;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0) scale(1.045);
+  transition: opacity 0.4s ease;
+  will-change: transform;
+}
+
+.dusk-mountain-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.dusk-stars {
+  animation: duskStarPulse 7s ease-in-out infinite alternate;
+}
+
+body.light-glass .dusk-stars {
+  opacity: 0;
+}
+
+@keyframes duskStarPulse {
+  from { opacity: 0.32; }
+  to { opacity: 0.66; }
+}
+
+/* LAYER 2: Real-Time 60fps 3D Perspective Liquid-Flow & Luminous Bokeh Canvas */
+.liquid-3d-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  display: block;
+  pointer-events: none;
+}
+
+body.liquid-glass-v3 .glass-lake-horizon {
+  z-index: 3;
+  background:
+    radial-gradient(ellipse 85% 55% at 50% 0%, transparent 0%, rgba(5, 9, 16, 0.22) 100%),
+    linear-gradient(180deg, rgba(6, 10, 18, 0.08) 0%, rgba(8, 14, 24, 0.16) 56%, rgba(4, 7, 13, 0.46) 100%);
+}
+
+body.liquid-glass-v3.light-glass .glass-lake-horizon {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(226, 232, 240, 0.16) 60%, rgba(203, 213, 225, 0.30) 100%);
+}
+
+/* LAYER 3: Interactive Cursor Ambient Spotlight (Refracting Through Glass) */
+body.liquid-glass-v3 .obys-ambient-stage {
+  z-index: 4;
+  opacity: 1;
+  filter: none;
+  background: transparent;
+}
+
+body.liquid-glass-v3 .obys-cursor-glow {
+  width: 580px;
+  height: 580px;
+  margin-left: -290px;
+  margin-top: -290px;
+  background: radial-gradient(circle, var(--glass-accent-soft) 0%, rgba(255, 255, 255, 0.05) 34%, transparent 70%);
+}
+
+/* ============================================================================
+   TRUE SPECULAR LIQUID GLASS SURFACES (Sidebar, Workspace, Cards, Modals, Dock)
+   ============================================================================ */
+body.liquid-glass-v3 .glass-sidebar,
+body.liquid-glass-v3 .glass-workspace {
+  background: var(--liquid-glass-surface);
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  border: 1px solid var(--liquid-specular-border);
+  box-shadow: var(--liquid-elevation), var(--liquid-specular-inset);
+}
+
+/* CRITICAL: Allow hover-lifted cards to pop cleanly above grid boundaries with ZERO clipping */
+body.liquid-glass-v3 .glass-workspace {
+  overflow: visible;
+}
+
+body.liquid-glass-v3 .workspace-topbar {
+  border-radius: 20px 20px 0 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.01) 100%);
+}
+
+body.liquid-glass-v3 .main-content {
+  padding: 24px 28px 142px;
+  overflow: visible;
+}
+
+body.liquid-glass-v3 .tab-stage,
+body.liquid-glass-v3 .grid-2,
+body.liquid-glass-v3 .grid-3,
+body.liquid-glass-v3 .grid-4,
+body.liquid-glass-v3 .glass-split-8-4,
+body.liquid-glass-v3 .health-monitors-strip,
+body.liquid-glass-v3 .wide-progress-grid,
+body.liquid-glass-v3 .dashboard-grid,
+body.liquid-glass-v3 .lead-list,
+body.liquid-glass-v3 .crm-list,
+body.liquid-glass-v3 .quickstart-steps,
+body.liquid-glass-v3 .sidebar-nav {
+  overflow: visible;
+}
+
+/* Silky 180ms Upward Fade on Tab Switch */
+@keyframes liquidTabEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+body.liquid-glass-v3 .tab-stage.is-tab-entering {
+  animation: liquidTabEnter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Specular Liquid Glass Cards, KPI Tiles, Rows, Modals & Floating Command Bar */
+body.liquid-glass-v3 .card,
+body.liquid-glass-v3 .kpi-tile,
+body.liquid-glass-v3 .plan-card,
+body.liquid-glass-v3 .lead-card,
+body.liquid-glass-v3 .crm-row-card,
+body.liquid-glass-v3 .health-monitor-card,
+body.liquid-glass-v3 .wide-progress-card,
+body.liquid-glass-v3 .accordion-card,
+body.liquid-glass-v3 .quickstart-bar,
+body.liquid-glass-v3 .inbox-card,
+body.liquid-glass-v3 .empty-state-box {
+  position: relative;
+  background: var(--liquid-glass-card);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid var(--liquid-specular-border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.30), var(--liquid-specular-inset);
+  transition: transform var(--liquid-spring), box-shadow 260ms ease, border-color 260ms ease, background 260ms ease;
+  will-change: transform;
+}
+
+body.liquid-glass-v3.light-glass .card,
+body.liquid-glass-v3.light-glass .kpi-tile,
+body.liquid-glass-v3.light-glass .plan-card,
+body.liquid-glass-v3.light-glass .lead-card,
+body.liquid-glass-v3.light-glass .crm-row-card,
+body.liquid-glass-v3.light-glass .health-monitor-card,
+body.liquid-glass-v3.light-glass .wide-progress-card,
+body.liquid-glass-v3.light-glass .accordion-card,
+body.liquid-glass-v3.light-glass .quickstart-bar,
+body.liquid-glass-v3.light-glass .inbox-card {
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08), var(--liquid-specular-inset);
+}
+
+body.liquid-glass-v3 .modal-panel,
+body.liquid-glass-v3 .ai-command-bar,
+body.liquid-glass-v3 .ai-cmd-drawer {
+  background: var(--liquid-glass-surface);
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  border: 1px solid var(--liquid-specular-border);
+  box-shadow: var(--liquid-elevation), var(--liquid-specular-inset);
+}
+
+/* Subtle Diagonal Glass Specular Sheen Layer (Clipped strictly to card's own radius) */
+body.liquid-glass-v3 .kpi-tile::after,
+body.liquid-glass-v3 .health-monitor-card::after,
+body.liquid-glass-v3 .wide-progress-card::after,
+body.liquid-glass-v3 .plan-card::after,
+body.liquid-glass-v3 .lead-card::after,
+body.liquid-glass-v3 .crm-row-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.14) 48%,
+    rgba(255, 255, 255, 0.03) 56%,
+    transparent 74%
+  );
+  background-size: 240% 100%;
+  background-position: 140% 0;
+  opacity: 0;
+  transition: opacity 260ms ease, background-position 540ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* TACTILE SPRING HOVER POP-UP & 3D LIFT ON EVERY INTERACTIVE ELEMENT */
+@media (hover: hover) {
+  body.liquid-glass-v3 .kpi-tile:hover,
+  body.liquid-glass-v3 .health-monitor-card:hover,
+  body.liquid-glass-v3 .wide-progress-card:hover,
+  body.liquid-glass-v3 .plan-card:hover,
+  body.liquid-glass-v3 .lead-card:hover,
+  body.liquid-glass-v3 .crm-row-card:hover,
+  body.liquid-glass-v3 .inbox-card:hover,
+  body.liquid-glass-v3 .card:hover,
+  body.liquid-glass-v3 .quickstart-bar:hover,
+  body.liquid-glass-v3 .accordion-card:hover {
+    transform: translate3d(0, -6px, 0) scale(1.018);
+    z-index: 10;
+    background: var(--liquid-glass-card-hover);
+    border-color: var(--liquid-hover-border);
+    box-shadow:
+      0 22px 48px rgba(0, 0, 0, 0.55),
+      0 0 24px var(--liquid-hover-glow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+
+  body.liquid-glass-v3.light-glass .kpi-tile:hover,
+  body.liquid-glass-v3.light-glass .health-monitor-card:hover,
+  body.liquid-glass-v3.light-glass .wide-progress-card:hover,
+  body.liquid-glass-v3.light-glass .plan-card:hover,
+  body.liquid-glass-v3.light-glass .lead-card:hover,
+  body.liquid-glass-v3.light-glass .crm-row-card:hover,
+  body.liquid-glass-v3.light-glass .inbox-card:hover,
+  body.liquid-glass-v3.light-glass .card:hover {
+    box-shadow:
+      0 20px 44px rgba(15, 23, 42, 0.16),
+      0 0 22px var(--liquid-hover-glow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  }
+
+  body.liquid-glass-v3 .kpi-tile:hover::after,
+  body.liquid-glass-v3 .health-monitor-card:hover::after,
+  body.liquid-glass-v3 .wide-progress-card:hover::after,
+  body.liquid-glass-v3 .plan-card:hover::after,
+  body.liquid-glass-v3 .lead-card:hover::after,
+  body.liquid-glass-v3 .crm-row-card:hover::after {
+    opacity: 1;
+    background-position: -40% 0;
+  }
+
+  /* Tactile Lift on Sidebar Nav Pills, Filter Pills, Quick-Start Steps & Buttons */
+  body.liquid-glass-v3 .sidebar-nav-item:hover {
+    transform: translate3d(4px, -2px, 0) scale(1.018);
+    z-index: 6;
+    border-color: var(--liquid-hover-border);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.36), 0 0 16px var(--liquid-hover-glow);
+  }
+
+  body.liquid-glass-v3 .market-pill:hover,
+  body.liquid-glass-v3 .accent-chip:hover,
+  body.liquid-glass-v3 .glass-filter-pill:hover,
+  body.liquid-glass-v3 .qs-step-btn:hover,
+  body.liquid-glass-v3 .btn:not(:disabled):hover,
+  body.liquid-glass-v3 .mode-pill:hover {
+    transform: translate3d(0, -3px, 0) scale(1.018);
+    z-index: 6;
+    border-color: var(--liquid-hover-border);
+    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.34), 0 0 18px var(--liquid-hover-glow);
+  }
+
+  body.liquid-glass-v3 .split-bar-row:hover {
+    transform: translate3d(3px, 0, 0);
+  }
+}
+
+body.liquid-glass-v3 .sidebar-nav-item,
+body.liquid-glass-v3 .market-pill,
+body.liquid-glass-v3 .accent-chip,
+body.liquid-glass-v3 .glass-filter-pill,
+body.liquid-glass-v3 .qs-step-btn,
+body.liquid-glass-v3 .btn,
+body.liquid-glass-v3 .mode-pill,
+body.liquid-glass-v3 .split-bar-row {
+  position: relative;
+  transition: transform var(--liquid-spring), box-shadow 260ms ease, border-color 260ms ease, background 260ms ease, color 220ms ease;
+}
+
+/* Bespoke Procedural 3D Metallic-Glass SVG Studio Emblems */
+.studio-head-cluster {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.studio-head-cluster.is-tight {
+  gap: 11px;
+}
+
+.studio-emblem-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 15px;
+  padding: 5px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.12) 0%, rgba(14, 19, 28, 0.56) 100%);
+  border: 1px solid var(--liquid-specular-border);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38), 0 0 18px var(--liquid-hover-glow), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: transform var(--liquid-spring), box-shadow 260ms ease, border-color 260ms ease;
+}
+
+body.light-glass .studio-emblem-badge {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(226, 236, 248, 0.78) 100%);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+}
+
+.studio-emblem-badge.is-sm { border-radius: 12px; padding: 4px; }
+.studio-emblem-badge.is-lg { border-radius: 18px; padding: 8px; }
+
+.studio-emblem-svg {
+  display: block;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.32));
+}
+
+@media (hover: hover) {
+  .studio-head-cluster:hover .studio-emblem-badge,
+  .empty-state-box:hover .studio-emblem-badge {
+    transform: translate3d(0, -3px, 0) scale(1.06);
+    border-color: var(--liquid-hover-border);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.44), 0 0 24px var(--liquid-hover-glow), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  }
+}
+
+/* Floating Liquid-Glass Hover Popover (GPU transform positioning, zero reflow) */
+body.liquid-glass-v3 .glass-chart-tooltip {
+  top: 0;
+  left: 0;
+  max-width: 340px;
+  white-space: normal;
+  padding: 10px 14px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.11) 0%, rgba(11, 16, 26, 0.88) 100%);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid var(--liquid-hover-border);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.56), 0 0 22px var(--liquid-hover-glow), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  will-change: transform;
+}
+
+body.liquid-glass-v3.light-glass .glass-chart-tooltip {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(241, 246, 252, 0.92) 100%);
+  color: #0F172A;
+  border-color: var(--liquid-hover-border);
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+}
+
+.glass-tip-head {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--glass-accent);
+  margin-bottom: 3px;
+}
+
+.glass-tip-body {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+/* Crisp AAA >=7:1 Contrast Polish for Light Liquid Glass (Night mode OFF) */
+body.liquid-glass-v3.light-glass .sidebar-nav-item,
+body.liquid-glass-v3.light-glass .market-pill,
+body.liquid-glass-v3.light-glass .accent-chip,
+body.liquid-glass-v3.light-glass .glass-filter-pill,
+body.liquid-glass-v3.light-glass .night-mode-label,
+body.liquid-glass-v3.light-glass .sidebar-section-label,
+body.liquid-glass-v3.light-glass .brand-subtitle,
+body.liquid-glass-v3.light-glass .btn-outline,
+body.liquid-glass-v3.light-glass .btn-ghost {
+  color: #1E293B;
+}
+
+body.liquid-glass-v3.light-glass .sidebar-nav-item.is-active,
+body.liquid-glass-v3.light-glass .market-pill.is-active,
+body.liquid-glass-v3.light-glass .accent-chip.is-active,
+body.liquid-glass-v3.light-glass .glass-filter-pill.is-active {
+  color: #0F172A;
+  background: rgba(15, 23, 42, 0.085);
+  border-color: var(--glass-accent-border);
+  font-weight: 600;
+}
+
+body.liquid-glass-v3.light-glass .hot-lead-banner strong,
+body.liquid-glass-v3.light-glass .hot-lead-banner .card-header strong {
+  color: #0F172A !important;
+}
+
+body.liquid-glass-v3.light-glass .badge {
+  color: #1E293B;
+}
+
+@media (max-width: 720px) {
+  body.liquid-glass-v3 .main-content {
+    padding: 16px 14px 190px;
+  }
+  .studio-head-cluster {
+    gap: 10px;
+  }
+  .hot-lead-banner .badge {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.35;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dusk-stars,
+  body.liquid-glass-v3 .tab-stage.is-tab-entering {
+    animation: none !important;
+  }
+  body.liquid-glass-v3 .kpi-tile:hover,
+  body.liquid-glass-v3 .card:hover,
+  body.liquid-glass-v3 .lead-card:hover,
+  body.liquid-glass-v3 .plan-card:hover,
+  body.liquid-glass-v3 .health-monitor-card:hover,
+  body.liquid-glass-v3 .sidebar-nav-item:hover {
+    transform: none !important;
+  }
+}
+
+
+
 
 
 </style>
 </head>
-<body class="accent-normal density-spacious theme-amber glass-v2-shell">
-  <!-- Full-Viewport Atmospheric Dark Lake / Dusk Blurred Gradient Mesh Backdrop -->
+<body class="accent-normal density-spacious theme-amber glass-v2-shell liquid-glass-v3">
+  <!-- 3-LAYER AUTONOMOUS 3D LIQUID-GLASS & ATMOSPHERIC BACKDROP (100% Self-Generated in Code — Zero User Assets) -->
   <div class="glass-atmosphere" id="glass-backdrop" aria-hidden="true">
+    <!-- Atmospheric color orbs driven smoothly by active theme -->
     <div class="glass-mesh-orb orb-1"></div>
     <div class="glass-mesh-orb orb-2"></div>
     <div class="glass-mesh-orb orb-3"></div>
+
+    <!-- LAYER 1: Procedural Obsidian Dusk Mountain & Reflective Lake Horizon Panorama (Inline High-Detail SVG) -->
+    <div class="dusk-mountain-panorama" id="dusk-mountain-panorama">
+      <svg class="dusk-mountain-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="dusk-moon-glow" cx="56%" cy="32%" r="44%">
+            <stop offset="0%" stop-color="var(--dusk-halo-core, rgba(236,208,111,0.30))"/>
+            <stop offset="38%" stop-color="var(--dusk-halo-mid, rgba(56,112,174,0.24))"/>
+            <stop offset="100%" stop-color="rgba(7,11,18,0)"/>
+          </radialGradient>
+          <linearGradient id="dusk-sky-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--dusk-sky-top, #0A1424)"/>
+            <stop offset="56%" stop-color="var(--dusk-sky-mid, #12243B)"/>
+            <stop offset="100%" stop-color="var(--dusk-sky-bot, #080E18)"/>
+          </linearGradient>
+          <linearGradient id="ridge-far" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--dusk-ridge-far, #1B304D)" stop-opacity="0.82"/>
+            <stop offset="100%" stop-color="var(--dusk-ridge-far-bot, #0E1B2E)" stop-opacity="0.95"/>
+          </linearGradient>
+          <linearGradient id="ridge-mid" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--dusk-ridge-mid, #111F33)" stop-opacity="0.92"/>
+            <stop offset="100%" stop-color="var(--dusk-ridge-mid-bot, #09111E)" stop-opacity="0.98"/>
+          </linearGradient>
+          <linearGradient id="ridge-near" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--dusk-ridge-near, #0A111D)"/>
+            <stop offset="100%" stop-color="var(--dusk-ridge-near-bot, #06090F)"/>
+          </linearGradient>
+          <linearGradient id="lake-surface" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--dusk-lake-top, #162B45)" stop-opacity="0.86"/>
+            <stop offset="35%" stop-color="var(--dusk-lake-mid, #0B1626)" stop-opacity="0.94"/>
+            <stop offset="100%" stop-color="var(--dusk-lake-bot, #05080E)" stop-opacity="0.99"/>
+          </linearGradient>
+          <linearGradient id="mist-band" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--dusk-mist, rgba(164,202,240,0.20))"/>
+            <stop offset="100%" stop-color="rgba(8,14,24,0)"/>
+          </linearGradient>
+          <linearGradient id="lake-moon-reflect" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--dusk-halo-core, rgba(236,208,111,0.32))"/>
+            <stop offset="55%" stop-color="var(--dusk-halo-mid, rgba(56,112,174,0.14))"/>
+            <stop offset="100%" stop-color="rgba(0,0,0,0)"/>
+          </linearGradient>
+        </defs>
+
+        <!-- Dusk Sky & Moonlit Halo -->
+        <rect width="1600" height="900" fill="url(#dusk-sky-grad)"/>
+        <ellipse cx="900" cy="300" rx="680" ry="340" fill="url(#dusk-moon-glow)"/>
+
+        <!-- Subtle Alpine Twilight Starlight -->
+        <g class="dusk-stars" fill="#FFFFFF" opacity="0.48">
+          <circle cx="180" cy="110" r="1.1"/><circle cx="340" cy="78" r="0.9"/><circle cx="520" cy="140" r="1.2"/>
+          <circle cx="690" cy="64" r="0.8"/><circle cx="840" cy="126" r="1.3"/><circle cx="1040" cy="88" r="1.0"/>
+          <circle cx="1220" cy="138" r="1.4"/><circle cx="1390" cy="96" r="0.9"/><circle cx="1480" cy="165" r="1.1"/>
+          <circle cx="265" cy="195" r="0.8"/><circle cx="1135" cy="192" r="0.9"/><circle cx="610" cy="210" r="1.0"/>
+        </g>
+
+        <!-- Far Misty Mountain Range -->
+        <path class="mountain-ridge ridge-far" d="M-40 612 L145 456 L280 512 L460 368 L628 486 L790 344 L968 474 L1140 326 L1315 462 L1468 386 L1640 532 L1640 640 L-40 640 Z" fill="url(#ridge-far)"/>
+
+        <!-- Atmospheric Alpine Valley Mist -->
+        <rect x="0" y="470" width="1600" height="175" fill="url(#mist-band)" opacity="0.65"/>
+
+        <!-- Mid Obsidian Crags -->
+        <path class="mountain-ridge ridge-mid" d="M-40 616 L118 524 L256 566 L392 438 L552 544 L732 414 L886 530 L1052 442 L1238 552 L1412 430 L1640 568 L1640 642 L-40 642 Z" fill="url(#ridge-mid)"/>
+
+        <!-- Near Dark Silhouetted Peaks -->
+        <path class="mountain-ridge ridge-near" d="M-40 618 L185 510 L355 594 L590 546 L760 604 L995 538 L1210 598 L1435 496 L1640 590 L1640 624 L-40 624 Z" fill="url(#ridge-near)"/>
+
+        <!-- Reflective Dusk Lake Horizon -->
+        <rect x="0" y="612" width="1600" height="288" fill="url(#lake-surface)"/>
+
+        <!-- Inverted Soft Mountain Reflection on Lake Water -->
+        <path d="M-40 614 L185 718 L355 640 L590 688 L760 632 L995 696 L1210 638 L1435 734 L1640 642 L1640 614 Z" fill="url(#ridge-near)" opacity="0.34"/>
+        <ellipse cx="900" cy="656" rx="420" ry="125" fill="url(#lake-moon-reflect)" opacity="0.68"/>
+        <line x1="0" y1="613" x2="1600" y2="613" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+      </svg>
+    </div>
+
+    <!-- LAYER 2: Real-Time 60fps 3D Perspective Liquid-Flow Ribbons & Luminous 3D Bokeh Particles -->
+    <canvas class="liquid-3d-canvas" id="liquid-3d-canvas" aria-hidden="true"></canvas>
+
+    <!-- Atmospheric depth glaze + LAYER 3: Interactive Cursor Ambient Spotlight -->
     <div class="glass-lake-horizon"></div>
-    <!-- Subtle ambient photo layer softly refracted behind the mesh -->
     <div class="obys-ambient-stage" id="obys-ambient-stage">
-      <div class="obys-bg-layer is-active" id="obys-bg-layer-a" style="background-image:url('/images/obys-hero-studio.jpg');"></div>
-      <div class="obys-bg-layer" id="obys-bg-layer-b"></div>
-      <div class="obys-bg-veil"></div>
       <div class="obys-cursor-glow" id="obys-cursor-glow"></div>
     </div>
   </div>
 
-  <!-- Optional Desktop Fine-Pointer Reveal Preview (Lazy Loaded) -->
+  <!-- Optional Desktop Fine-Pointer Reveal Preview (100% Procedural Inline SVG Data-URI — Zero External Requests) -->
   <div class="obys-cursor-reveal" id="obys-cursor-reveal" aria-hidden="true">
-    <img class="obys-cursor-reveal-img" id="obys-cursor-reveal-img" src="/images/obys-hero-studio.jpg" alt="" loading="lazy" decoding="async" />
+    <img class="obys-cursor-reveal-img" id="obys-cursor-reveal-img" src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20200%22%3E%3Crect%20width%3D%22320%22%20height%3D%22200%22%20rx%3D%2216%22%20fill%3D%22%230E1522%22%2F%3E%3Cpolygon%20points%3D%22160%2C38%20214%2C80%20194%2C146%20126%2C146%20106%2C80%22%20fill%3D%22rgba(236%2C208%2C111%2C0.18)%22%20stroke%3D%22%23ECD06F%22%20stroke-width%3D%222%22%2F%3E%3C%2Fsvg%3E" alt="" loading="lazy" decoding="async" />
     <span class="obys-cursor-reveal-tag" id="obys-cursor-reveal-tag">01 / OVERVIEW</span>
   </div>
 
-  <!-- Interactive Floating Glass Chart Tooltip -->
+  <!-- Interactive Floating Glass Chart & KPI Hover Popover -->
   <div class="glass-chart-tooltip" id="glass-chart-tooltip" role="tooltip" hidden></div>
 
   <!-- Two-Panel Floating Frosted-Glass Application Shell -->
@@ -4324,6 +4951,680 @@ function runLocalMasterAgentCommand(rawCommand, state) {
 
 
 /* ============================================================================
+   Content Studio — Bespoke Procedural 3D Metallic-Glass SVG Micro-Illustrations
+   - 100% self-generated vector artwork (zero external images or placeholders)
+   - Uses active theme variables (--glass-accent, --gold-bright) + specular
+     faceted glass bevels for rich editorial agency depth across all cards &
+     empty states
+   ============================================================================ */
+
+let studioSvgUid = 0;
+
+function nextUid(prefix) {
+  studioSvgUid = (studioSvgUid + 1) % 99999;
+  return `${prefix}-${studioSvgUid}`;
+}
+
+/**
+ * Generates an inline self-contained data-URI preview emblem (zero network calls)
+ * for cursor/badge previews when an <img> tag is present.
+ */
+const PROCEDURAL_STUDIO_EMBLEM_DATA_URI =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">' +
+      '<defs>' +
+        '<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">' +
+          '<stop offset="0%" stop-color="#111C2D"/>' +
+          '<stop offset="55%" stop-color="#0B111C"/>' +
+          '<stop offset="100%" stop-color="#182233"/>' +
+        '</linearGradient>' +
+        '<linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+          '<stop offset="0%" stop-color="#FFF2B8"/>' +
+          '<stop offset="50%" stop-color="#ECD06F"/>' +
+          '<stop offset="100%" stop-color="#9A7018"/>' +
+        '</linearGradient>' +
+      '</defs>' +
+      '<rect width="320" height="200" rx="16" fill="url(#bg)"/>' +
+      '<path d="M0 148 Q80 112 160 132 T320 118 L320 200 L0 200 Z" fill="rgba(236,208,111,0.12)"/>' +
+      '<polygon points="160,34 218,74 196,144 124,144 102,74" fill="rgba(255,255,255,0.06)" stroke="url(#g)" stroke-width="2"/>' +
+      '<polygon points="160,52 194,84 160,132 126,84" fill="url(#g)" opacity="0.9"/>' +
+      '<circle cx="160" cy="84" r="7" fill="#0E1420"/>' +
+    '</svg>'
+  );
+
+/**
+ * Renders a crisp 3D metallic-glass SVG micro-illustration inside a luminous
+ * liquid-glass medallion badge.
+ * @param {'analytics'|'revenue'|'outreach'|'agents'|'cashfree'|'crm'|'plans'|'reels'|'settings'} kind
+ * @param {'sm'|'md'|'lg'} [size='md']
+ */
+function renderStudioEmblem(kind = 'analytics', size = 'md') {
+  const id = nextUid(`em-${kind}`);
+  const px = size === 'lg' ? 58 : size === 'sm' ? 36 : 46;
+  const cls = `studio-emblem-badge is-${size} is-kind-${kind}`;
+
+  const sharedDefs = `
+    <defs>
+      <linearGradient id="${id}-accent" x1="8%" y1="6%" x2="92%" y2="94%">
+        <stop offset="0%" stop-color="#FFF5CE" stop-opacity="0.98"/>
+        <stop offset="48%" stop-color="var(--glass-accent, #ECD06F)" stop-opacity="0.95"/>
+        <stop offset="100%" stop-color="var(--gold, #9E7316)" stop-opacity="0.78"/>
+      </linearGradient>
+      <linearGradient id="${id}-glass" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.30"/>
+        <stop offset="52%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+        <stop offset="100%" stop-color="#0B1220" stop-opacity="0.34"/>
+      </linearGradient>
+      <radialGradient id="${id}-glow" cx="35%" cy="28%" r="68%">
+        <stop offset="0%" stop-color="var(--glass-accent, #ECD06F)" stop-opacity="0.40"/>
+        <stop offset="100%" stop-color="var(--glass-accent, #ECD06F)" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#${id}-glow)"/>
+  `;
+
+  let body = '';
+  switch (kind) {
+    case 'revenue':
+      // 3D Metallic-Glass Stacked Columns + Luminous Coin Crown
+      body = `
+        <rect x="11" y="34" width="10" height="19" rx="3.5" fill="url(#${id}-glass)" stroke="rgba(255,255,255,0.28)" stroke-width="1.2"/>
+        <rect x="26" y="23" width="11" height="30" rx="3.5" fill="url(#${id}-glass)" stroke="url(#${id}-accent)" stroke-width="1.35"/>
+        <rect x="42" y="13" width="11" height="40" rx="3.5" fill="url(#${id}-accent)" opacity="0.92"/>
+        <path d="M13 26 L28 17 L47 9" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" opacity="0.82"/>
+        <circle cx="47" cy="9" r="3" fill="#FFF7D6"/>
+        <line x1="8" y1="54" x2="56" y2="54" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-linecap="round"/>
+      `;
+      break;
+
+    case 'outreach':
+      // Sleek Liquid-Glass Envelope + Luminous Spark Wave (Manual + Sent Emails Inspector)
+      body = `
+        <rect x="9" y="19" width="46" height="31" rx="7" fill="url(#${id}-glass)" stroke="url(#${id}-accent)" stroke-width="1.6"/>
+        <path d="M12 22 L32 37 L52 22" fill="none" stroke="url(#${id}-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M13 47 L25 36 M51 47 L39 36" stroke="rgba(255,255,255,0.26)" stroke-width="1.2" stroke-linecap="round"/>
+        <path d="M48 7 L49.8 11.8 L54.6 13.6 L49.8 15.4 L48 20.2 L46.2 15.4 L41.4 13.6 L46.2 11.8 Z" fill="url(#${id}-accent)"/>
+        <circle cx="17" cy="12" r="2.2" fill="#FFF3C4" opacity="0.8"/>
+      `;
+      break;
+
+    case 'agents':
+      // Glowing Multi-Agent Neural Signal Waves & Orbital Core
+      body = `
+        <ellipse cx="32" cy="32" rx="23" ry="10.5" transform="rotate(-24 32 32)" fill="none" stroke="url(#${id}-accent)" stroke-width="1.4" opacity="0.72"/>
+        <ellipse cx="32" cy="32" rx="23" ry="10.5" transform="rotate(34 32 32)" fill="none" stroke="rgba(255,255,255,0.34)" stroke-width="1.2"/>
+        <polygon points="32,17 44,24 44,40 32,47 20,40 20,24" fill="url(#${id}-glass)" stroke="url(#${id}-accent)" stroke-width="1.6"/>
+        <circle cx="32" cy="32" r="6.5" fill="url(#${id}-accent)"/>
+        <circle cx="30" cy="30" r="2.1" fill="#FFFFFF" opacity="0.85"/>
+        <circle cx="51" cy="21" r="3" fill="url(#${id}-accent)"/>
+        <circle cx="13" cy="43" r="2.4" fill="#FFFFFF" opacity="0.75"/>
+      `;
+      break;
+
+    case 'cashfree':
+      // Metallic Gold-Glass Payment Shield & Faceted Coin Core
+      body = `
+        <path d="M32 7 L52 15 V31 C52 43.5 43.5 52.8 32 57 C20.5 52.8 12 43.5 12 31 V15 Z" fill="url(#${id}-glass)" stroke="url(#${id}-accent)" stroke-width="1.8"/>
+        <path d="M32 13 L46 18.8 V30.5 C46 39.6 40 46.8 32 50.2 C24 46.8 18 39.6 18 30.5 V18.8 Z" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+        <circle cx="32" cy="31" r="9.5" fill="url(#${id}-accent)" opacity="0.92"/>
+        <path d="M27.8 31.2 L30.8 34.2 L36.6 28" fill="none" stroke="#0B111C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      `;
+      break;
+
+    case 'crm':
+      // Faceted Liquid-Glass Client Pipeline Diamond
+      body = `
+        <polygon points="18,15 46,15 55,28 32,54 9,28" fill="url(#${id}-glass)" stroke="url(#${id}-accent)" stroke-width="1.7" stroke-linejoin="round"/>
+        <polygon points="18,15 32,28 9,28" fill="rgba(255,255,255,0.16)"/>
+        <polygon points="32,15 46,15 32,28" fill="url(#${id}-accent)" opacity="0.58"/>
+        <polygon points="32,28 55,28 32,54" fill="url(#${id}-accent)" opacity="0.34"/>
+        <line x1="9" y1="28" x2="55" y2="28" stroke="rgba(255,255,255,0.42)" stroke-width="1.1"/>
+        <line x1="32" y1="15" x2="32" y2="54" stroke="rgba(255,255,255,0.28)" stroke-width="1.1"/>
+      `;
+      break;
+
+    case 'plans':
+      // Bespoke Metallic-Glass Offer Matrix Crest
+      body = `
+        <path d="M11 45 L15 21 L26 30 L32 14 L38 30 L49 21 L53 45 Z" fill="url(#${id}-glass)" stroke="url(#${id}-accent)" stroke-width="1.7" stroke-linejoin="round"/>
+        <path d="M26 30 L32 14 L38 30 L32 39 Z" fill="url(#${id}-accent)" opacity="0.88"/>
+        <rect x="12" y="48" width="40" height="4.5" rx="2.25" fill="url(#${id}-accent)"/>
+        <circle cx="32" cy="11" r="2.5" fill="#FFF4C2"/>
+      `;
+      break;
+
+    case 'reels':
+      // Volumetric Glass Cinema Aperture & Play Prism
+      body = `
+        <rect x="9" y="14" width="46" height="36" rx="10" fill="url(#${id}-glass)" stroke="url(#${id}-accent)" stroke-width="1.6"/>
+        <circle cx="32" cy="32" r="12" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.28)" stroke-width="1.2"/>
+        <polygon points="28,25 40,32 28,39" fill="url(#${id}-accent)"/>
+        <circle cx="16" cy="21" r="2" fill="#FFFFFF" opacity="0.65"/>
+        <circle cx="48" cy="43" r="2" fill="url(#${id}-accent)" opacity="0.8"/>
+      `;
+      break;
+
+    case 'settings':
+      // Precision Glass Console Ring & Core
+      body = `
+        <circle cx="32" cy="32" r="20" fill="url(#${id}-glass)" stroke="url(#${id}-accent)" stroke-width="1.6" stroke-dasharray="9 4"/>
+        <circle cx="32" cy="32" r="13" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.34)" stroke-width="1.3"/>
+        <circle cx="32" cy="32" r="6" fill="url(#${id}-accent)"/>
+        <circle cx="30" cy="30" r="1.9" fill="#FFFFFF"/>
+      `;
+      break;
+
+    case 'analytics':
+    default:
+      // 3D Gold-Glass Analytics Prism & Ascending Spark Crystal
+      body = `
+        <polygon points="32,8 54,22 46,49 18,49 10,22" fill="url(#${id}-glass)" stroke="url(#${id}-accent)" stroke-width="1.65" stroke-linejoin="round"/>
+        <polygon points="32,8 54,22 32,33" fill="rgba(255,255,255,0.14)"/>
+        <polygon points="32,33 54,22 46,49" fill="url(#${id}-accent)" opacity="0.34"/>
+        <path d="M18 40 L27 31 L34 35 L46 21" fill="none" stroke="url(#${id}-accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="46" cy="21" r="3.4" fill="#FFF7D6" stroke="var(--glass-accent, #ECD06F)" stroke-width="1.4"/>
+      `;
+      break;
+  }
+
+  return `
+    <span class="${cls}" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="${px}" height="${px}" class="studio-emblem-svg">
+        ${sharedDefs}
+        ${body}
+      </svg>
+    </span>
+  `;
+}
+
+
+/* ============================================================================
+   Content Studio — Autonomous 3D Liquid-Flow & Bokeh Particle Engine
+   - 100% self-generated in code (zero external images, videos, or CDN scripts)
+   - Real 3D perspective projection for flowing liquid-metal/glass ribbons,
+     luminous 3D bokeh particles, and reflective lake horizon shimmer
+   - Smooth live RGB palette interpolation across Amber, Obsidian, Graphite,
+     Aurora, and Night Mode ON/OFF (Light Glass)
+   - Mobile-scaled & prefers-reduced-motion aware for silky 60fps performance
+   ============================================================================ */
+
+const LIQUID_PALETTES = {
+  amber: {
+    dark: {
+      ribbonA: [30, 58, 108],     // Obsidian Indigo
+      ribbonB: [236, 208, 111],   // Liquid Champagne-Gold
+      ribbonC: [26, 102, 118],    // Deep Dusk Teal
+      specular: [255, 238, 174],  // Gold Specular Rim
+      bokehA: [245, 208, 97],     // Warm Champagne Bokeh
+      bokehB: [94, 176, 214],     // Lake Mist Blue Bokeh
+      shimmer: [245, 210, 104],
+      alphaScale: 1
+    },
+    light: {
+      ribbonA: [125, 168, 224],
+      ribbonB: [212, 166, 72],
+      ribbonC: [98, 166, 182],
+      specular: [255, 250, 235],
+      bokehA: [194, 138, 36],
+      bokehB: [96, 152, 220],
+      shimmer: [212, 168, 76],
+      alphaScale: 0.56
+    }
+  },
+  obsidian: {
+    dark: {
+      ribbonA: [24, 48, 112],     // Midnight Cobalt
+      ribbonB: [96, 165, 250],    // Electric Sapphire
+      ribbonC: [79, 70, 229],     // Deep Indigo Prism
+      specular: [191, 219, 254],
+      bokehA: [96, 165, 250],
+      bokehB: [129, 140, 248],
+      shimmer: [125, 190, 255],
+      alphaScale: 1
+    },
+    light: {
+      ribbonA: [110, 158, 238],
+      ribbonB: [59, 130, 246],
+      ribbonC: [129, 140, 248],
+      specular: [240, 248, 255],
+      bokehA: [37, 99, 235],
+      bokehB: [99, 102, 241],
+      shimmer: [96, 165, 250],
+      alphaScale: 0.54
+    }
+  },
+  graphite: {
+    dark: {
+      ribbonA: [54, 62, 78],      // Smoked Titanium
+      ribbonB: [228, 228, 234],   // Liquid Platinum
+      ribbonC: [100, 116, 139],   // Slate Mist
+      specular: [255, 255, 255],
+      bokehA: [228, 228, 234],
+      bokehB: [148, 163, 184],
+      shimmer: [226, 232, 240],
+      alphaScale: 0.94
+    },
+    light: {
+      ribbonA: [148, 163, 184],
+      ribbonB: [100, 116, 139],
+      ribbonC: [186, 198, 214],
+      specular: [255, 255, 255],
+      bokehA: [71, 85, 105],
+      bokehB: [148, 163, 184],
+      shimmer: [148, 163, 184],
+      alphaScale: 0.52
+    }
+  },
+  aurora: {
+    dark: {
+      ribbonA: [14, 72, 76],      // Abyssal Teal
+      ribbonB: [45, 212, 191],    // Luminous Aurora Mint
+      ribbonC: [16, 142, 114],    // Deep Emerald Lake
+      specular: [167, 243, 208],
+      bokehA: [45, 212, 191],
+      bokehB: [52, 211, 153],
+      shimmer: [94, 234, 212],
+      alphaScale: 1
+    },
+    light: {
+      ribbonA: [94, 192, 188],
+      ribbonB: [15, 148, 136],
+      ribbonC: [52, 186, 152],
+      specular: [236, 253, 245],
+      bokehA: [13, 148, 136],
+      bokehB: [16, 185, 129],
+      shimmer: [45, 212, 191],
+      alphaScale: 0.54
+    }
+  }
+};
+
+function clonePalette(p) {
+  return {
+    ribbonA: [...p.ribbonA],
+    ribbonB: [...p.ribbonB],
+    ribbonC: [...p.ribbonC],
+    specular: [...p.specular],
+    bokehA: [...p.bokehA],
+    bokehB: [...p.bokehB],
+    shimmer: [...p.shimmer],
+    alphaScale: p.alphaScale
+  };
+}
+
+function getPaletteTarget(accent, isNight) {
+  const family = LIQUID_PALETTES[accent] || LIQUID_PALETTES.amber;
+  return isNight === false ? family.light : family.dark;
+}
+
+function lerpChannel(cur, tgt, rate) {
+  return cur + (tgt - cur) * rate;
+}
+
+function lerpRgb(curArr, tgtArr, rate) {
+  curArr[0] = lerpChannel(curArr[0], tgtArr[0], rate);
+  curArr[1] = lerpChannel(curArr[1], tgtArr[1], rate);
+  curArr[2] = lerpChannel(curArr[2], tgtArr[2], rate);
+}
+
+function rgbaStr(rgb, a) {
+  return `rgba(${Math.round(rgb[0])}, ${Math.round(rgb[1])}, ${Math.round(rgb[2])}, ${Math.max(0, Math.min(1, a)).toFixed(3)})`;
+}
+
+let liquidEngineState = null;
+
+function setLiquid3DTheme(accent = 'amber', isNight = true) {
+  if (!liquidEngineState) return;
+  liquidEngineState.targetPalette = getPaletteTarget(accent, isNight);
+  liquidEngineState.isNight = Boolean(isNight);
+  if (liquidEngineState.reducedMotion && typeof liquidEngineState.renderSingleFrame === 'function') {
+    liquidEngineState.curPalette = clonePalette(liquidEngineState.targetPalette);
+    liquidEngineState.renderSingleFrame(0);
+  }
+}
+
+function initLiquid3DBackground({ accent = 'amber', isNight = true } = {}) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return null;
+  const canvas = document.getElementById('liquid-3d-canvas');
+  if (!canvas) return null;
+  const ctx = canvas.getContext('2d', { alpha: true, desynchronized: true });
+  if (!ctx) return null;
+
+  const reducedMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const finePointer = Boolean(window.matchMedia && window.matchMedia('(pointer: fine)').matches);
+  const mountainLayer = document.getElementById('dusk-mountain-panorama');
+
+  const state = {
+    canvas,
+    ctx,
+    width: window.innerWidth || 1280,
+    height: window.innerHeight || 800,
+    dpr: 1,
+    isMobile: (window.innerWidth || 1280) < 768,
+    reducedMotion,
+    isNight: Boolean(isNight),
+    curPalette: clonePalette(getPaletteTarget(accent, isNight)),
+    targetPalette: getPaletteTarget(accent, isNight),
+    mouseNx: 0,
+    mouseNy: 0,
+    smoothMx: 0,
+    smoothMy: 0,
+    scrollNorm: 0,
+    particles: [],
+    rafId: 0,
+    running: false,
+    t: 0,
+    lastTs: 0,
+    renderSingleFrame: null
+  };
+
+  function seedParticles() {
+    const count = state.isMobile ? 22 : 52;
+    const list = [];
+    for (let i = 0; i < count; i += 1) {
+      const depth = 0.18 + Math.random() * 0.92; // 0.18 (far) .. 1.1 (near)
+      list.push({
+        x: (Math.random() - 0.5) * 1.9,
+        y: (Math.random() - 0.5) * 1.4,
+        z: depth,
+        vx: (Math.random() - 0.5) * 0.00028,
+        vy: -(0.00018 + Math.random() * 0.00038) * depth,
+        vz: (Math.random() - 0.5) * 0.00015,
+        size: (1.6 + Math.random() * 4.4) * (state.isMobile ? 0.85 : 1),
+        phase: Math.random() * Math.PI * 2,
+        warm: i % 3 !== 0
+      });
+    }
+    state.particles = list;
+  }
+
+  function resize() {
+    const w = Math.max(320, window.innerWidth || 1280);
+    const h = Math.max(480, window.innerHeight || 800);
+    const mobileNow = w < 768;
+    const maxDpr = mobileNow ? 1.25 : 1.75;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+
+    state.width = w;
+    state.height = h;
+    state.dpr = dpr;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    if (mobileNow !== state.isMobile || state.particles.length === 0) {
+      state.isMobile = mobileNow;
+      seedParticles();
+    }
+    if (state.reducedMotion) {
+      renderFrame(0);
+    }
+  }
+
+  /**
+   * Project 3D coordinates (nx in [-1.4, 1.4], ny in [-1, 1], z in [0.6, 3.0])
+   * into screen coordinates with gentle camera sway & mouse depth tilt.
+   */
+  function project3D(nx, ny, nz) {
+    const fov = 1.68;
+    const camX = state.smoothMx * 0.14;
+    const camY = state.smoothMy * 0.09 + state.scrollNorm * 0.12;
+    const depth = Math.max(0.45, nz);
+    const scale = fov / depth;
+    return {
+      x: state.width * 0.5 + (nx - camX) * state.width * 0.44 * scale,
+      y: state.height * 0.54 + (ny - camY) * state.height * 0.36 * scale,
+      scale
+    };
+  }
+
+  function drawLiquidRibbon(time, config, colorRgb, specRgb, alphaScale) {
+    const segments = state.isMobile ? 24 : 44;
+    const topPts = [];
+    const botPts = [];
+
+    for (let i = 0; i <= segments; i += 1) {
+      const u = i / segments;
+      const nx = (u - 0.5) * 2.85;
+      const zCenter = config.baseZ + Math.sin(u * Math.PI * 2.0 + time * config.speed + config.phase) * 0.28;
+      const wave1 = Math.sin(nx * config.freq + time * config.speed + config.phase) * config.amp;
+      const wave2 = Math.cos(nx * (config.freq * 0.58) - time * (config.speed * 0.72) + config.phase * 1.4) * (config.amp * 0.55);
+      const nyCenter = config.baseY + wave1 + wave2;
+      const thickness = config.thickness * (0.72 + 0.35 * Math.sin(u * Math.PI * 3 + time * 0.8 + config.phase));
+
+      const pTop = project3D(nx, nyCenter - thickness, zCenter - 0.08);
+      const pBot = project3D(nx, nyCenter + thickness, zCenter + 0.12);
+      topPts.push(pTop);
+      botPts.push(pBot);
+    }
+
+    // Translucent volumetric liquid ribbon body
+    ctx.beginPath();
+    ctx.moveTo(topPts[0].x, topPts[0].y);
+    for (let i = 1; i < topPts.length; i += 1) {
+      const prev = topPts[i - 1];
+      const cur = topPts[i];
+      ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + cur.x) * 0.5, (prev.y + cur.y) * 0.5);
+    }
+    const lastTop = topPts[topPts.length - 1];
+    ctx.lineTo(lastTop.x, lastTop.y);
+
+    for (let i = botPts.length - 1; i >= 0; i -= 1) {
+      const cur = botPts[i];
+      if (i === botPts.length - 1) {
+        ctx.lineTo(cur.x, cur.y);
+      } else {
+        const next = botPts[i + 1];
+        ctx.quadraticCurveTo(next.x, next.y, (next.x + cur.x) * 0.5, (next.y + cur.y) * 0.5);
+      }
+    }
+    ctx.closePath();
+
+    const grad = ctx.createLinearGradient(0, state.height * 0.18, state.width, state.height * 0.86);
+    const aPeak = config.opacity * alphaScale;
+    grad.addColorStop(0, rgbaStr(colorRgb, aPeak * 0.12));
+    grad.addColorStop(0.28, rgbaStr(colorRgb, aPeak * 0.92));
+    grad.addColorStop(0.55, rgbaStr(specRgb, aPeak * 0.48));
+    grad.addColorStop(0.80, rgbaStr(colorRgb, aPeak * 0.84));
+    grad.addColorStop(1, rgbaStr(colorRgb, aPeak * 0.10));
+
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Specular metallic-glass top edge filament
+    ctx.beginPath();
+    ctx.moveTo(topPts[0].x, topPts[0].y);
+    for (let i = 1; i < topPts.length; i += 1) {
+      const prev = topPts[i - 1];
+      const cur = topPts[i];
+      ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + cur.x) * 0.5, (prev.y + cur.y) * 0.5);
+    }
+    const strokeGrad = ctx.createLinearGradient(0, 0, state.width, 0);
+    strokeGrad.addColorStop(0, rgbaStr(specRgb, 0));
+    strokeGrad.addColorStop(0.32, rgbaStr(specRgb, 0.34 * alphaScale));
+    strokeGrad.addColorStop(0.58, rgbaStr(specRgb, 0.54 * alphaScale));
+    strokeGrad.addColorStop(1, rgbaStr(specRgb, 0));
+    ctx.strokeStyle = strokeGrad;
+    ctx.lineWidth = config.rimWidth;
+    ctx.stroke();
+  }
+
+  function drawLakeHorizonShimmer(time, pal) {
+    const horizonY = state.height * 0.68;
+    const count = state.isMobile ? 9 : 16;
+    const cx = state.width * (0.52 + state.smoothMx * 0.06);
+
+    for (let i = 0; i < count; i += 1) {
+      const frac = i / Math.max(1, count - 1);
+      const y = horizonY + frac * (state.height * 0.30);
+      const drift = Math.sin(time * (0.8 + frac * 0.6) + i * 1.35) * (18 + frac * 34);
+      const halfW = (28 + frac * 110) * (0.78 + 0.25 * Math.cos(time * 1.1 + i));
+      const alpha = (0.14 - frac * 0.09) * pal.alphaScale * (0.65 + 0.35 * Math.sin(time * 1.4 + i * 0.9));
+      if (alpha <= 0.008) continue;
+
+      const g = ctx.createLinearGradient(cx + drift - halfW, y, cx + drift + halfW, y);
+      g.addColorStop(0, rgbaStr(pal.shimmer, 0));
+      g.addColorStop(0.5, rgbaStr(pal.shimmer, alpha));
+      g.addColorStop(1, rgbaStr(pal.shimmer, 0));
+
+      ctx.fillStyle = g;
+      ctx.fillRect(cx + drift - halfW, y, halfW * 2, 1.35 + frac * 1.1);
+    }
+  }
+
+  function drawBokehParticles(time, dt, pal) {
+    const particles = state.particles;
+    for (let i = 0; i < particles.length; i += 1) {
+      const p = particles[i];
+      if (!state.reducedMotion) {
+        p.x += p.vx * dt + Math.sin(time * 0.45 + p.phase) * 0.00018;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        if (p.y < -0.95) {
+          p.y = 0.92;
+          p.x = (Math.random() - 0.5) * 1.9;
+        }
+        if (p.x < -1.15) p.x = 1.15;
+        if (p.x > 1.15) p.x = -1.15;
+        if (p.z < 0.22) { p.z = 0.22; p.vz = Math.abs(p.vz); }
+        if (p.z > 1.08) { p.z = 1.08; p.vz = -Math.abs(p.vz); }
+      }
+
+      const sx = state.width * 0.5 + (p.x - state.smoothMx * 0.10 * p.z) * state.width * 0.52;
+      const sy = state.height * 0.5 + (p.y - state.smoothMy * 0.08 * p.z - state.scrollNorm * 0.14 * p.z) * state.height * 0.54;
+      const twinkle = 0.55 + 0.45 * Math.sin(time * 1.45 + p.phase);
+      const r = p.size * (0.65 + p.z * 0.95);
+      const rgb = p.warm ? pal.bokehA : pal.bokehB;
+      const alpha = (0.14 + p.z * 0.34) * twinkle * pal.alphaScale;
+
+      const glowR = r * 4.2;
+      const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, glowR);
+      grad.addColorStop(0, rgbaStr(pal.specular, Math.min(0.85, alpha * 1.35)));
+      grad.addColorStop(0.28, rgbaStr(rgb, alpha));
+      grad.addColorStop(1, rgbaStr(rgb, 0));
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(sx, sy, glowR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const RIBBONS = [
+    { baseY: -0.34, baseZ: 2.05, amp: 0.16, freq: 1.85, speed: 0.32, phase: 0.2, thickness: 0.17, opacity: 0.24, rimWidth: 1.1, key: 'ribbonA' },
+    { baseY: -0.02, baseZ: 1.65, amp: 0.20, freq: 2.25, speed: 0.44, phase: 2.1, thickness: 0.13, opacity: 0.19, rimWidth: 1.25, key: 'ribbonC' },
+    { baseY: 0.16,  baseZ: 1.38, amp: 0.17, freq: 2.55, speed: 0.38, phase: 4.0, thickness: 0.10, opacity: 0.21, rimWidth: 1.35, key: 'ribbonB' },
+    { baseY: 0.44,  baseZ: 1.82, amp: 0.12, freq: 1.65, speed: 0.26, phase: 5.2, thickness: 0.16, opacity: 0.16, rimWidth: 0.95, key: 'ribbonA' }
+  ];
+
+  function renderFrame(dtMs) {
+    const dt = Math.min(48, Math.max(8, dtMs || 16));
+    if (!state.reducedMotion) {
+      state.t += dt * 0.001;
+    }
+
+    // Smoothly interpolate theme colors & parallax camera
+    const pal = state.curPalette;
+    const tgt = state.targetPalette;
+    const colorRate = state.reducedMotion ? 1 : 0.055;
+    lerpRgb(pal.ribbonA, tgt.ribbonA, colorRate);
+    lerpRgb(pal.ribbonB, tgt.ribbonB, colorRate);
+    lerpRgb(pal.ribbonC, tgt.ribbonC, colorRate);
+    lerpRgb(pal.specular, tgt.specular, colorRate);
+    lerpRgb(pal.bokehA, tgt.bokehA, colorRate);
+    lerpRgb(pal.bokehB, tgt.bokehB, colorRate);
+    lerpRgb(pal.shimmer, tgt.shimmer, colorRate);
+    pal.alphaScale = lerpChannel(pal.alphaScale, tgt.alphaScale, colorRate);
+
+    state.smoothMx += (state.mouseNx - state.smoothMx) * 0.06;
+    state.smoothMy += (state.mouseNy - state.smoothMy) * 0.06;
+
+    // Gentle parallax shift on Layer 1 procedural dusk mountain SVG
+    if (mountainLayer && !state.reducedMotion) {
+      const mx = (-state.smoothMx * 14).toFixed(1);
+      const my = (-state.smoothMy * 9 - state.scrollNorm * 18).toFixed(1);
+      mountainLayer.style.transform = `translate3d(${mx}px, ${my}px, 0) scale(1.045)`;
+    }
+
+    ctx.clearRect(0, 0, state.width, state.height);
+
+    // Draw Layer 2A: 3D Perspective Liquid-Metal & Glass Ribbons
+    ctx.save();
+    ctx.globalCompositeOperation = state.isNight ? 'lighter' : 'source-over';
+    for (let i = 0; i < RIBBONS.length; i += 1) {
+      const cfg = RIBBONS[i];
+      drawLiquidRibbon(state.t, cfg, pal[cfg.key], pal.specular, pal.alphaScale);
+    }
+    ctx.restore();
+
+    // Draw Layer 2B: Reflective Lake Horizon Shimmer
+    drawLakeHorizonShimmer(state.t, pal);
+
+    // Draw Layer 2C: Luminous 3D Bokeh Particle Field
+    ctx.save();
+    ctx.globalCompositeOperation = state.isNight ? 'lighter' : 'source-over';
+    drawBokehParticles(state.t, dt, pal);
+    ctx.restore();
+  }
+
+  function loop(ts) {
+    if (!state.running) return;
+    const dt = state.lastTs ? (ts - state.lastTs) : 16;
+    state.lastTs = ts;
+    renderFrame(dt);
+    state.rafId = requestAnimationFrame(loop);
+  }
+
+  function start() {
+    if (state.reducedMotion) {
+      renderFrame(0);
+      return;
+    }
+    if (state.running) return;
+    state.running = true;
+    state.lastTs = 0;
+    state.rafId = requestAnimationFrame(loop);
+  }
+
+  function stop() {
+    state.running = false;
+    if (state.rafId) {
+      cancelAnimationFrame(state.rafId);
+      state.rafId = 0;
+    }
+  }
+
+  state.renderSingleFrame = renderFrame;
+  liquidEngineState = state;
+
+  resize();
+  window.addEventListener('resize', resize, { passive: true });
+  window.addEventListener('scroll', () => {
+    const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    state.scrollNorm = Math.min(1, Math.max(0, window.scrollY / maxS));
+  }, { passive: true });
+
+  if (finePointer) {
+    document.addEventListener('pointermove', (e) => {
+      state.mouseNx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+      state.mouseNy = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+    }, { passive: true });
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stop();
+    else start();
+  });
+
+  start();
+  return { setTheme: setLiquid3DTheme, stop, start };
+}
+
+
+/* ============================================================================
    Content Studio — Hybrid OS | Frosted-Glass V2 Interactive SVG Charts
    - Smooth cubic-bezier spline area chart with glass hover tooltip triggers
    - Channel & Plan Split horizontal color-coded progress bars
@@ -4539,7 +5840,7 @@ function renderChannelAndPlanSplitWidget(state) {
       ${buckets.map((b) => {
         const pct = total > 0 ? Math.round(safeDivide(b.count * 100, total, 0)) : 0;
         return `
-          <div class="split-bar-row">
+          <div class="split-bar-row" data-tip-title="${escapeHtml(b.label)}" data-tip-val="${b.count} active record(s) · ${pct}% of total mix">
             <div class="split-bar-head">
               <span class="split-bar-name">
                 <i class="legend-dot" style="background:${b.color}; margin:0;"></i>
@@ -4861,7 +6162,7 @@ function renderInboxHealthChart(state) {
             ? 'badge-red'
             : 'badge-amber';
         return `
-          <div style="display:flex; flex-direction:column; gap:5px;">
+          <div style="display:flex; flex-direction:column; gap:5px;" data-tip-title="${escapeHtml(ib.label)} · ${escapeHtml(ib.status || 'STANDBY')}" data-tip-val="${escapeHtml(ib.email)} · ${sent}/${cap} sent (${pct}%) · Health ${safeNumber(ib.health, 98)}%">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px;">
               <span class="mono" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; color:var(--text-primary);">${escapeHtml(ib.label)} · ${escapeHtml(ib.email)}</span>
               <span style="display:inline-flex; align-items:center; gap:6px; flex-shrink:0;">
@@ -5052,17 +6353,17 @@ function watchClientReplies() {
 }`;
 }
 
-/* Per-tab full-bleed studio backdrop map (exported for app.js ambient stage) */
+/* Per-tab procedural backdrop & emblem descriptor map (zero external images) */
 const TAB_BACKDROPS = {
-  analytics: { img: '/images/obys-hero-studio.jpg', label: '01 / OVERVIEW' },
-  revenue: { img: '/images/obys-bg-plans.jpg', label: '02 / REVENUE & USAGE' },
-  manual: { img: '/images/obys-editorial-desk.jpg', label: '03 / MANUAL + AI REPLY' },
-  global: { img: '/images/obys-motion-prism.jpg', label: '04 / AGENTS & MULTI-HUNT' },
-  api: { img: '/images/obys-bg-api.jpg', label: '05 / API & CASHFREE' },
-  crm: { img: '/images/obys-bg-crm.jpg', label: '06 / CRM & PLANS' },
-  reels: { img: '/images/obys-bg-reels.jpg', label: '07 / AI REELS & ADS' },
-  plans: { img: '/images/obys-bg-plans.jpg', label: '08 / PRICING MATRIX' },
-  app: { img: '/images/obys-bg-settings.jpg', label: '09 / SETTINGS' }
+  analytics: { emblem: 'analytics', label: '01 / OVERVIEW' },
+  revenue: { emblem: 'revenue', label: '02 / REVENUE & USAGE' },
+  manual: { emblem: 'outreach', label: '03 / MANUAL + AI REPLY' },
+  global: { emblem: 'agents', label: '04 / AGENTS & MULTI-HUNT' },
+  api: { emblem: 'cashfree', label: '05 / API & CASHFREE' },
+  crm: { emblem: 'crm', label: '06 / CRM & PLANS' },
+  reels: { emblem: 'reels', label: '07 / AI REELS & ADS' },
+  plans: { emblem: 'plans', label: '08 / PRICING MATRIX' },
+  app: { emblem: 'settings', label: '09 / SETTINGS' }
 };
 
 /* ============================================================================
@@ -5084,20 +6385,20 @@ function renderStatusRibbon(state, ui = {}) {
 
   return `
     <div class="telemetry-group">
-      <span class="ribbon-pill">${isLive ? '<strong style="color:var(--emerald);">● LIVE</strong>' : '<strong style="color:var(--amber);">○ DRY / TRY</strong>'}</span>
+      <span class="ribbon-pill" data-tip-title="${isLive ? 'LIVE Production Mode' : 'TRY / Demo Sandbox'}" data-tip-val="${isLive ? 'Real APIs, Email Relay & Cashfree Links armed' : 'Safe sandbox — zero external sends or charges'}">${isLive ? '<strong style="color:var(--emerald);">● LIVE</strong>' : '<strong style="color:var(--amber);">○ DRY / TRY</strong>'}</span>
       <span class="ribbon-sep" aria-hidden="true">/</span>
-      <button type="button" class="ribbon-pill" style="cursor:pointer;" data-action="cycle-market-mode" title="Switch AUTO_TIMEZONE / GLOBAL_USD / INDIA_UPI">
+      <button type="button" class="ribbon-pill" style="cursor:pointer;" data-action="cycle-market-mode" data-tip-title="Active Market Window" data-tip-val="Click to cycle AUTO_TIMEZONE · GLOBAL_USD · INDIA_UPI" title="Switch AUTO_TIMEZONE / GLOBAL_USD / INDIA_UPI">
         WINDOW: <strong>${escapeHtml(marketText)}</strong>
       </button>
       <span class="ribbon-sep" aria-hidden="true">/</span>
-      <span class="ribbon-pill">FOCUS: <strong>${escapeHtml(focus?.name || 'Starter')} (${escapeHtml(formatMoney(focus?.price || 999, cur))})</strong></span>
+      <span class="ribbon-pill" data-tip-title="Primary Focus Tier (${escapeHtml(cur)})" data-tip-val="${escapeHtml(focus?.name || 'Starter')} · ${escapeHtml(formatMoney(focus?.price || 999, cur))}">FOCUS: <strong>${escapeHtml(focus?.name || 'Starter')} (${escapeHtml(formatMoney(focus?.price || 999, cur))})</strong></span>
       <span class="ribbon-sep" aria-hidden="true">/</span>
-      <span class="ribbon-pill">INBOX: <strong>${escapeHtml(activeInbox ? `${activeInbox.label} ${activeInbox.sentToday}/${activeInbox.dailyCap}` : 'STANDBY')}</strong></span>
+      <span class="ribbon-pill" data-tip-title="Active Sending Inbox" data-tip-val="${escapeHtml(activeInbox ? `${activeInbox.email} · ${activeInbox.sentToday}/${activeInbox.dailyCap} sent today` : 'All inboxes standing by')}">INBOX: <strong>${escapeHtml(activeInbox ? `${activeInbox.label} ${activeInbox.sentToday}/${activeInbox.dailyCap}` : 'STANDBY')}</strong></span>
       <span class="ribbon-sep" aria-hidden="true">/</span>
-      <span class="ribbon-pill">SPRINT: <strong>${kpis.realClosedCount}/${safeNumber(state.settings.weeklySprintGoal, 10)}</strong></span>
+      <span class="ribbon-pill" data-tip-title="Weekly Sprint Progress" data-tip-val="${kpis.realClosedCount} genuine deal(s) closed toward ${safeNumber(state.settings.weeklySprintGoal, 10)}-client target">SPRINT: <strong>${kpis.realClosedCount}/${safeNumber(state.settings.weeklySprintGoal, 10)}</strong></span>
     </div>
     <div class="telemetry-group">
-      <span class="ribbon-pill">SYNC: <strong>${ui.offlineMode ? 'LOCAL' : 'CLOUD ✓'}</strong></span>
+      <span class="ribbon-pill" data-tip-title="Workspace Persistence" data-tip-val="${ui.offlineMode ? 'Local browser cache active' : 'Live cloud sync active'}">SYNC: <strong>${ui.offlineMode ? 'LOCAL' : 'CLOUD ✓'}</strong></span>
       ${hotCount > 0 ? `<button type="button" class="ribbon-action-link is-hot" data-tab="manual">HOT LEADS (${hotCount}) ↗</button>` : ''}
       ${demoExists ? '<button type="button" class="ribbon-action-link" data-action="confirm-clear-demo" id="btn-ribbon-clear-demo">Clear Demo</button>' : ''}
     </div>
@@ -5285,12 +6586,15 @@ function renderAnalyticsTab(state, ui) {
 
       <!-- TOP HEADER + COMPACT GLASS FILTER PILLS -->
       <div class="glass-page-head">
-        <div>
-          <h2 class="glass-page-title">Overview</h2>
-          <p class="glass-page-sub">
-            ${isLive ? '● Live Production Telemetry' : '○ Try / Demo Sandbox'} · Genuine ${counts.totalGenuine} · Demo ${counts.totalDemo}
-            ${ui.marketWindow?.activeMarket ? ` · ${escapeHtml(ui.marketWindow.activeMarket === 'GLOBAL_USD' ? 'Global USD Window' : 'India UPI Window')}` : ''}
-          </p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('analytics', 'md')}
+          <div>
+            <h2 class="glass-page-title">Overview</h2>
+            <p class="glass-page-sub">
+              ${isLive ? '● Live Production Telemetry' : '○ Try / Demo Sandbox'} · Genuine ${counts.totalGenuine} · Demo ${counts.totalDemo}
+              ${ui.marketWindow?.activeMarket ? ` · ${escapeHtml(ui.marketWindow.activeMarket === 'GLOBAL_USD' ? 'Global USD Window' : 'India UPI Window')}` : ''}
+            </p>
+          </div>
         </div>
 
         <div class="glass-filter-bar" role="group" aria-label="Overview Filters">
@@ -5309,22 +6613,22 @@ function renderAnalyticsTab(state, ui) {
 
       <!-- ROW 1: 4 EQUAL TRANSLUCENT KPI CARDS -->
       <section class="grid-4" aria-label="Primary Key Metrics">
-        <article class="kpi-tile">
+        <article class="kpi-tile" data-tip-title="Total Revenue (${escapeHtml(cur)})" data-tip-val="Booked ${escapeHtml(totalRevFormatted)} · Collected ${escapeHtml(totalCollectedFormatted)} · Alt Market ${cur === 'USD' ? escapeHtml(formatMoney(kpis.inr.booked, 'INR')) : escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}">
           <div class="kpi-label">Total Revenue (${escapeHtml(cur)})</div>
           <div class="kpi-value">${escapeHtml(totalRevFormatted)}</div>
           <div class="kpi-note">Collected ${escapeHtml(totalCollectedFormatted)} · Alt ${cur === 'USD' ? escapeHtml(formatMoney(kpis.inr.booked, 'INR')) : escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
         </article>
-        <article class="kpi-tile">
+        <article class="kpi-tile" data-tip-title="Multi-Channel Outreach Volume" data-tip-val="Cold Email ${totalInboxSent}/${totalInboxCap} (${emailUtilPct}%) · Manual DM ${leadsSentCount} sent">
           <div class="kpi-label">Outreach Sent</div>
           <div class="kpi-value is-amber">${totalInboxSent + leadsSentCount}</div>
           <div class="kpi-note">Email ${totalInboxSent}/${totalInboxCap} · Manual DM ${leadsSentCount}</div>
         </article>
-        <article class="kpi-tile">
+        <article class="kpi-tile" data-tip-title="Verified Paid Clients" data-tip-val="${paidClientsCount} paid · ${kpis.totalDeals} CRM deal(s) · Focus Share ${kpis.focusPlanSharePct}%">
           <div class="kpi-label">Paid Clients</div>
           <div class="kpi-value is-green">${paidClientsCount}</div>
           <div class="kpi-note">${kpis.totalDeals} CRM deal(s) · Focus Share ${kpis.focusPlanSharePct}%</div>
         </article>
-        <article class="kpi-tile">
+        <article class="kpi-tile" data-tip-title="Turnaround SLA & Pool Health" data-tip-val="24h Express SLA · ${avgHealth}% avg health across ${inboxes.length} rotating inbox(es)">
           <div class="kpi-label">Avg Turnaround / Health</div>
           <div class="kpi-value">24h · ${avgHealth}%</div>
           <div class="kpi-note">${inboxes.length} rotating inbox(es) · SLA Active</div>
@@ -5358,7 +6662,7 @@ function renderAnalyticsTab(state, ui) {
 
       <!-- ROW 3: COMPACT HEALTH MONITORS STRIP -->
       <section class="health-monitors-strip mt-md" aria-label="System Health Monitors">
-        <div class="health-monitor-card">
+        <div class="health-monitor-card" data-tip-title="Email Cap Status · ${emailStatusLabel}" data-tip-val="${totalInboxSent} / ${totalInboxCap} emails dispatched today (${emailUtilPct}% safe utilization)">
           <div class="health-monitor-meta">
             <span class="health-monitor-label">Email Cap Status</span>
             <span class="health-monitor-val">${totalInboxSent} / ${totalInboxCap} sent (${emailUtilPct}%)</span>
@@ -5366,7 +6670,7 @@ function renderAnalyticsTab(state, ui) {
           <span class="badge ${emailUtilPct >= 95 ? 'badge-amber' : 'badge-green'}">${emailStatusLabel}</span>
         </div>
 
-        <div class="health-monitor-card">
+        <div class="health-monitor-card" data-tip-title="Cashfree Payments Webhook" data-tip-val="Mode: ${escapeHtml(cfEnv)} · HMAC-SHA256 signature & 24h+ idempotency lock active">
           <div class="health-monitor-meta">
             <span class="health-monitor-label">Cashfree Webhook</span>
             <span class="health-monitor-val">${escapeHtml(cfEnv)} · HMAC Verified</span>
@@ -5374,7 +6678,7 @@ function renderAnalyticsTab(state, ui) {
           <span class="badge ${cfConfigured ? 'badge-green' : 'badge-amber'}">${cfConfigured ? 'Active' : 'Setup'}</span>
         </div>
 
-        <div class="health-monitor-card">
+        <div class="health-monitor-card" data-tip-title="Weekly Client Sprint Goal" data-tip-val="${kpis.realClosedCount} genuine deal(s) closed toward ${sprintGoal}-client weekly milestone">
           <div class="health-monitor-meta">
             <span class="health-monitor-label">10-Client Sprint</span>
             <span class="health-monitor-val">${kpis.realClosedCount} / ${sprintGoal} genuine closed</span>
@@ -5382,7 +6686,7 @@ function renderAnalyticsTab(state, ui) {
           <span class="badge ${kpis.realClosedCount >= sprintGoal ? 'badge-green' : 'badge-gold'}">${kpis.realClosedCount >= sprintGoal ? 'Healthy' : 'Active'}</span>
         </div>
 
-        <div class="health-monitor-card">
+        <div class="health-monitor-card" data-tip-title="Redis Cache & 7-Day Backups" data-tip-val="${redisUp ? 'Upstash Redis Cloud active' : 'Local TTL cache active'} · ${backupCount} snapshot(s) ready">
           <div class="health-monitor-meta">
             <span class="health-monitor-label">Redis &amp; Backups</span>
             <span class="health-monitor-val">${redisUp ? 'Upstash Redis' : 'Local TTL'} · ${backupCount} snap(s)</span>
@@ -5396,6 +6700,7 @@ function renderAnalyticsTab(state, ui) {
       <!-- DRAG-AND-DROP CUSTOMIZABLE ANALYTICS WIDGETS (All existing V2 widgets preserved) -->
       ${visibleWidgets.length === 0 ? `
         <section class="empty-state-box mt-md">
+          ${renderStudioEmblem('analytics', 'lg')}
           <h3 class="empty-state-title">All custom widgets are hidden</h3>
           <p class="empty-state-desc">Restore your default Funnel, Plan Mix, Multi-Inbox Health, and Velocity widgets in one click.</p>
           <button type="button" class="btn btn-gold" data-action="layout-reset">Restore Default Widgets</button>
@@ -5468,9 +6773,12 @@ function renderRevenueUsageTab(state, ui) {
   return `
     <div class="tab-stage">
       <div class="glass-page-head">
-        <div>
-          <h2 class="glass-page-title">Revenue &amp; Usage</h2>
-          <p class="glass-page-sub">Daily multi-channel outreach volume, INR/USD booked ledger, and plan-level unit economics.</p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('revenue', 'md')}
+          <div>
+            <h2 class="glass-page-title">Revenue &amp; Usage</h2>
+            <p class="glass-page-sub">Daily multi-channel outreach volume, INR/USD booked ledger, and plan-level unit economics.</p>
+          </div>
         </div>
         <div class="glass-filter-bar">
           <button type="button" class="glass-filter-pill ${rangeDays === 7 ? 'is-active' : ''}" data-action="set-overview-range" data-range="7">7d</button>
@@ -5482,22 +6790,22 @@ function renderRevenueUsageTab(state, ui) {
 
       <!-- 4 Summary Mini-Metrics -->
       <section class="grid-4" aria-label="Revenue Summary Metrics">
-        <article class="kpi-tile">
+        <article class="kpi-tile" data-tip-title="India Revenue Ledger (INR)" data-tip-val="Booked ${escapeHtml(formatMoney(kpis.inr.booked, 'INR'))} · Collected ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Balance Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}">
           <div class="kpi-label">India Booked (INR)</div>
           <div class="kpi-value">${escapeHtml(formatMoney(kpis.inr.booked, 'INR'))}</div>
           <div class="kpi-note">Collected ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}</div>
         </article>
-        <article class="kpi-tile">
+        <article class="kpi-tile" data-tip-title="Global Revenue Ledger (USD)" data-tip-val="Booked ${escapeHtml(formatMoney(kpis.usd.booked, 'USD'))} · Collected ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · FX ₹${kpis.fxUsdToInr}">
           <div class="kpi-label">Global Booked (USD)</div>
           <div class="kpi-value">${escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
           <div class="kpi-note">Collected ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · FX ₹${kpis.fxUsdToInr}</div>
         </article>
-        <article class="kpi-tile">
+        <article class="kpi-tile" data-tip-title="Daily Multi-Inbox Pool" data-tip-val="${totalSent} sent out of ${totalCap} safe daily capacity across ${inboxes.length} inbox(es)">
           <div class="kpi-label">Daily Email Usage</div>
           <div class="kpi-value is-amber">${totalSent} / ${totalCap}</div>
           <div class="kpi-note">${inboxes.length} inbox(es) in failover pool</div>
         </article>
-        <article class="kpi-tile">
+        <article class="kpi-tile" data-tip-title="Active Outreach & Pipeline" data-tip-val="${leads.length} lead(s) · ${crm.length} CRM deal(s) · ${kpis.focusPlanSharePct}% Focus Share">
           <div class="kpi-label">Active Outreach Leads</div>
           <div class="kpi-value is-green">${leads.length}</div>
           <div class="kpi-note">${crm.length} CRM deal(s) · ${kpis.focusPlanSharePct}% focus share</div>
@@ -5528,6 +6836,7 @@ function renderRevenueUsageTab(state, ui) {
 
         ${breakdownRows.length === 0 ? `
           <div class="empty-state-box">
+            ${renderStudioEmblem('revenue', 'lg')}
             <h4 class="empty-state-title">No pricing plans configured</h4>
             <p class="empty-state-desc">Add your India INR or Global USD plans to track revenue mix cleanly.</p>
             <button type="button" class="btn btn-gold" data-tab="plans">Open Pricing Matrix</button>
@@ -5621,9 +6930,12 @@ function renderManualTab(state, ui) {
       ${renderLivePaymentWarning(state, ui)}
 
       <div class="glass-page-head">
-        <div>
-          <h2 class="glass-page-title">Manual + AI Reply</h2>
-          <p class="glass-page-sub">Policy-safe queue for Instagram, WhatsApp, LinkedIn &amp; Facebook — Pain-Point Briefs, 2-Page Preview PDFs, and Hinglish/English AI Closer.</p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('outreach', 'md')}
+          <div>
+            <h2 class="glass-page-title">Manual + AI Reply</h2>
+            <p class="glass-page-sub">Policy-safe queue for Instagram, WhatsApp, LinkedIn &amp; Facebook — Pain-Point Briefs, 2-Page Preview PDFs, and Hinglish/English AI Closer.</p>
+          </div>
         </div>
         <div class="btn-row">
           <button type="button" class="btn btn-sm btn-outline" data-action="open-fulfillment" data-client-id="">Build V2.2 Sales Pack</button>
@@ -5632,10 +6944,10 @@ function renderManualTab(state, ui) {
       </div>
 
       <div class="grid-4">
-        <div class="kpi-tile"><div class="kpi-label">Total Leads</div><div class="kpi-value">${leads.length}</div><div class="kpi-note">${hotCount > 0 ? `${hotCount} Hot Lead(s) pinned` : 'Policy-safe DM queue'}</div></div>
-        <div class="kpi-tile"><div class="kpi-label">Messages Sent</div><div class="kpi-value is-amber">${sentOrBeyond}</div><div class="kpi-note">Sent · Talking · Won</div></div>
-        <div class="kpi-tile"><div class="kpi-label">Closed Won</div><div class="kpi-value is-green">${closedCount}</div><div class="kpi-note">Daily goal: ${safeNumber(state.settings.dailyClientGoal, 20)}</div></div>
-        <div class="kpi-tile"><div class="kpi-label">Focus (${escapeHtml(cur)})</div><div class="kpi-value">${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}</div><div class="kpi-note">${escapeHtml(focusPlan?.name || 'Starter')}</div></div>
+        <div class="kpi-tile" data-tip-title="Policy-Safe DM Queue" data-tip-val="${leads.length} active prospect(s) · ${hotCount} Hot Lead(s) pinned"><div class="kpi-label">Total Leads</div><div class="kpi-value">${leads.length}</div><div class="kpi-note">${hotCount > 0 ? `${hotCount} Hot Lead(s) pinned` : 'Policy-safe DM queue'}</div></div>
+        <div class="kpi-tile" data-tip-title="Outbound Touches Logged" data-tip-val="${sentOrBeyond} of ${leads.length} leads contacted or negotiating"><div class="kpi-label">Messages Sent</div><div class="kpi-value is-amber">${sentOrBeyond}</div><div class="kpi-note">Sent · Talking · Won</div></div>
+        <div class="kpi-tile" data-tip-title="Deals Closed Won" data-tip-val="${closedCount} closed toward ${safeNumber(state.settings.dailyClientGoal, 20)}/day target"><div class="kpi-label">Closed Won</div><div class="kpi-value is-green">${closedCount}</div><div class="kpi-note">Daily goal: ${safeNumber(state.settings.dailyClientGoal, 20)}</div></div>
+        <div class="kpi-tile" data-tip-title="Active Focus Offer (${escapeHtml(cur)})" data-tip-val="${escapeHtml(focusPlan?.name || 'Starter')} · ${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}"><div class="kpi-label">Focus (${escapeHtml(cur)})</div><div class="kpi-value">${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}</div><div class="kpi-note">${escapeHtml(focusPlan?.name || 'Starter')}</div></div>
       </div>
 
       <!-- Collapsible Add Lead Card -->
@@ -5720,6 +7032,7 @@ function renderManualTab(state, ui) {
       <div class="lead-list mt-md">
         ${pageItems.length === 0 ? `
           <div class="empty-state-box">
+            ${renderStudioEmblem('outreach', 'lg')}
             <h3 class="empty-state-title">${query ? `No leads match "${escapeHtml(query)}"` : 'Your outreach queue is ready for its next genuine brand'}</h3>
             <p class="empty-state-desc">Run a Live Lead Hunt to discover real D2C brands automatically, or add a prospect manually above.</p>
             <div class="btn-row">
@@ -6076,10 +7389,13 @@ function renderGlobalTab(state, ui) {
   return `
     <div class="tab-stage">
       <div class="section-head">
-        <div>
-          <span class="section-kicker">03 / AUTONOMOUS INTELLIGENCE · DIRECTIVE ${escapeHtml(dir.id || 'DIR-001')}</span>
-          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-motion-prism.jpg" data-reveal-label="03 / MOTION PRISM">Live Lead Hunter &amp; <span class="obys-italic">7 Agents</span></h2>
-          <p class="section-sub">Two-layer collective strategy brain broadcasting live directives to 7 independent execution agents — public business emails route to <strong>04 API Auto</strong> &amp; DM handles route to <strong>02 Outreach</strong>.</p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('agents', 'md')}
+          <div>
+            <span class="section-kicker">03 / AUTONOMOUS INTELLIGENCE · DIRECTIVE ${escapeHtml(dir.id || 'DIR-001')}</span>
+            <h2 class="section-title">Live Lead Hunter &amp; <span class="obys-italic">7 Agents</span></h2>
+            <p class="section-sub">Two-layer collective strategy brain broadcasting live directives to 7 independent execution agents — public business emails route to <strong>04 API Auto</strong> &amp; DM handles route to <strong>02 Outreach</strong>.</p>
+          </div>
         </div>
         <div class="btn-row">
           <span class="badge ${ui.serverIntegrations?.leadSearch?.serperConfigured ? 'badge-green' : 'badge-amber'}">
@@ -6484,10 +7800,13 @@ function renderApiTab(state, ui) {
   return `
     <div class="tab-stage">
       <div class="section-head">
-        <div>
-          <span class="section-kicker">04 / API &amp; EMAIL AUTOMATION</span>
-          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-bg-api.jpg" data-reveal-label="04 / API AUTOMATION">Cold Email Engine &amp; <span class="obys-italic">24/7 Autopilot</span></h2>
-          <p class="section-sub">Everything for email automation stays right inside this page — Relay Setup, 1-Click Test Email, Prospect Queue, Auto-Pilot, Multi-Inbox Failover &amp; Webhooks.</p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('cashfree', 'md')}
+          <div>
+            <span class="section-kicker">04 / API &amp; EMAIL AUTOMATION</span>
+            <h2 class="section-title">Cold Email Engine &amp; <span class="obys-italic">24/7 Autopilot</span></h2>
+            <p class="section-sub">Everything for email automation stays right inside this page — Relay Setup, 1-Click Test Email, Prospect Queue, Auto-Pilot, Multi-Inbox Failover &amp; Webhooks.</p>
+          </div>
         </div>
         <div class="btn-row">
           <button type="button" class="btn btn-sm ${isLive ? 'btn-emerald' : 'btn-gold'}" data-action="toggle-app-mode">
@@ -6676,9 +7995,12 @@ function renderApiTab(state, ui) {
         return `
       <section class="card mt-md" id="live-recipient-queue-card">
         <div class="card-header">
-          <div>
-            <h3 class="card-title">Real Prospect Email Queue (Pending: ${pendingOutbox.length} · Sent: ${sentOutbox.length}${pendingLeadEmails > 0 ? ` · +${pendingLeadEmails} Leads` : ''})</h3>
-            <span class="muted">LIVE MODE dispatches strictly to queued real business contacts — never fake demo emails.</span>
+          <div class="studio-head-cluster is-tight">
+            ${renderStudioEmblem('outreach', 'sm')}
+            <div>
+              <h3 class="card-title">Real Prospect Email Queue (Pending: ${pendingOutbox.length} · Sent: ${sentOutbox.length}${pendingLeadEmails > 0 ? ` · +${pendingLeadEmails} Leads` : ''})</h3>
+              <span class="muted">LIVE MODE dispatches strictly to queued real business contacts — never fake demo emails.</span>
+            </div>
           </div>
           <div class="btn-row">
             ${sentOutbox.length > 0 ? '<button type="button" class="btn btn-sm btn-ghost" data-action="clear-sent-recipients">Clear Sent</button>' : ''}
@@ -6715,6 +8037,7 @@ function renderApiTab(state, ui) {
             <div class="log-list" style="max-height:240px;">
               ${obItems.length === 0 ? `
                 <div class="empty-state-box" style="padding:18px;">
+                  ${renderStudioEmblem('outreach', 'sm')}
                   <div class="muted">${outboxQuery ? `No queued contacts match "${escapeHtml(outboxQuery)}".` : 'No prospect emails queued yet. Paste real emails on the left or run a Live Hunt.'}</div>
                   ${outboxQuery ? '<button type="button" class="btn btn-sm btn-ghost" data-action="clear-search" data-target="outbox">Clear Search</button>' : '<button type="button" class="btn btn-sm btn-outline" data-tab="global">Open Lead Hunter ↗</button>'}
                 </div>
@@ -6904,8 +8227,13 @@ function renderApiTab(state, ui) {
             </div>
 
             <div class="inbox-card">
-              <strong>Cashfree Payments Auto-Paid Sync</strong>
-              <span class="muted">HMAC-SHA256 verified · marks 50% Advance / 50% Final Paid in CRM</span>
+              <div class="studio-head-cluster is-tight">
+                ${renderStudioEmblem('cashfree', 'sm')}
+                <div>
+                  <strong>Cashfree Payments Auto-Paid Sync</strong>
+                  <div class="muted">HMAC-SHA256 verified · marks 50% Advance / 50% Final Paid in CRM</div>
+                </div>
+              </div>
               <div class="code-snippet">POST ${escapeHtml(origin)}/webhook/cashfree</div>
               <form id="form-sim-cashfree" class="form-grid" novalidate>
                 <input class="input" name="handle" value="@aaravbotanicals.in" aria-label="Client handle" />
@@ -6956,9 +8284,12 @@ function renderCrmTab(state, ui) {
   return `
     <div class="tab-stage">
       <div class="glass-page-head">
-        <div>
-          <h2 class="glass-page-title">CRM &amp; Plans</h2>
-          <p class="glass-page-sub">Track India (₹) and Global ($) revenue separately, issue Cashfree 50% advance/final links, and export Copy-Friendly Luxury PDFs.</p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('crm', 'md')}
+          <div>
+            <h2 class="glass-page-title">CRM &amp; Plans</h2>
+            <p class="glass-page-sub">Track India (₹) and Global ($) revenue separately, issue Cashfree 50% advance/final links, and export Copy-Friendly Luxury PDFs.</p>
+          </div>
         </div>
         <div class="btn-row">
           <button type="button" class="btn btn-sm btn-outline" data-tab="plans">Manage Pricing Plans →</button>
@@ -6968,22 +8299,22 @@ function renderCrmTab(state, ui) {
       </div>
 
       <div class="grid-4">
-        <div class="kpi-tile">
+        <div class="kpi-tile" data-tip-title="India Booked Ledger (INR)" data-tip-val="Collected ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Balance Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}">
           <div class="kpi-label">India Booked (INR)</div>
           <div class="kpi-value">${escapeHtml(formatMoney(kpis.inr.booked, 'INR'))}</div>
           <div class="kpi-note">Received ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}</div>
         </div>
-        <div class="kpi-tile">
+        <div class="kpi-tile" data-tip-title="Global Booked Ledger (USD)" data-tip-val="Collected ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · Balance Due ${escapeHtml(formatMoney(kpis.usd.pending, 'USD'))}">
           <div class="kpi-label">Global Booked (USD)</div>
           <div class="kpi-value">${escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
           <div class="kpi-note">Received ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · Due ${escapeHtml(formatMoney(kpis.usd.pending, 'USD'))}</div>
         </div>
-        <div class="kpi-tile">
+        <div class="kpi-tile" data-tip-title="Combined Booked Estimate" data-tip-val="FX Rate 1 USD = ₹${kpis.fxUsdToInr} · Collected Est. ${escapeHtml(formatMoney(kpis.combinedCollectedEstimateInr, 'INR'))}">
           <div class="kpi-label">Combined Est. (1 USD = ₹${kpis.fxUsdToInr})</div>
           <div class="kpi-value is-green">${escapeHtml(formatMoney(kpis.combinedBookedEstimateInr, 'INR'))}</div>
           <div class="kpi-note">Collected Est. ${escapeHtml(formatMoney(kpis.combinedCollectedEstimateInr, 'INR'))}</div>
         </div>
-        <div class="kpi-tile">
+        <div class="kpi-tile" data-tip-title="Primary Focus Plan Share" data-tip-val="${kpis.focusPlanSharePct}% of deals on Focus Tier · ${kpis.realClosedCount} genuine client(s)">
           <div class="kpi-label">Focus Plan Share</div>
           <div class="kpi-value is-amber">${kpis.focusPlanSharePct}%</div>
           <div class="kpi-note">${kpis.realClosedCount} genuine client(s)</div>
@@ -7009,6 +8340,7 @@ function renderCrmTab(state, ui) {
       <div class="crm-list mt-md" id="crm-client-list">
         ${pageClients.length === 0 ? `
           <div class="empty-state-box">
+            ${renderStudioEmblem('crm', 'lg')}
             <h3 class="empty-state-title">${query ? `No clients match "${escapeHtml(query)}"` : 'No clients in CRM yet'}</h3>
             <p class="empty-state-desc">Close a prospect via <strong>Deal Won → CRM</strong> inside Manual + AI Reply, or build an instant client pack.</p>
             <div class="btn-row">
@@ -7109,10 +8441,13 @@ function renderReelsTab(state, ui) {
   return `
     <div class="tab-stage">
       <div class="section-head">
-        <div>
-          <span class="section-kicker">06 / STANDBY GROWTH ENGINE</span>
-          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-bg-reels.jpg" data-reveal-label="06 / CINEMA ENGINE">AI Reels &amp; <span class="obys-italic">Paid Ads</span></h2>
-          <p class="section-sub">Strictly locked by default until initial revenue flows — enforces 100% unique YouTube Shorts, 14–30 day IG repeat cooldown, and ≥10% Comment-to-DM ad gating.</p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('reels', 'md')}
+          <div>
+            <span class="section-kicker">06 / STANDBY GROWTH ENGINE</span>
+            <h2 class="section-title">AI Reels &amp; <span class="obys-italic">Paid Ads</span></h2>
+            <p class="section-sub">Strictly locked by default until initial revenue flows — enforces 100% unique YouTube Shorts, 14–30 day IG repeat cooldown, and ≥10% Comment-to-DM ad gating.</p>
+          </div>
         </div>
         <span class="badge ${locked ? 'badge-red' : 'badge-green'}" id="reels-lock-badge">
           ${locked ? 'LOCKED · STANDBY' : 'APPROVED · ACTIVE'}
@@ -7214,10 +8549,13 @@ function renderPlansTab(state, ui) {
   return `
     <div class="tab-stage">
       <div class="section-head">
-        <div>
-          <span class="section-kicker">07 / OFFER ARCHITECTURE</span>
-          <h2 class="section-title obys-hover-media" data-reveal-img="/images/obys-bg-plans.jpg" data-reveal-label="07 / OFFER MATRIX">Pricing Matrix <span class="obys-italic">(${escapeHtml(cur)})</span></h2>
-          <p class="section-sub">Edit any tier name, price, or deliverables — changes sync instantly across Outreach pitches, AI Coach, CRM, PDF Generator &amp; WhatsApp Menus.</p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('plans', 'md')}
+          <div>
+            <span class="section-kicker">07 / OFFER ARCHITECTURE</span>
+            <h2 class="section-title">Pricing Matrix <span class="obys-italic">(${escapeHtml(cur)})</span></h2>
+            <p class="section-sub">Edit any tier name, price, or deliverables — changes sync instantly across Outreach pitches, AI Coach, CRM, PDF Generator &amp; WhatsApp Menus.</p>
+          </div>
         </div>
         <button type="button" class="btn btn-gold obys-magnetic" data-action="copy-pricing-menu">Copy WhatsApp Price Menu</button>
       </div>
@@ -7306,9 +8644,12 @@ function renderAppTab(state, ui) {
   return `
     <div class="tab-stage">
       <div class="glass-page-head">
-        <div>
-          <h2 class="glass-page-title">Controls &amp; Settings</h2>
-          <p class="glass-page-sub">Live usage guardrails, Glass switches, Automatic Daily Backups, Drag-and-Drop Layout, and Server-Only API Vault.</p>
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('settings', 'md')}
+          <div>
+            <h2 class="glass-page-title">Controls &amp; Settings</h2>
+            <p class="glass-page-sub">Live usage guardrails, Glass switches, Automatic Daily Backups, Drag-and-Drop Layout, and Server-Only API Vault.</p>
+          </div>
         </div>
         <div class="btn-row">
           <button type="button" class="btn btn-sm btn-outline" id="btn-app-install-guide" data-action="open-install-modal">Install App ↓</button>
@@ -7318,7 +8659,7 @@ function renderAppTab(state, ui) {
 
       <!-- WIDE ANIMATED HORIZONTAL PROGRESS BARS (Exact V2 Controls Spec) -->
       <section class="wide-progress-grid" aria-label="Operational Guardrails">
-        <article class="wide-progress-card">
+        <article class="wide-progress-card" data-tip-title="Daily Safe Email Cap" data-tip-val="${totalSent} of ${totalCap} sent (${emailPct}%) across ${inboxes.length} inbox(es)">
           <div class="wide-progress-head">
             <span class="wide-progress-title">Daily Safe Email Cap</span>
             <span class="wide-progress-metric">${totalSent} / ${totalCap} (${emailPct}%)</span>
@@ -7329,7 +8670,7 @@ function renderAppTab(state, ui) {
           <span class="muted">${inboxes.length} inbox(es) · Auto-Failover switches instantly on cap hit</span>
         </article>
 
-        <article class="wide-progress-card">
+        <article class="wide-progress-card" data-tip-title="Monthly AI Reels Budget Gate" data-tip-val="${rg.approved ? `Unlocked · ₹${reelsBudget.toLocaleString('en-IN')}/mo cap` : 'Locked Standby — zero ad spend until approved'}">
           <div class="wide-progress-head">
             <span class="wide-progress-title">Monthly AI Reels Budget Gate</span>
             <span class="wide-progress-metric">${rg.approved ? `₹${reelsBudget.toLocaleString('en-IN')}/mo` : 'LOCKED STANDBY'}</span>
@@ -7340,7 +8681,7 @@ function renderAppTab(state, ui) {
           <span class="muted">${rg.approved ? 'Approved for YT Shorts & IG Cooldown posting' : 'Standby until approved inside AI Reels & Ads'}</span>
         </article>
 
-        <article class="wide-progress-card">
+        <article class="wide-progress-card" data-tip-title="10-Client Weekly Sprint" data-tip-val="${kpis.realClosedCount} genuine deal(s) closed toward ${sprintGoal} weekly target (${sprintPct}%)">
           <div class="wide-progress-head">
             <span class="wide-progress-title">10-Client Weekly Sprint</span>
             <span class="wide-progress-metric">${kpis.realClosedCount} / ${sprintGoal} (${sprintPct}%)</span>
@@ -8295,7 +9636,10 @@ function setMobileSidebarOpen(open) {
   const backdrop = document.getElementById('sidebar-backdrop');
   const trigger = document.getElementById('btn-mobile-drawer');
   const isOpen = Boolean(open);
-  if (sidebar) sidebar.classList.toggle('is-open', isOpen);
+  if (sidebar) {
+    if (isOpen) sidebar.scrollTop = 0;
+    sidebar.classList.toggle('is-open', isOpen);
+  }
   if (backdrop) backdrop.hidden = !isOpen;
   if (trigger) trigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
 }
@@ -8322,6 +9666,8 @@ function applyGlassThemeAndControls() {
   document.querySelectorAll('[data-workspace-market]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.workspaceMarket === ui.workspaceMarket);
   });
+
+  setLiquid3DTheme(accent, ui.nightMode);
 }
 
 async function fetchHealthAndBackups() {
@@ -10732,35 +12078,27 @@ function bindWidgetDragAndDrop() {
   });
 }
 
-/* --- Ultra-Lightweight 60fps Obys Agency Motion, Full-Bleed Backdrop & Cursor-Reveal Engine --- */
+/* --- Ultra-Lightweight 60fps Liquid-Glass Motion, Autonomous 3D Backdrop & Hover Popover Engine --- */
 let obysRevealObserver = null;
-let activeBgSlot = 'a';
-let currentBgUrl = '/images/obys-hero-studio.jpg';
+let currentBgUrl = PROCEDURAL_STUDIO_EMBLEM_DATA_URI;
 
 function syncAmbientBackdrop(tab) {
   const entry = TAB_BACKDROPS[tab] || TAB_BACKDROPS.analytics;
-  if (!entry || !entry.img || entry.img === currentBgUrl) return;
-  const layerA = document.getElementById('obys-bg-layer-a');
-  const layerB = document.getElementById('obys-bg-layer-b');
-  if (!layerA || !layerB) return;
-
-  const incoming = activeBgSlot === 'a' ? layerB : layerA;
-  const outgoing = activeBgSlot === 'a' ? layerA : layerB;
-  incoming.style.backgroundImage = `url('${entry.img}')`;
-  // Trigger GPU opacity + scale crossfade on next paint
-  requestAnimationFrame(() => {
-    incoming.classList.add('is-active');
-    outgoing.classList.remove('is-active');
-  });
-  activeBgSlot = activeBgSlot === 'a' ? 'b' : 'a';
-  currentBgUrl = entry.img;
+  const backdrop = document.getElementById('glass-backdrop');
+  if (backdrop) {
+    backdrop.dataset.activeTab = tab || 'analytics';
+  }
+  const revealTag = document.getElementById('obys-cursor-reveal-tag');
+  if (revealTag && entry?.label) {
+    revealTag.textContent = entry.label;
+  }
 }
 
 function observeObysReveals({ isTabChange = false } = {}) {
   const main = document.getElementById('main-content');
   if (!main) return;
   const vh = typeof window !== 'undefined' ? (window.innerHeight || 900) : 900;
-  // Auto-enhance every major liquid-glass block across ALL 8 pages with staggered scroll animation
+  // Auto-enhance every major liquid-glass block across ALL pages with staggered scroll animation
   const candidates = main.querySelectorAll('.card, .kpi-tile, .plan-card, .lead-card, .crm-row-card, .accordion-card, .quickstart-bar');
   candidates.forEach((el, idx) => {
     if (!isTabChange) {
@@ -10926,13 +12264,12 @@ function bindObysAmbientAndCursorReveal() {
     targetY = e.clientY;
     if (glow && !glow.classList.contains('is-on')) glow.classList.add('is-on');
 
-    // Interactive Obys Mouse/Trackpad Hover-Reveal Image
+    // Interactive Hover-Reveal Preview (strictly procedural data-URI, zero external image requests)
     const hoverTrigger = e.target.closest('.obys-hover-media');
     if (hoverTrigger && reveal && revealImg) {
-      const imgSrc = hoverTrigger.dataset.revealImg || currentBgUrl;
       const label = hoverTrigger.dataset.revealLabel || '';
-      if (revealImg.getAttribute('src') !== imgSrc) {
-        revealImg.setAttribute('src', imgSrc);
+      if (revealImg.getAttribute('src') !== currentBgUrl) {
+        revealImg.setAttribute('src', currentBgUrl);
       }
       if (revealTag) revealTag.textContent = label;
       revealVisible = true;
@@ -10996,25 +12333,41 @@ function bindDebouncedSearchAndChartTooltips() {
   const tip = document.getElementById('glass-chart-tooltip');
   if (!tip) return;
 
+  let activeTipNode = null;
   document.addEventListener('pointermove', (e) => {
-    const node = e.target.closest('.chart-hover-node[data-tip-title]');
-    if (!node) {
+    if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') {
       if (!tip.hidden) tip.hidden = true;
       return;
     }
-    const title = node.getAttribute('data-tip-title') || '';
-    const val = node.getAttribute('data-tip-val') || '';
-    tip.innerHTML = `<div style="font-weight:600; color:var(--glass-accent); margin-bottom:2px;">${escapeHtml(title)}</div><div class="mono" style="font-size:11.5px;">${escapeHtml(val)}</div>`;
-    tip.hidden = false;
-    const x = Math.min(window.innerWidth - 260, Math.max(12, e.clientX + 14));
-    const y = Math.min(window.innerHeight - 76, Math.max(12, e.clientY - 46));
-    tip.style.left = `${x}px`;
-    tip.style.top = `${y}px`;
+    const node = e.target.closest('[data-tip-title]');
+    if (!node) {
+      if (!tip.hidden) tip.hidden = true;
+      activeTipNode = null;
+      return;
+    }
+    if (node !== activeTipNode) {
+      activeTipNode = node;
+      const title = node.getAttribute('data-tip-title') || '';
+      const val = node.getAttribute('data-tip-val') || '';
+      tip.innerHTML = `<div class="glass-tip-head">${escapeHtml(title)}</div><div class="glass-tip-body mono">${escapeHtml(val)}</div>`;
+    }
+    if (tip.hidden) tip.hidden = false;
+    const tipW = Math.min(340, tip.offsetWidth || 240);
+    const tipH = tip.offsetHeight || 54;
+    const x = Math.min(window.innerWidth - tipW - 14, Math.max(12, e.clientX + 16));
+    const y = e.clientY - tipH - 14 > 12 ? (e.clientY - tipH - 14) : Math.min(window.innerHeight - tipH - 14, e.clientY + 18);
+    tip.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+  }, { passive: true });
+
+  document.addEventListener('pointerleave', () => {
+    if (!tip.hidden) tip.hidden = true;
+    activeTipNode = null;
   }, { passive: true });
 }
 
 /* --- Boot --- */
 async function init() {
+  initLiquid3DBackground({ accent: ui.themeAccent, isNight: ui.nightMode });
   applyGlassThemeAndControls();
   runObysPreloader();
   document.addEventListener('click', handleClick);

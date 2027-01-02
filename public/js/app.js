@@ -47,6 +47,8 @@ import {
   renderStatusRibbon,
   TAB_BACKDROPS
 } from './renderViews.js';
+import { initLiquid3DBackground, setLiquid3DTheme } from './liquid3dBackground.js';
+import { PROCEDURAL_STUDIO_EMBLEM_DATA_URI } from './studioVisuals.js';
 
 const ui = {
   activeTab: 'analytics',
@@ -500,7 +502,10 @@ function setMobileSidebarOpen(open) {
   const backdrop = document.getElementById('sidebar-backdrop');
   const trigger = document.getElementById('btn-mobile-drawer');
   const isOpen = Boolean(open);
-  if (sidebar) sidebar.classList.toggle('is-open', isOpen);
+  if (sidebar) {
+    if (isOpen) sidebar.scrollTop = 0;
+    sidebar.classList.toggle('is-open', isOpen);
+  }
   if (backdrop) backdrop.hidden = !isOpen;
   if (trigger) trigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
 }
@@ -527,6 +532,8 @@ function applyGlassThemeAndControls() {
   document.querySelectorAll('[data-workspace-market]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.workspaceMarket === ui.workspaceMarket);
   });
+
+  setLiquid3DTheme(accent, ui.nightMode);
 }
 
 async function fetchHealthAndBackups() {
@@ -2937,35 +2944,27 @@ function bindWidgetDragAndDrop() {
   });
 }
 
-/* --- Ultra-Lightweight 60fps Obys Agency Motion, Full-Bleed Backdrop & Cursor-Reveal Engine --- */
+/* --- Ultra-Lightweight 60fps Liquid-Glass Motion, Autonomous 3D Backdrop & Hover Popover Engine --- */
 let obysRevealObserver = null;
-let activeBgSlot = 'a';
-let currentBgUrl = '/images/obys-hero-studio.jpg';
+let currentBgUrl = PROCEDURAL_STUDIO_EMBLEM_DATA_URI;
 
 function syncAmbientBackdrop(tab) {
   const entry = TAB_BACKDROPS[tab] || TAB_BACKDROPS.analytics;
-  if (!entry || !entry.img || entry.img === currentBgUrl) return;
-  const layerA = document.getElementById('obys-bg-layer-a');
-  const layerB = document.getElementById('obys-bg-layer-b');
-  if (!layerA || !layerB) return;
-
-  const incoming = activeBgSlot === 'a' ? layerB : layerA;
-  const outgoing = activeBgSlot === 'a' ? layerA : layerB;
-  incoming.style.backgroundImage = `url('${entry.img}')`;
-  // Trigger GPU opacity + scale crossfade on next paint
-  requestAnimationFrame(() => {
-    incoming.classList.add('is-active');
-    outgoing.classList.remove('is-active');
-  });
-  activeBgSlot = activeBgSlot === 'a' ? 'b' : 'a';
-  currentBgUrl = entry.img;
+  const backdrop = document.getElementById('glass-backdrop');
+  if (backdrop) {
+    backdrop.dataset.activeTab = tab || 'analytics';
+  }
+  const revealTag = document.getElementById('obys-cursor-reveal-tag');
+  if (revealTag && entry?.label) {
+    revealTag.textContent = entry.label;
+  }
 }
 
 function observeObysReveals({ isTabChange = false } = {}) {
   const main = document.getElementById('main-content');
   if (!main) return;
   const vh = typeof window !== 'undefined' ? (window.innerHeight || 900) : 900;
-  // Auto-enhance every major liquid-glass block across ALL 8 pages with staggered scroll animation
+  // Auto-enhance every major liquid-glass block across ALL pages with staggered scroll animation
   const candidates = main.querySelectorAll('.card, .kpi-tile, .plan-card, .lead-card, .crm-row-card, .accordion-card, .quickstart-bar');
   candidates.forEach((el, idx) => {
     if (!isTabChange) {
@@ -3131,13 +3130,12 @@ function bindObysAmbientAndCursorReveal() {
     targetY = e.clientY;
     if (glow && !glow.classList.contains('is-on')) glow.classList.add('is-on');
 
-    // Interactive Obys Mouse/Trackpad Hover-Reveal Image
+    // Interactive Hover-Reveal Preview (strictly procedural data-URI, zero external image requests)
     const hoverTrigger = e.target.closest('.obys-hover-media');
     if (hoverTrigger && reveal && revealImg) {
-      const imgSrc = hoverTrigger.dataset.revealImg || currentBgUrl;
       const label = hoverTrigger.dataset.revealLabel || '';
-      if (revealImg.getAttribute('src') !== imgSrc) {
-        revealImg.setAttribute('src', imgSrc);
+      if (revealImg.getAttribute('src') !== currentBgUrl) {
+        revealImg.setAttribute('src', currentBgUrl);
       }
       if (revealTag) revealTag.textContent = label;
       revealVisible = true;
@@ -3201,25 +3199,41 @@ function bindDebouncedSearchAndChartTooltips() {
   const tip = document.getElementById('glass-chart-tooltip');
   if (!tip) return;
 
+  let activeTipNode = null;
   document.addEventListener('pointermove', (e) => {
-    const node = e.target.closest('.chart-hover-node[data-tip-title]');
-    if (!node) {
+    if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') {
       if (!tip.hidden) tip.hidden = true;
       return;
     }
-    const title = node.getAttribute('data-tip-title') || '';
-    const val = node.getAttribute('data-tip-val') || '';
-    tip.innerHTML = `<div style="font-weight:600; color:var(--glass-accent); margin-bottom:2px;">${escapeHtml(title)}</div><div class="mono" style="font-size:11.5px;">${escapeHtml(val)}</div>`;
-    tip.hidden = false;
-    const x = Math.min(window.innerWidth - 260, Math.max(12, e.clientX + 14));
-    const y = Math.min(window.innerHeight - 76, Math.max(12, e.clientY - 46));
-    tip.style.left = `${x}px`;
-    tip.style.top = `${y}px`;
+    const node = e.target.closest('[data-tip-title]');
+    if (!node) {
+      if (!tip.hidden) tip.hidden = true;
+      activeTipNode = null;
+      return;
+    }
+    if (node !== activeTipNode) {
+      activeTipNode = node;
+      const title = node.getAttribute('data-tip-title') || '';
+      const val = node.getAttribute('data-tip-val') || '';
+      tip.innerHTML = `<div class="glass-tip-head">${escapeHtml(title)}</div><div class="glass-tip-body mono">${escapeHtml(val)}</div>`;
+    }
+    if (tip.hidden) tip.hidden = false;
+    const tipW = Math.min(340, tip.offsetWidth || 240);
+    const tipH = tip.offsetHeight || 54;
+    const x = Math.min(window.innerWidth - tipW - 14, Math.max(12, e.clientX + 16));
+    const y = e.clientY - tipH - 14 > 12 ? (e.clientY - tipH - 14) : Math.min(window.innerHeight - tipH - 14, e.clientY + 18);
+    tip.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+  }, { passive: true });
+
+  document.addEventListener('pointerleave', () => {
+    if (!tip.hidden) tip.hidden = true;
+    activeTipNode = null;
   }, { passive: true });
 }
 
 /* --- Boot --- */
 async function init() {
+  initLiquid3DBackground({ accent: ui.themeAccent, isNight: ui.nightMode });
   applyGlassThemeAndControls();
   runObysPreloader();
   document.addEventListener('click', handleClick);
