@@ -30,6 +30,11 @@ export function ensureClientPortalFields(client) {
   }
   if (typeof client.advancePaymentUrl !== 'string') client.advancePaymentUrl = '';
   if (typeof client.finalPaymentUrl !== 'string') client.finalPaymentUrl = '';
+  if (typeof client.briefSubmitted !== 'boolean') {
+    client.briefSubmitted = Boolean(client.deliveryPackage && client.advancePaid);
+  }
+  if (!Array.isArray(client.attachments)) client.attachments = [];
+  if (typeof client.referenceLinks !== 'string') client.referenceLinks = '';
   return client;
 }
 
@@ -166,10 +171,11 @@ export async function initiateAdvancePayment({
     fetchFn
   });
 
+  const nowIso = new Date().toISOString();
   client.advancePaymentUrl = linkRes.shortUrl;
   if (linkRes.paymentLinkId) client.paymentLinkId = linkRes.paymentLinkId;
   if (!client.advancePaid) client.fulfillmentStage = 'awaiting_advance';
-  client.updatedAt = new Date().toISOString();
+  client.updatedAt = nowIso;
 
   let emailDelivery = { skipped: true };
   const toEmail = resolveClientRecipientEmail(client, state);
@@ -217,8 +223,13 @@ export async function initiateAdvancePayment({
       market: client.market || 'IN',
       sentFromInbox: inbox.email,
       status: emailDelivery.ok ? 'SENT' : 'FAILED',
+      followUpStage: 0,
       emailSubject: subject,
       emailBody: body,
+      personalizationNotes: [
+        `50% Advance link issued for ${plan.name} (${formatMoney(plan.price, plan.currency)})`,
+        `Client Portal: ${portalUrl}`
+      ],
       sampleType: 'Pain-Point Audit + Copy',
       sampleContent: extractSampleContentFromPack(null, body),
       transport: emailDelivery.transport,

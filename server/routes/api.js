@@ -97,6 +97,8 @@ import {
   previewStorefrontAndCompetitors,
   startPackGenerationJob
 } from '../services/jobRunner.js';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   extractSampleContentFromPack,
   findOutreachLogById,
@@ -104,6 +106,7 @@ import {
   queryOutreachInspector,
   recordOutreachLog
 } from '../services/outreachInspector.js';
+import { resolveEntityDetail } from '../services/entityDetails.js';
 
 function paginateArray(items = [], { page = 1, limit = 25 } = {}) {
   const arr = Array.isArray(items) ? items : [];
@@ -2380,6 +2383,43 @@ export function createApiRouter({ store, env, cache = null, fetchFn = globalThis
     } catch (err) {
       next(err);
     }
+  });
+
+  // ==========================================================================
+  // UNIVERSAL ENTITY DETAILS API (In-Place Liquid-Glass Pop-Up Modals)
+  // ==========================================================================
+  router.get('/details/:entityType/:id', (req, res) => {
+    const state = store.getState();
+    const entityType = String(req.params.entityType || '').trim().toLowerCase();
+    const id = String(req.params.id || '').trim();
+    const detail = resolveEntityDetail(state, env, entityType, id);
+    if (!detail) {
+      return res.status(404).json({ ok: false, error: `Record not found for ${entityType}:${id}.` });
+    }
+    return res.json({ ok: true, entityType, detail });
+  });
+
+  // Safe client-uploaded reference file download (Admin view — path-traversal protected)
+  router.get('/crm/:id/attachments/:attId', (req, res) => {
+    const state = store.getState();
+    const client = (state.crmClients || []).find((c) => c.id === req.params.id);
+    if (!client) {
+      return res.status(404).json({ ok: false, error: 'CRM client not found.' });
+    }
+    const att = (client.attachments || []).find((a) => a.id === req.params.attId);
+    if (!att || !att.relativePath) {
+      return res.status(404).json({ ok: false, error: 'Attachment not found.' });
+    }
+    const uploadsRoot = path.resolve(process.cwd(), 'data', 'uploads');
+    const resolved = path.resolve(uploadsRoot, att.relativePath);
+    if (!resolved.startsWith(uploadsRoot + path.sep) || !fs.existsSync(resolved)) {
+      return res.status(404).json({ ok: false, error: 'Attachment file unavailable on disk.' });
+    }
+    const isDownload = String(req.query.download || '') === '1' || String(req.query.download || '').toLowerCase() === 'true';
+    const safeName = String(att.originalName || 'attachment').replace(/["\r\n]/g, '_');
+    res.setHeader('Content-Type', att.mimeType || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `${isDownload ? 'attachment' : 'inline'}; filename="${safeName}"`);
+    return fs.createReadStream(resolved).pipe(res);
   });
 
   return router;

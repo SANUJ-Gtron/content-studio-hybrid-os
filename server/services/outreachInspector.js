@@ -174,6 +174,43 @@ export function extractSampleContentFromPack(pack = null, fallbackHook = '') {
 }
 
 /**
+ * Builds clean, secret-scrubbed personalization hooks / pain-point notes array
+ * from either inspector brief format ({ diagnosis, gaps, quickWin }) or lead brief
+ * format ({ brand_observation, revenue_leaks, tailored_angle }), plus explicit notes.
+ */
+export function extractPersonalizationNotes(painPointBrief = null, explicitNotes = null) {
+  const notes = [];
+  const push = (val) => {
+    const clean = scrubSecretStrings(val || '').trim();
+    if (clean && !notes.includes(clean)) notes.push(clean);
+  };
+
+  if (Array.isArray(explicitNotes)) {
+    for (const n of explicitNotes) push(n);
+  } else if (typeof explicitNotes === 'string' && explicitNotes.trim()) {
+    push(explicitNotes);
+  }
+
+  if (painPointBrief && typeof painPointBrief === 'object') {
+    if (painPointBrief.brand_observation) push(painPointBrief.brand_observation);
+    if (painPointBrief.diagnosis) push(painPointBrief.diagnosis);
+    else if (painPointBrief.summary) push(painPointBrief.summary);
+
+    const list = Array.isArray(painPointBrief.gaps)
+      ? painPointBrief.gaps
+      : (Array.isArray(painPointBrief.revenue_leaks) ? painPointBrief.revenue_leaks : []);
+    for (const g of list) push(g);
+
+    if (painPointBrief.quickWin) push(`Quick Win: ${painPointBrief.quickWin}`);
+    else if (painPointBrief.tailored_angle) push(`Angle: ${painPointBrief.tailored_angle}`);
+  } else if (typeof painPointBrief === 'string' && painPointBrief.trim()) {
+    push(painPointBrief);
+  }
+
+  return notes.slice(0, 12);
+}
+
+/**
  * Persists a clean, secret-free outreach record into `state.outreachLogs`.
  */
 export function recordOutreachLog(state, entry = {}) {
@@ -190,19 +227,28 @@ export function recordOutreachLog(state, entry = {}) {
     : 'SENT';
 
   const sampleType = String(entry.sampleType || 'None').trim() || 'None';
-  const hasPdfSample = sampleType === '2-Page Custom Preview PDF' || Boolean(entry.attachedFilename) || Boolean(entry.samplePdfUrl);
+  const attachedFilename = String(entry.attachedFilename || entry.attachmentName || '').trim().slice(0, 160);
+  const hasPdfSample = sampleType === '2-Page Custom Preview PDF' || Boolean(attachedFilename) || Boolean(entry.samplePdfUrl) || Boolean(entry.attachmentUrl);
 
-  const painPointBrief = entry.painPointBrief && typeof entry.painPointBrief === 'object'
+  const rawBrief = entry.painPointBrief;
+  const painPointBrief = rawBrief && typeof rawBrief === 'object'
     ? {
-        diagnosis: scrubSecretStrings(entry.painPointBrief.diagnosis || entry.painPointBrief.summary || ''),
-        gaps: Array.isArray(entry.painPointBrief.gaps)
-          ? entry.painPointBrief.gaps.map((g) => scrubSecretStrings(g)).slice(0, 5)
-          : [],
-        quickWin: scrubSecretStrings(entry.painPointBrief.quickWin || '')
+        diagnosis: scrubSecretStrings(rawBrief.diagnosis || rawBrief.summary || rawBrief.brand_observation || ''),
+        gaps: Array.isArray(rawBrief.gaps)
+          ? rawBrief.gaps.map((g) => scrubSecretStrings(g)).slice(0, 8)
+          : (Array.isArray(rawBrief.revenue_leaks)
+              ? rawBrief.revenue_leaks.map((g) => scrubSecretStrings(g)).slice(0, 8)
+              : []),
+        quickWin: scrubSecretStrings(rawBrief.quickWin || rawBrief.tailored_angle || '')
       }
-    : (typeof entry.painPointBrief === 'string' && entry.painPointBrief.trim()
-        ? { diagnosis: scrubSecretStrings(entry.painPointBrief.trim()), gaps: [], quickWin: '' }
+    : (typeof rawBrief === 'string' && rawBrief.trim()
+        ? { diagnosis: scrubSecretStrings(rawBrief.trim()), gaps: [], quickWin: '' }
         : null);
+
+  const resolvedPdfUrl = entry.samplePdfUrl || entry.attachmentUrl
+    ? String(entry.samplePdfUrl || entry.attachmentUrl).trim()
+    : (hasPdfSample ? `/api/outreach-inspector/${encodeURIComponent(id)}/sample.pdf` : '');
+  const personalizationNotes = extractPersonalizationNotes(rawBrief, entry.personalizationNotes);
 
   const record = {
     id,
@@ -216,15 +262,17 @@ export function recordOutreachLog(state, entry = {}) {
     channel: mapTransportToChannel(entry.transport, entry.channel),
     sentFromInbox: String(entry.sentFromInbox || '').trim().toLowerCase().slice(0, 160),
     status: validStatus,
+    followUpStage: safeNumber(entry.followUpStage, 0, { min: 0, max: 10 }),
     emailSubject: scrubSecretStrings(entry.emailSubject || '').slice(0, 300),
-    emailBody: scrubSecretStrings(entry.emailBody || '').slice(0, 12000),
+    emailBody: scrubSecretStrings(entry.emailBody || '').slice(0, 50000),
+    personalizationNotes,
     sampleType,
     painPointBrief,
     sampleContent: entry.sampleContent || null,
-    samplePdfUrl: entry.samplePdfUrl
-      ? String(entry.samplePdfUrl).trim()
-      : (hasPdfSample ? `/api/outreach-inspector/${encodeURIComponent(id)}/sample.pdf` : ''),
-    attachedFilename: String(entry.attachedFilename || '').trim().slice(0, 140),
+    samplePdfUrl: resolvedPdfUrl,
+    attachmentUrl: resolvedPdfUrl,
+    attachedFilename,
+    attachmentName: attachedFilename,
     transport: String(entry.transport || '').trim().slice(0, 60),
     messageId: String(entry.messageId || '').trim().slice(0, 120),
     errorDetail: scrubSecretStrings(entry.errorDetail || '').slice(0, 400),
@@ -310,12 +358,23 @@ export function collectUnifiedOutreachLogs(state, { hideDemo = false } = {}) {
       resolvedSampleContent = extractSampleContentFromPack(hydratedPack);
     }
 
+    const resolvedPdfUrl = item.samplePdfUrl || item.attachmentUrl || (hasPdf
+      ? `/api/outreach-inspector/${encodeURIComponent(item.id)}/sample.pdf`
+      : '');
+    const resolvedAttachName = item.attachmentName || item.attachedFilename || '';
+    const resolvedNotes = Array.isArray(item.personalizationNotes) && item.personalizationNotes.length > 0
+      ? item.personalizationNotes
+      : extractPersonalizationNotes(item.painPointBrief);
+
     unified.push({
       ...item,
+      followUpStage: safeNumber(item.followUpStage, 0, { min: 0, max: 10 }),
+      personalizationNotes: resolvedNotes,
       sampleContent: resolvedSampleContent,
-      samplePdfUrl: item.samplePdfUrl || (hasPdf
-        ? `/api/outreach-inspector/${encodeURIComponent(item.id)}/sample.pdf`
-        : '')
+      samplePdfUrl: resolvedPdfUrl,
+      attachmentUrl: resolvedPdfUrl,
+      attachedFilename: resolvedAttachName,
+      attachmentName: resolvedAttachName
     });
   }
 
@@ -329,7 +388,10 @@ export function collectUnifiedOutreachLogs(state, { hideDemo = false } = {}) {
     if (seenKey.has(key)) continue;
     seenKey.add(key);
 
-    const legacyId = `legacy-${ob.id || crypto.createHash('md5').update(key).digest('hex').slice(0, 8)}`;
+    const legacyId = ob.outreachLogId || `legacy-${ob.id || crypto.createHash('md5').update(key).digest('hex').slice(0, 8)}`;
+    const hasBody = Boolean(ob.emailBody && String(ob.emailBody).trim());
+    const attachName = ob.attachmentName || (ob.previewPdfAttached ? `${String(ob.name || 'brand').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-2page-sales-preview.pdf` : '');
+    const attachUrl = ob.attachmentUrl || (ob.previewPdfAttached ? `/api/outreach-inspector/${encodeURIComponent(legacyId)}/sample.pdf` : '');
     unified.push({
       id: legacyId,
       sentAt,
@@ -342,17 +404,23 @@ export function collectUnifiedOutreachLogs(state, { hideDemo = false } = {}) {
       channel: mapTransportToChannel(ob.transport, ''),
       sentFromInbox: ob.sentFrom || '',
       status: ob.replied ? 'REPLIED' : 'SENT',
-      emailSubject: ob.subject || `Outreach to ${ob.name || email}`,
-      emailBody: LEGACY_FALLBACK_NOTICE,
+      followUpStage: safeNumber(ob.followUpStage, 0, { min: 0, max: 10 }),
+      emailSubject: ob.emailSubject || ob.subject || `Outreach to ${ob.name || email}`,
+      emailBody: hasBody ? ob.emailBody : LEGACY_FALLBACK_NOTICE,
+      personalizationNotes: Array.isArray(ob.personalizationNotes) && ob.personalizationNotes.length > 0
+        ? ob.personalizationNotes
+        : extractPersonalizationNotes(ob.painPointBrief),
       sampleType: ob.previewPdfAttached ? '2-Page Custom Preview PDF' : 'None',
       painPointBrief: ob.painPointBrief || null,
       sampleContent: null,
-      samplePdfUrl: ob.previewPdfAttached ? `/api/outreach-inspector/${encodeURIComponent(legacyId)}/sample.pdf` : '',
-      attachedFilename: ob.previewPdfAttached ? `${String(ob.name || 'brand').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-2page-sales-preview.pdf` : '',
+      samplePdfUrl: attachUrl,
+      attachmentUrl: attachUrl,
+      attachedFilename: attachName,
+      attachmentName: attachName,
       transport: ob.transport || '',
       messageId: ob.messageId || '',
       errorDetail: ob.lastError || '',
-      legacyMetadataOnly: true,
+      legacyMetadataOnly: !hasBody,
       isDemo: Boolean(ob.isDemo)
     });
   }
@@ -515,8 +583,16 @@ export function buildDemoOutreachLogs(plans = [], settings = {}) {
       channel: 'Apps Script Relay',
       sentFromInbox: settings?.agencyName ? 'outreach@contentstudio.in' : 'outreach@contentstudio.in',
       status: 'REPLIED',
+      followUpStage: 0,
       emailSubject: 'Free 2-Page Sales Sample for Kora Loom Jaipur — Fix Silent Instagram DMs',
       emailBody: `Namaste Kora Loom Jaipur team,\n\nI audited your ethnic wear catalog and noticed strong product photography, but most Instagram Reels lack a 3-second scroll-stopper hook and WhatsApp "Price?" replies aren't converting into instant UPI checkouts.\n\nTo prove quality upfront, I created a FREE 2-Page Custom Sales Preview PDF for Kora Loom Jaipur (attached) including:\n• 1 CRO Product Description rewrite\n• 2 Viral Hinglish Reels Hooks + Shot Cues\n• 1 Word-for-Word WhatsApp Price Objection Reply\n\nIf you love the sample, we can deliver the Complete AI Sales-Booster Pro Pack (${inFocus?.name || 'Pro Pack'} — ₹${inFocus?.price || 1499}) in 24 hours.\n\nReply "YES" and I'll share the instant 50% advance checkout link.\n\nBest,\n${settings?.agencyName || 'Content Studio'}`,
+      personalizationNotes: [
+        'High organic Reels views on handloom sarees, but 60%+ DM price inquiries drop off without structured Hinglish closing replies.',
+        'Product descriptions list fabric specs without emotional festive-occasion hooks',
+        'No 3-step WhatsApp follow-up after "Price?" inquiries',
+        'Missing urgency CTA for limited artisan weaving batches',
+        'Quick Win: Deploy 3-second comparison hook Reels + instant WhatsApp price-anchor script to double prepaid UPI conversions.'
+      ],
       sampleType: '2-Page Custom Preview PDF',
       painPointBrief: {
         diagnosis: 'High organic Reels views on handloom sarees, but 60%+ DM price inquiries drop off without structured Hinglish closing replies.',
@@ -529,7 +605,9 @@ export function buildDemoOutreachLogs(plans = [], settings = {}) {
       },
       sampleContent: extractSampleContentFromPack(packIn),
       samplePdfUrl: '/api/outreach-inspector/out-demo-101/sample.pdf',
+      attachmentUrl: '/api/outreach-inspector/out-demo-101/sample.pdf',
       attachedFilename: 'kora-loom-jaipur-2page-sales-preview.pdf',
+      attachmentName: 'kora-loom-jaipur-2page-sales-preview.pdf',
       transport: 'https_gas_relay',
       messageId: 'demo-msg-101',
       errorDetail: '',
@@ -547,8 +625,16 @@ export function buildDemoOutreachLogs(plans = [], settings = {}) {
       channel: 'Cold Email API',
       sentFromInbox: 'global@contentstudio.in',
       status: 'SENT',
+      followUpStage: 0,
       emailSubject: 'Quick conversion teardown + free 2-page ad & Reels sample for Velvet Botanica',
       emailBody: `Hi Velvet Botanica team,\n\nLoved your clean botanical serum line on Shopify. Looking at your recent Reels and product pages, two quick revenue leaks stood out: top-of-funnel hooks start with product names instead of skin-barrier pain points, and product copy buries clinical ingredient proof below the fold.\n\nI attached a FREE 2-Page Custom Preview PDF crafted strictly for Velvet Botanica (1 CRO product page rewrite, 2 direct-response Meta/TikTok hooks, and an objection-handling DM script).\n\nWant the full AI Sales Accelerator Pack ($${usFocus?.price || 99} · 24-hour express delivery) built for your top SKUs?\n\nBest regards,\n${settings?.agencyName || 'Content Studio'}`,
+      personalizationNotes: [
+        'Strong brand aesthetic on Shopify, but Meta ad hooks and PDP hero copy under-index on concrete barrier-repair transformation proof.',
+        'Cold video ads open on slow packaging pans rather than 3-second problem hooks',
+        'Missing PAS direct-response retargeting copy for cart abandoners',
+        'Instagram bio lacks direct bundle anchor CTA',
+        'Quick Win: Swap top-of-funnel hook to skin-barrier pain angle + add benefit-first ingredient stack above the fold.'
+      ],
       sampleType: '2-Page Custom Preview PDF',
       painPointBrief: {
         diagnosis: 'Strong brand aesthetic on Shopify, but Meta ad hooks and PDP hero copy under-index on concrete barrier-repair transformation proof.',
@@ -561,7 +647,9 @@ export function buildDemoOutreachLogs(plans = [], settings = {}) {
       },
       sampleContent: extractSampleContentFromPack(packUs),
       samplePdfUrl: '/api/outreach-inspector/out-demo-102/sample.pdf',
+      attachmentUrl: '/api/outreach-inspector/out-demo-102/sample.pdf',
       attachedFilename: 'velvet-botanica-2page-sales-preview.pdf',
+      attachmentName: 'velvet-botanica-2page-sales-preview.pdf',
       transport: 'brevo_api',
       messageId: 'demo-msg-102',
       errorDetail: '',

@@ -617,6 +617,7 @@ export async function dispatchEmailBatch({
       currentInbox.lastError = '';
       delivered = true;
 
+      const attachmentFilename = emailAttachments[0]?.filename || '';
       const sampleContent = extractSampleContentFromPack(previewPack, body);
       const outreachRec = recordOutreachLog(state, {
         sentAt,
@@ -628,6 +629,7 @@ export async function dispatchEmailBatch({
         market: recMarket,
         sentFromInbox: currentInbox.email,
         status: 'SENT',
+        followUpStage: 0,
         emailSubject: subject,
         emailBody: body,
         sampleType: emailAttachments.length > 0
@@ -635,7 +637,8 @@ export async function dispatchEmailBatch({
           : (previewPack ? 'Pain-Point Audit + Copy' : 'Inline Free Sample Hook'),
         painPointBrief: lastPainPointBrief,
         sampleContent,
-        attachedFilename: emailAttachments[0]?.filename || '',
+        attachedFilename: attachmentFilename,
+        attachmentName: attachmentFilename,
         transport: delivery.transport,
         messageId: delivery.messageId,
         brandProfile: recipient.brandProfile || recipient.brand_profile || null,
@@ -654,12 +657,21 @@ export async function dispatchEmailBatch({
           entry.lastError = '';
           entry.previewPdfAttached = emailAttachments.length > 0;
           entry.outreachLogId = outreachRec?.id || '';
+          entry.emailSubject = subject;
+          entry.emailBody = body;
+          entry.personalizationNotes = outreachRec?.personalizationNotes || [];
+          entry.attachmentName = attachmentFilename;
+          entry.attachmentUrl = outreachRec?.samplePdfUrl || '';
+          entry.followUpStage = safeNumber(entry.followUpStage, 0);
         }
       } else if (recipient.source === 'lead') {
         const lead = (state.leads || []).find((x) => x.id === recipient.sourceId);
         if (lead) {
           lead.status = 'Sent';
           lead.stage = Math.max(safeNumber(lead.stage, 1), 2);
+          lead.lastOutreachLogId = outreachRec?.id || '';
+          lead.lastSentEmailSubject = subject;
+          lead.lastSentEmailBody = body;
           lead.updatedAt = sentAt;
         }
       }
@@ -831,7 +843,7 @@ export async function dispatchFollowUpEmails({
       inbox.sentToday += 1;
       item.followUpStage = nextStage;
       item.lastFollowUpAt = nowIso;
-      recordOutreachLog(state, {
+      const fuRec = recordOutreachLog(state, {
         sentAt: nowIso,
         leadId: linkedLead?.id || item.leadId || '',
         brandName: item.name || linkedLead?.name || item.email,
@@ -842,6 +854,7 @@ export async function dispatchFollowUpEmails({
         channel: `Follow-Up #${nextStage}`,
         sentFromInbox: inbox.email,
         status: 'FOLLOWUP_SENT',
+        followUpStage: nextStage,
         emailSubject: fu.subject,
         emailBody: fu.body,
         sampleType: 'Inline Free Sample Hook',
@@ -851,7 +864,19 @@ export async function dispatchFollowUpEmails({
         messageId: delivery.messageId,
         isDemo: Boolean(simulate || item.isDemo)
       });
+      if (!Array.isArray(item.followUpHistory)) item.followUpHistory = [];
+      item.followUpHistory.push({
+        stage: nextStage,
+        sentAt: nowIso,
+        subject: fu.subject,
+        body: fu.body,
+        outreachLogId: fuRec?.id || ''
+      });
+      item.lastOutreachLogId = fuRec?.id || item.lastOutreachLogId || '';
+      item.emailSubject = fu.subject;
+      item.emailBody = fu.body;
       sentFollowUps.push({
+        outreachLogId: fuRec?.id || '',
         email: item.email,
         hourMark,
         stage: nextStage,
@@ -872,8 +897,10 @@ export async function dispatchFollowUpEmails({
         channel: `Follow-Up #${nextStage}`,
         sentFromInbox: inbox.email,
         status: 'FAILED',
+        followUpStage: nextStage,
         emailSubject: fu.subject,
         emailBody: fu.body,
+        painPointBrief: linkedLead?.painPointBrief || item.painPointBrief || null,
         sampleType: 'None',
         errorDetail: delivery.error,
         transport: delivery.transport,

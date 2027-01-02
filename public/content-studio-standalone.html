@@ -3621,6 +3621,152 @@ body.liquid-glass-v3.light-glass .badge {
   }
 }
 
+/* ============================================================================
+   PART 1B: UNIVERSAL IN-PLACE LIQUID-GLASS DETAIL POP-UP MODAL
+   (Zero changes to existing Admin Dashboard layout — overlay only)
+   ============================================================================ */
+.is-clickable-card,
+[data-detail-type][data-detail-id] {
+  cursor: pointer;
+}
+
+.global-detail-panel {
+  max-width: 820px;
+  width: min(820px, calc(100vw - 24px));
+  max-height: calc(100vh - 36px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 22px;
+}
+
+#global-detail-body {
+  overflow-y: auto;
+  max-height: calc(100vh - 138px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-right: 4px;
+}
+
+.detail-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px 14px;
+  padding: 13px 15px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--liquid-card-border);
+}
+
+body.light-glass .detail-kv-grid {
+  background: rgba(255, 255, 255, 0.62);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.detail-kv-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.detail-kv-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.detail-kv-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.detail-section-box {
+  padding: 15px 16px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--liquid-card-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+body.light-glass .detail-section-box {
+  background: rgba(255, 255, 255, 0.66);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.detail-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.detail-section-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--glass-accent);
+  letter-spacing: 0.01em;
+}
+
+.detail-link-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 180ms ease, background 180ms ease, transform 180ms ease;
+}
+
+.detail-link-row:hover {
+  border-color: var(--liquid-hover-accent-border);
+  background: rgba(255, 255, 255, 0.08);
+  transform: translate3d(2px, 0, 0);
+}
+
+body.light-glass .detail-link-row {
+  background: rgba(255, 255, 255, 0.72);
+  color: #0F172A;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.detail-notes-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 640px) {
+  .global-detail-panel {
+    width: calc(100vw - 12px);
+    max-height: calc(100vh - 20px);
+    border-radius: 18px;
+  }
+  .detail-kv-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 
 
 
@@ -4105,6 +4251,20 @@ body.liquid-glass-v3.light-glass .badge {
           <button type="button" class="btn btn-gold" id="confirm-modal-ok">Confirm</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Universal In-Place Liquid-Glass Detail Pop-Up Modal (Zero Navigation Away) -->
+  <div class="modal-backdrop" id="global-detail-modal" hidden role="dialog" aria-modal="true" aria-labelledby="global-detail-title">
+    <div class="modal-panel modal-panel-lg global-detail-panel">
+      <div class="modal-header">
+        <div>
+          <h2 id="global-detail-title" class="modal-title">Details</h2>
+          <p id="global-detail-subtitle" class="modal-subtitle"></p>
+        </div>
+        <button type="button" class="btn-close-modal" data-close-modal="global-detail-modal" aria-label="Close detail modal">✕</button>
+      </div>
+      <div class="modal-body" id="global-detail-body"></div>
     </div>
   </div>
 
@@ -4696,8 +4856,15 @@ function createLocalSeedState() {
         channel: 'Apps Script Relay',
         sentFromInbox: 'outreach1@contentstudio.in',
         status: 'REPLIED',
+        followUpStage: 0,
         emailSubject: 'Free 2-Page Sales Sample for Kora Loom Jaipur — Fix Silent Instagram DMs',
         emailBody: 'Namaste Kora Loom Jaipur team,\n\nI audited your ethnic wear catalog and prepared a FREE 2-Page Custom Sales Preview PDF with a CRO product description, 2 viral Hinglish Reels hooks, and a WhatsApp price-objection closing script.\n\nReply "YES" to unlock the full 24-hour AI Sales-Booster pack.\n\n— Content Studio',
+        personalizationNotes: [
+          'Strong handloom Reels views, but 60%+ DM price inquiries drop off without structured Hinglish closing scripts.',
+          'Fabric-only product descriptions without emotional festive hooks',
+          'No structured 3-step WhatsApp price follow-up',
+          'Quick Win: Deploy 3-second Reels scroll-stopper + instant UPI closing script.'
+        ],
         sampleType: '2-Page Custom Preview PDF',
         painPointBrief: {
           diagnosis: 'Strong handloom Reels views, but 60%+ DM price inquiries drop off without structured Hinglish closing scripts.',
@@ -4707,12 +4874,15 @@ function createLocalSeedState() {
         sampleContent: {
           productDescriptions: ['Handwoven Chanderi Silk Saree — Breathable festive drape with hand-loomed zari border, shipped in 48h with prepaid UPI dispatch priority.'],
           captionsAndHooks: ['Hook: "₹2,000 wali saree bhi ₹12,000 jaisi lag sakti hai — bas weave aur drape check karo!"'],
+          paidAds: ['Cold Prospecting · PAS\nHeadline: Handwoven Chanderi Saree — Direct Artisan Price\nStop overpaying for festive silk marked up 3x at retail. Shop direct with UPI & COD.\nCTA: Shop Now'],
           whatsappScript: 'Price? Ji ma’am! Pure handloom piece ₹2,499 hai — aaj UPI book karne par FREE express shipping + tassel finishing included hai.',
           hashtags: '#HandloomIndia #JaipurSarees #EthnicWearIndia #D2CIndia',
-          plainText: 'Sample Product Copy + Viral Hinglish Hook + WhatsApp Price Closer for Kora Loom Jaipur.'
+          plainText: 'Sample Product Copy + Viral Hinglish Hook + Paid Ad + WhatsApp Price Closer for Kora Loom Jaipur.'
         },
         samplePdfUrl: '/api/outreach-inspector/out-demo-101/sample.pdf',
+        attachmentUrl: '/api/outreach-inspector/out-demo-101/sample.pdf',
         attachedFilename: 'kora-loom-jaipur-2page-sales-preview.pdf',
+        attachmentName: 'kora-loom-jaipur-2page-sales-preview.pdf',
         isDemo: true
       }
     ],
@@ -7118,22 +7288,22 @@ function renderAnalyticsTab(state, ui) {
 
       <!-- ROW 1: 4 EQUAL TRANSLUCENT KPI CARDS -->
       <section class="grid-4" aria-label="Primary Key Metrics">
-        <article class="kpi-tile" data-tip-title="Total Revenue (${escapeHtml(cur)})" data-tip-val="Booked ${escapeHtml(totalRevFormatted)} · Collected ${escapeHtml(totalCollectedFormatted)} · Alt Market ${cur === 'USD' ? escapeHtml(formatMoney(kpis.inr.booked, 'INR')) : escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}">
+        <article class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="revenue" data-tip-title="Total Revenue (${escapeHtml(cur)})" data-tip-val="Booked ${escapeHtml(totalRevFormatted)} · Collected ${escapeHtml(totalCollectedFormatted)} · Alt Market ${cur === 'USD' ? escapeHtml(formatMoney(kpis.inr.booked, 'INR')) : escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}">
           <div class="kpi-label">Total Revenue (${escapeHtml(cur)})</div>
           <div class="kpi-value">${escapeHtml(totalRevFormatted)}</div>
           <div class="kpi-note">Collected ${escapeHtml(totalCollectedFormatted)} · Alt ${cur === 'USD' ? escapeHtml(formatMoney(kpis.inr.booked, 'INR')) : escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
         </article>
-        <article class="kpi-tile" data-tip-title="Multi-Channel Outreach Volume" data-tip-val="Cold Email ${totalInboxSent}/${totalInboxCap} (${emailUtilPct}%) · Manual DM ${leadsSentCount} sent">
+        <article class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="outreach" data-tip-title="Multi-Channel Outreach Volume" data-tip-val="Cold Email ${totalInboxSent}/${totalInboxCap} (${emailUtilPct}%) · Manual DM ${leadsSentCount} sent">
           <div class="kpi-label">Outreach Sent</div>
           <div class="kpi-value is-amber">${totalInboxSent + leadsSentCount}</div>
           <div class="kpi-note">Email ${totalInboxSent}/${totalInboxCap} · Manual DM ${leadsSentCount}</div>
         </article>
-        <article class="kpi-tile" data-tip-title="Verified Paid Clients" data-tip-val="${paidClientsCount} paid · ${kpis.totalDeals} CRM deal(s) · Focus Share ${kpis.focusPlanSharePct}%">
+        <article class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="paid-clients" data-tip-title="Verified Paid Clients" data-tip-val="${paidClientsCount} paid · ${kpis.totalDeals} CRM deal(s) · Focus Share ${kpis.focusPlanSharePct}%">
           <div class="kpi-label">Paid Clients</div>
           <div class="kpi-value is-green">${paidClientsCount}</div>
           <div class="kpi-note">${kpis.totalDeals} CRM deal(s) · Focus Share ${kpis.focusPlanSharePct}%</div>
         </article>
-        <article class="kpi-tile" data-tip-title="Turnaround SLA & Pool Health" data-tip-val="24h Express SLA · ${avgHealth}% avg health across ${inboxes.length} rotating inbox(es)">
+        <article class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="health" data-tip-title="Turnaround SLA & Pool Health" data-tip-val="24h Express SLA · ${avgHealth}% avg health across ${inboxes.length} rotating inbox(es)">
           <div class="kpi-label">Avg Turnaround / Health</div>
           <div class="kpi-value">24h · ${avgHealth}%</div>
           <div class="kpi-note">${inboxes.length} rotating inbox(es) · SLA Active</div>
@@ -7167,7 +7337,7 @@ function renderAnalyticsTab(state, ui) {
 
       <!-- ROW 3: COMPACT HEALTH MONITORS STRIP -->
       <section class="health-monitors-strip mt-md" aria-label="System Health Monitors">
-        <div class="health-monitor-card" data-tip-title="Email Cap Status · ${emailStatusLabel}" data-tip-val="${totalInboxSent} / ${totalInboxCap} emails dispatched today (${emailUtilPct}% safe utilization)">
+        <div class="health-monitor-card is-clickable-card" data-detail-type="kpi" data-detail-id="email-cap" data-tip-title="Email Cap Status · ${emailStatusLabel}" data-tip-val="${totalInboxSent} / ${totalInboxCap} emails dispatched today (${emailUtilPct}% safe utilization)">
           <div class="health-monitor-meta">
             <span class="health-monitor-label">Email Cap Status</span>
             <span class="health-monitor-val">${totalInboxSent} / ${totalInboxCap} sent (${emailUtilPct}%)</span>
@@ -7175,7 +7345,7 @@ function renderAnalyticsTab(state, ui) {
           <span class="badge ${emailUtilPct >= 95 ? 'badge-amber' : 'badge-green'}">${emailStatusLabel}</span>
         </div>
 
-        <div class="health-monitor-card" data-tip-title="Cashfree Payments Webhook" data-tip-val="Mode: ${escapeHtml(cfEnv)} · HMAC-SHA256 signature & 24h+ idempotency lock active">
+        <div class="health-monitor-card is-clickable-card" data-detail-type="kpi" data-detail-id="cashfree-webhook" data-tip-title="Cashfree Payments Webhook" data-tip-val="Mode: ${escapeHtml(cfEnv)} · HMAC-SHA256 signature & 24h+ idempotency lock active">
           <div class="health-monitor-meta">
             <span class="health-monitor-label">Cashfree Webhook</span>
             <span class="health-monitor-val">${escapeHtml(cfEnv)} · HMAC Verified</span>
@@ -7183,7 +7353,7 @@ function renderAnalyticsTab(state, ui) {
           <span class="badge ${cfConfigured ? 'badge-green' : 'badge-amber'}">${cfConfigured ? 'Active' : 'Setup'}</span>
         </div>
 
-        <div class="health-monitor-card" data-tip-title="Weekly Client Sprint Goal" data-tip-val="${kpis.realClosedCount} genuine deal(s) closed toward ${sprintGoal}-client weekly milestone">
+        <div class="health-monitor-card is-clickable-card" data-detail-type="kpi" data-detail-id="sprint" data-tip-title="Weekly Client Sprint Goal" data-tip-val="${kpis.realClosedCount} genuine deal(s) closed toward ${sprintGoal}-client weekly milestone">
           <div class="health-monitor-meta">
             <span class="health-monitor-label">10-Client Sprint</span>
             <span class="health-monitor-val">${kpis.realClosedCount} / ${sprintGoal} genuine closed</span>
@@ -7191,7 +7361,7 @@ function renderAnalyticsTab(state, ui) {
           <span class="badge ${kpis.realClosedCount >= sprintGoal ? 'badge-green' : 'badge-gold'}">${kpis.realClosedCount >= sprintGoal ? 'Healthy' : 'Active'}</span>
         </div>
 
-        <div class="health-monitor-card" data-tip-title="Redis Cache & 7-Day Backups" data-tip-val="${redisUp ? 'Upstash Redis Cloud active' : 'Local TTL cache active'} · ${backupCount} snapshot(s) ready">
+        <div class="health-monitor-card is-clickable-card" data-detail-type="kpi" data-detail-id="redis-backups" data-tip-title="Redis Cache & 7-Day Backups" data-tip-val="${redisUp ? 'Upstash Redis Cloud active' : 'Local TTL cache active'} · ${backupCount} snapshot(s) ready">
           <div class="health-monitor-meta">
             <span class="health-monitor-label">Redis &amp; Backups</span>
             <span class="health-monitor-val">${redisUp ? 'Upstash Redis' : 'Local TTL'} · ${backupCount} snap(s)</span>
@@ -7264,6 +7434,7 @@ function renderRevenueUsageTab(state, ui) {
     const collected = deals.reduce((sum, c) => sum + calculateClientFinancials(c).collected, 0);
     const due = Math.max(0, booked - collected);
     return {
+      id: p.id,
       name: p.name,
       currency: p.currency,
       unitPrice: p.price,
@@ -7295,22 +7466,22 @@ function renderRevenueUsageTab(state, ui) {
 
       <!-- 4 Summary Mini-Metrics -->
       <section class="grid-4" aria-label="Revenue Summary Metrics">
-        <article class="kpi-tile" data-tip-title="India Revenue Ledger (INR)" data-tip-val="Booked ${escapeHtml(formatMoney(kpis.inr.booked, 'INR'))} · Collected ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Balance Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}">
+        <article class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="india-booked" data-tip-title="India Revenue Ledger (INR)" data-tip-val="Booked ${escapeHtml(formatMoney(kpis.inr.booked, 'INR'))} · Collected ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Balance Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}">
           <div class="kpi-label">India Booked (INR)</div>
           <div class="kpi-value">${escapeHtml(formatMoney(kpis.inr.booked, 'INR'))}</div>
           <div class="kpi-note">Collected ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}</div>
         </article>
-        <article class="kpi-tile" data-tip-title="Global Revenue Ledger (USD)" data-tip-val="Booked ${escapeHtml(formatMoney(kpis.usd.booked, 'USD'))} · Collected ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · FX ₹${kpis.fxUsdToInr}">
+        <article class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="global-booked" data-tip-title="Global Revenue Ledger (USD)" data-tip-val="Booked ${escapeHtml(formatMoney(kpis.usd.booked, 'USD'))} · Collected ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · FX ₹${kpis.fxUsdToInr}">
           <div class="kpi-label">Global Booked (USD)</div>
           <div class="kpi-value">${escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
           <div class="kpi-note">Collected ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · FX ₹${kpis.fxUsdToInr}</div>
         </article>
-        <article class="kpi-tile" data-tip-title="Daily Multi-Inbox Pool" data-tip-val="${totalSent} sent out of ${totalCap} safe daily capacity across ${inboxes.length} inbox(es)">
+        <article class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="daily-email" data-tip-title="Daily Multi-Inbox Pool" data-tip-val="${totalSent} sent out of ${totalCap} safe daily capacity across ${inboxes.length} inbox(es)">
           <div class="kpi-label">Daily Email Usage</div>
           <div class="kpi-value is-amber">${totalSent} / ${totalCap}</div>
           <div class="kpi-note">${inboxes.length} inbox(es) in failover pool</div>
         </article>
-        <article class="kpi-tile" data-tip-title="Active Outreach & Pipeline" data-tip-val="${leads.length} lead(s) · ${crm.length} CRM deal(s) · ${kpis.focusPlanSharePct}% Focus Share">
+        <article class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="active-leads" data-tip-title="Active Outreach & Pipeline" data-tip-val="${leads.length} lead(s) · ${crm.length} CRM deal(s) · ${kpis.focusPlanSharePct}% Focus Share">
           <div class="kpi-label">Active Outreach Leads</div>
           <div class="kpi-value is-green">${leads.length}</div>
           <div class="kpi-note">${crm.length} CRM deal(s) · ${kpis.focusPlanSharePct}% focus share</div>
@@ -7363,7 +7534,7 @@ function renderRevenueUsageTab(state, ui) {
               </thead>
               <tbody>
                 ${breakdownRows.map((row) => `
-                  <tr>
+                  <tr class="is-clickable-card" data-detail-type="plan" data-detail-id="${escapeHtml(row.id)}">
                     <td><strong>${escapeHtml(row.name)}</strong> ${row.isFocus ? '<span class="badge badge-gold" style="margin-left:6px;">FOCUS</span>' : ''}</td>
                     <td>${row.currency === 'USD' ? 'Global (USD)' : 'India (INR)'}</td>
                     <td>${escapeHtml(formatMoney(row.unitPrice, row.currency))}</td>
@@ -7483,22 +7654,22 @@ function renderOutreachInspectorTab(state, ui) {
 
       <!-- 4 Compact Liquid-Glass KPI Counters -->
       <section class="grid-4" aria-label="Outreach Inspector Summary Metrics">
-        <article class="kpi-tile" data-tip-title="Total Dispatched Outreach" data-tip-val="${summary.totalSent} delivered email & DM outreach record(s) logged">
+        <article class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="sent-total" data-tip-title="Total Dispatched Outreach" data-tip-val="${summary.totalSent} delivered email & DM outreach record(s) logged">
           <div class="kpi-label">Total Sent</div>
           <div class="kpi-value">${summary.totalSent}</div>
           <div class="kpi-note">${isLive ? 'Genuine LIVE sends only' : 'Includes sandbox test sends'}</div>
         </article>
-        <article class="kpi-tile" data-tip-title="Custom Samples Delivered" data-tip-val="${summary.withSamples} record(s) include custom PDF preview, brief, or sample copy">
+        <article class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="sent-samples" data-tip-title="Custom Samples Delivered" data-tip-val="${summary.withSamples} record(s) include custom PDF preview, brief, or sample copy">
           <div class="kpi-label">Samples Delivered</div>
           <div class="kpi-value is-amber">${summary.withSamples}</div>
           <div class="kpi-note">2-Page Preview PDFs &amp; Hooks</div>
         </article>
-        <article class="kpi-tile" data-tip-title="Prospect Replies Captured" data-tip-val="${summary.repliedCount} outreach thread(s) received a prospect reply">
+        <article class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="sent-replies" data-tip-title="Prospect Replies Captured" data-tip-val="${summary.repliedCount} outreach thread(s) received a prospect reply">
           <div class="kpi-label">Replies</div>
           <div class="kpi-value is-green">${summary.repliedCount}</div>
           <div class="kpi-note">Auto-synced via reply webhook</div>
         </article>
-        <article class="kpi-tile" data-tip-title="Failed or Bounced Sends" data-tip-val="${summary.failedCount} attempt(s) bounced or hit relay error">
+        <article class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="sent-failed" data-tip-title="Failed or Bounced Sends" data-tip-val="${summary.failedCount} attempt(s) bounced or hit relay error">
           <div class="kpi-label">Failed</div>
           <div class="kpi-value ${summary.failedCount > 0 ? 'is-red' : ''}">${summary.failedCount}</div>
           <div class="kpi-note">Bounced or relay failure logs</div>
@@ -7579,8 +7750,10 @@ function renderOutreachInspectorTab(state, ui) {
                 return `
                   <button
                     type="button"
-                    class="inspector-row ${isSel ? 'is-selected' : ''}"
+                    class="inspector-row is-clickable-card ${isSel ? 'is-selected' : ''}"
                     data-action="select-outreach-log"
+                    data-detail-type="email"
+                    data-detail-id="${escapeHtml(item.id)}"
                     data-outreach-id="${escapeHtml(item.id)}"
                     aria-pressed="${isSel ? 'true' : 'false'}"
                   >
@@ -7627,6 +7800,7 @@ function renderOutreachInspectorTab(state, ui) {
                   </div>
                   <div class="btn-row">
                     <span class="badge ${inspectorStatusBadgeClass(selectedRecord.status)}">${escapeHtml(selectedRecord.status)}</span>
+                    <button type="button" class="btn btn-sm btn-outline" data-action="open-detail-modal" data-detail-type="email" data-detail-id="${escapeHtml(selectedRecord.id)}">🔍 Full Email Pop-Up</button>
                     <button type="button" class="btn btn-sm btn-outline btn-close-inspector-mobile" data-action="close-inspector-mobile">✕ Close</button>
                   </div>
                 </div>
@@ -7804,10 +7978,10 @@ function renderManualTab(state, ui) {
       </div>
 
       <div class="grid-4">
-        <div class="kpi-tile" data-tip-title="Policy-Safe DM Queue" data-tip-val="${leads.length} active prospect(s) · ${hotCount} Hot Lead(s) pinned"><div class="kpi-label">Total Leads</div><div class="kpi-value">${leads.length}</div><div class="kpi-note">${hotCount > 0 ? `${hotCount} Hot Lead(s) pinned` : 'Policy-safe DM queue'}</div></div>
-        <div class="kpi-tile" data-tip-title="Outbound Touches Logged" data-tip-val="${sentOrBeyond} of ${leads.length} leads contacted or negotiating"><div class="kpi-label">Messages Sent</div><div class="kpi-value is-amber">${sentOrBeyond}</div><div class="kpi-note">Sent · Talking · Won</div></div>
-        <div class="kpi-tile" data-tip-title="Deals Closed Won" data-tip-val="${closedCount} closed toward ${safeNumber(state.settings.dailyClientGoal, 20)}/day target"><div class="kpi-label">Closed Won</div><div class="kpi-value is-green">${closedCount}</div><div class="kpi-note">Daily goal: ${safeNumber(state.settings.dailyClientGoal, 20)}</div></div>
-        <div class="kpi-tile" data-tip-title="Active Focus Offer (${escapeHtml(cur)})" data-tip-val="${escapeHtml(focusPlan?.name || 'Starter')} · ${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}"><div class="kpi-label">Focus (${escapeHtml(cur)})</div><div class="kpi-value">${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}</div><div class="kpi-note">${escapeHtml(focusPlan?.name || 'Starter')}</div></div>
+        <div class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="total-leads" data-tip-title="Policy-Safe DM Queue" data-tip-val="${leads.length} active prospect(s) · ${hotCount} Hot Lead(s) pinned"><div class="kpi-label">Total Leads</div><div class="kpi-value">${leads.length}</div><div class="kpi-note">${hotCount > 0 ? `${hotCount} Hot Lead(s) pinned` : 'Policy-safe DM queue'}</div></div>
+        <div class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="messages-sent" data-tip-title="Outbound Touches Logged" data-tip-val="${sentOrBeyond} of ${leads.length} leads contacted or negotiating"><div class="kpi-label">Messages Sent</div><div class="kpi-value is-amber">${sentOrBeyond}</div><div class="kpi-note">Sent · Talking · Won</div></div>
+        <div class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="closed-won" data-tip-title="Deals Closed Won" data-tip-val="${closedCount} closed toward ${safeNumber(state.settings.dailyClientGoal, 20)}/day target"><div class="kpi-label">Closed Won</div><div class="kpi-value is-green">${closedCount}</div><div class="kpi-note">Daily goal: ${safeNumber(state.settings.dailyClientGoal, 20)}</div></div>
+        <div class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="focus-plan" data-tip-title="Active Focus Offer (${escapeHtml(cur)})" data-tip-val="${escapeHtml(focusPlan?.name || 'Starter')} · ${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}"><div class="kpi-label">Focus (${escapeHtml(cur)})</div><div class="kpi-value">${escapeHtml(formatMoney(focusPlan?.price || 999, cur))}</div><div class="kpi-note">${escapeHtml(focusPlan?.name || 'Starter')}</div></div>
       </div>
 
       <!-- Collapsible Add Lead Card -->
@@ -7910,7 +8084,7 @@ function renderManualTab(state, ui) {
           const addons = Array.isArray(lead.customAddons) ? lead.customAddons : [];
           const statusPillText = lead.status === 'Closed Won' ? 'PAID' : String(lead.status || 'PENDING').toUpperCase();
           return `
-            <article class="lead-card ${lead.isHotLead ? 'is-hot-lead' : ''}" data-lead-id="${escapeHtml(lead.id)}">
+            <article class="lead-card is-clickable-card ${lead.isHotLead ? 'is-hot-lead' : ''}" data-lead-id="${escapeHtml(lead.id)}" data-detail-type="lead" data-detail-id="${escapeHtml(lead.id)}">
               <div class="lead-top">
                 <div class="lead-identity">
                   <h3>${flag} ${escapeHtml(lead.name)}</h3>
@@ -8483,7 +8657,7 @@ function renderGlobalTab(state, ui) {
           ${(state.parallelHunts || []).map((h) => {
             const p = findPlanOrFocus(state.plans, h.targetPlanId, h.currency);
             return `
-              <div class="inbox-card">
+              <div class="inbox-card is-clickable-card" data-detail-type="hunt" data-detail-id="${escapeHtml(h.id)}">
                 <div class="card-header" style="margin-bottom:2px;">
                   <strong>${MARKET_FLAGS[h.country] || '🌍'} ${escapeHtml(h.name)}</strong>
                   <span class="badge badge-gold">${escapeHtml(formatMoney(p?.price || 99, p?.currency || h.currency))}</span>
@@ -8526,7 +8700,7 @@ function renderGlobalTab(state, ui) {
           </div>
           <div class="grid-3">
             ${(state.executionAgents || []).map((a) => `
-              <article class="inbox-card">
+              <article class="inbox-card is-clickable-card" data-detail-type="agent" data-detail-id="${escapeHtml(a.id)}">
                 <div class="card-header" style="margin-bottom:2px;">
                   <strong style="font-size:13.5px;">${escapeHtml(a.name)}</strong>
                   <span class="badge ${statusBadgeClass(a.status)}">${escapeHtml(a.status)}</span>
@@ -8902,7 +9076,7 @@ function renderApiTab(state, ui) {
                   ${outboxQuery ? '<button type="button" class="btn btn-sm btn-ghost" data-action="clear-search" data-target="outbox">Clear Search</button>' : '<button type="button" class="btn btn-sm btn-outline" data-tab="global">Open Lead Hunter ↗</button>'}
                 </div>
               ` : obItems.map((r) => `
-                <div class="log-item" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px;">
+                <div class="log-item is-clickable-card" data-detail-type="email" data-detail-id="${escapeHtml(r.outreachLogId || r.id)}" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px;">
                   <div style="min-width:0; flex:1;">
                     <strong>${escapeHtml(r.name)}</strong> <span class="mono">${escapeHtml(r.email)}</span>
                     <div class="muted">${escapeHtml(r.niche)} · ${escapeHtml(r.market)}${r.sentFrom ? ` · From ${escapeHtml(r.sentFrom)} (${escapeHtml(r.transport)})` : ''}${r.lastError ? ` · ⚠ ${escapeHtml(r.lastError)}` : ''}</div>
@@ -8953,7 +9127,7 @@ function renderApiTab(state, ui) {
             const cardCls = ib.status === 'SENDING NOW' ? 'is-sending' : (ib.status.includes('CAP') || ib.status.includes('CIRCUIT')) ? 'is-capped' : '';
             const barCls = ib.status.includes('CAP') || ib.status.includes('CIRCUIT') ? 'is-red' : ib.status === 'SENDING NOW' ? 'is-green' : '';
             return `
-              <form class="inbox-card ${cardCls}" data-form="save-inbox" data-inbox-id="${escapeHtml(ib.id)}" novalidate>
+              <form class="inbox-card is-clickable-card ${cardCls}" data-form="save-inbox" data-inbox-id="${escapeHtml(ib.id)}" data-detail-type="inbox" data-detail-id="${escapeHtml(ib.id)}" novalidate>
                 <div class="card-header" style="margin-bottom:2px;">
                   <strong>${escapeHtml(ib.label)}</strong>
                   <span class="badge ${statusBadgeClass(ib.status)}">${escapeHtml(ib.status)}</span>
@@ -9032,8 +9206,8 @@ function renderApiTab(state, ui) {
             </div>
           </div>
           <div class="log-list" id="failover-log-list">
-            ${(state.emailFailoverLog || []).slice(0, 8).map((log) => `
-              <div class="log-item">
+            ${(state.emailFailoverLog || []).slice(0, 8).map((log, idx) => `
+              <div class="log-item is-clickable-card" data-detail-type="failover" data-detail-id="failover-${idx}">
                 <code>[${escapeHtml(log.event)}]</code> ${escapeHtml(log.detail)}
               </div>
             `).join('')}
@@ -9105,6 +9279,19 @@ function renderApiTab(state, ui) {
               </form>
             </div>
           </div>
+
+          ${(state.webhookEvents || []).length > 0 ? `
+            <div class="mt-md">
+              <h4 class="card-title" style="font-size:13.5px; margin-bottom:6px;">Recent Webhook Events (Click any row for details)</h4>
+              <div class="log-list" style="max-height:200px;">
+                ${(state.webhookEvents || []).slice(0, 8).map((ev, idx) => `
+                  <div class="log-item is-clickable-card" data-detail-type="webhook" data-detail-id="${escapeHtml(ev.id || `webhook-${idx}`)}">
+                    <code>[${escapeHtml(ev.status || 'EVENT')}]</code> <strong>${escapeHtml(ev.channel || 'Webhook')}</strong> — ${escapeHtml(ev.summary || '')}
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
         </div>
       </details>
     </div>
@@ -9159,22 +9346,22 @@ function renderCrmTab(state, ui) {
       </div>
 
       <div class="grid-4">
-        <div class="kpi-tile" data-tip-title="India Booked Ledger (INR)" data-tip-val="Collected ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Balance Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}">
+        <div class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="crm-inr" data-tip-title="India Booked Ledger (INR)" data-tip-val="Collected ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Balance Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}">
           <div class="kpi-label">India Booked (INR)</div>
           <div class="kpi-value">${escapeHtml(formatMoney(kpis.inr.booked, 'INR'))}</div>
           <div class="kpi-note">Received ${escapeHtml(formatMoney(kpis.inr.collected, 'INR'))} · Due ${escapeHtml(formatMoney(kpis.inr.pending, 'INR'))}</div>
         </div>
-        <div class="kpi-tile" data-tip-title="Global Booked Ledger (USD)" data-tip-val="Collected ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · Balance Due ${escapeHtml(formatMoney(kpis.usd.pending, 'USD'))}">
+        <div class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="crm-usd" data-tip-title="Global Booked Ledger (USD)" data-tip-val="Collected ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · Balance Due ${escapeHtml(formatMoney(kpis.usd.pending, 'USD'))}">
           <div class="kpi-label">Global Booked (USD)</div>
           <div class="kpi-value">${escapeHtml(formatMoney(kpis.usd.booked, 'USD'))}</div>
           <div class="kpi-note">Received ${escapeHtml(formatMoney(kpis.usd.collected, 'USD'))} · Due ${escapeHtml(formatMoney(kpis.usd.pending, 'USD'))}</div>
         </div>
-        <div class="kpi-tile" data-tip-title="Combined Booked Estimate" data-tip-val="FX Rate 1 USD = ₹${kpis.fxUsdToInr} · Collected Est. ${escapeHtml(formatMoney(kpis.combinedCollectedEstimateInr, 'INR'))}">
+        <div class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="crm-combined" data-tip-title="Combined Booked Estimate" data-tip-val="FX Rate 1 USD = ₹${kpis.fxUsdToInr} · Collected Est. ${escapeHtml(formatMoney(kpis.combinedCollectedEstimateInr, 'INR'))}">
           <div class="kpi-label">Combined Est. (1 USD = ₹${kpis.fxUsdToInr})</div>
           <div class="kpi-value is-green">${escapeHtml(formatMoney(kpis.combinedBookedEstimateInr, 'INR'))}</div>
           <div class="kpi-note">Collected Est. ${escapeHtml(formatMoney(kpis.combinedCollectedEstimateInr, 'INR'))}</div>
         </div>
-        <div class="kpi-tile" data-tip-title="Primary Focus Plan Share" data-tip-val="${kpis.focusPlanSharePct}% of deals on Focus Tier · ${kpis.realClosedCount} genuine client(s)">
+        <div class="kpi-tile is-clickable-card" data-detail-type="kpi" data-detail-id="crm-focus" data-tip-title="Primary Focus Plan Share" data-tip-val="${kpis.focusPlanSharePct}% of deals on Focus Tier · ${kpis.realClosedCount} genuine client(s)">
           <div class="kpi-label">Focus Plan Share</div>
           <div class="kpi-value is-amber">${kpis.focusPlanSharePct}%</div>
           <div class="kpi-note">${kpis.realClosedCount} genuine client(s)</div>
@@ -9222,7 +9409,7 @@ function renderCrmTab(state, ui) {
                 : 'Awaiting 50% Advance';
           const stageBadgeCls = c.finalPaid ? 'badge-green' : (c.advancePaid && hasPack) ? 'badge-gold' : 'badge-amber';
           return `
-            <article class="crm-row-card" data-crm-id="${escapeHtml(c.id)}">
+            <article class="crm-row-card is-clickable-card" data-crm-id="${escapeHtml(c.id)}" data-detail-type="client" data-detail-id="${escapeHtml(c.id)}">
               <div class="crm-row-grid">
                 <div>
                   <div class="btn-row" style="gap:6px;">
@@ -10043,6 +10230,376 @@ function renderAppTab(state, ui) {
   `;
 }
 
+/* ============================================================================
+   PART 1B: UNIVERSAL IN-PLACE LIQUID-GLASS DETAIL POP-UP RENDERER
+   - Strict XSS escaping on every single field (email bodies, briefs, files)
+   - Sent Emails ALWAYS show: 1. Header Metadata, 2. Exact Subject + Full
+     Personalized Email Body + Copy + Personalization Hooks, 3. Attached PDF
+     Preview/Download + Inline Sample Copy (NEVER attachment-only!)
+   ============================================================================ */
+function renderGlobalDetailModalContent(entityType, detail, _state = null) {
+  const type = String(entityType || '').toLowerCase();
+  if (!detail || typeof detail !== 'object') {
+    return {
+      title: 'Record Details',
+      subtitle: 'No details available',
+      html: '<div class="detail-section-box"><p class="muted" style="margin:0;">This record could not be loaded.</p></div>'
+    };
+  }
+
+  // 1. SENT EMAIL / OUTREACH / OUTBOX (Mandatory 3-Section Full Personalized Email Viewer)
+  if (type === 'email' || type === 'outbox') {
+    const flag = MARKET_FLAGS[detail.market] || '🌍';
+    const attachName = detail.attachmentName || detail.attachedFilename || '';
+    const attachUrl = detail.attachmentUrl || detail.samplePdfUrl || '';
+    const downloadUrl = attachUrl ? `${attachUrl}${attachUrl.includes('?') ? '&' : '?'}download=1` : '';
+    const briefObj = detail.painPointBrief || null;
+    const sampleObj = detail.sampleContent || null;
+    const pNotes = Array.isArray(detail.personalizationNotes) ? detail.personalizationNotes : [];
+    const fuStage = safeNumber(detail.followUpStage, 0);
+
+    const hasSampleCopy = Boolean(
+      sampleObj && (
+        (sampleObj.productDescriptions || []).length > 0 ||
+        (sampleObj.captionsAndHooks || []).length > 0 ||
+        (sampleObj.paidAds || []).length > 0 ||
+        sampleObj.whatsappScript ||
+        sampleObj.hashtags
+      )
+    );
+
+    return {
+      title: `${flag} ${detail.brandName || 'Sent Email'}`,
+      subtitle: `${detail.recipientEmail || detail.handle || 'Prospect'} · Full Personalized Email & Attachment`,
+      html: `
+        <!-- 1. HEADER METADATA -->
+        <div class="detail-kv-grid">
+          <div class="detail-kv-item">
+            <span class="detail-kv-label">Recipient Email</span>
+            <span class="detail-kv-val mono">${escapeHtml(detail.recipientEmail || detail.handle || '—')}</span>
+          </div>
+          <div class="detail-kv-item">
+            <span class="detail-kv-label">From (Sender Inbox)</span>
+            <span class="detail-kv-val mono">${escapeHtml(detail.sentFromInbox || 'Configured Relay')}</span>
+          </div>
+          <div class="detail-kv-item">
+            <span class="detail-kv-label">Timestamp</span>
+            <span class="detail-kv-val mono">${escapeHtml(detail.sentAt ? new Date(detail.sentAt).toLocaleString() : '—')}</span>
+          </div>
+          <div class="detail-kv-item">
+            <span class="detail-kv-label">Market &amp; Niche</span>
+            <span class="detail-kv-val">${escapeHtml(detail.market || 'IN')} · ${escapeHtml(detail.niche || 'D2C Brand')}</span>
+          </div>
+          <div class="detail-kv-item">
+            <span class="detail-kv-label">Channel / Transport</span>
+            <span class="detail-kv-val">${escapeHtml(detail.channel || 'Cold Email API')}${detail.transport ? ` (${escapeHtml(detail.transport)})` : ''}</span>
+          </div>
+          <div class="detail-kv-item">
+            <span class="detail-kv-label">Status</span>
+            <span class="detail-kv-val">
+              <span class="badge ${inspectorStatusBadgeClass(detail.status)}">${escapeHtml(detail.status || 'SENT')}</span>
+              ${fuStage > 0 ? `<span class="badge badge-gold" style="margin-left:4px;">Follow-Up #${fuStage}</span>` : ''}
+            </span>
+          </div>
+        </div>
+
+        ${detail.errorDetail ? `
+          <div class="policy-banner is-error"><div><strong>Delivery Diagnostic:</strong> <code>${escapeHtml(detail.errorDetail)}</code></div></div>
+        ` : ''}
+
+        <!-- 2. PERSONALIZED EMAIL WRITTEN & SENT (PRIMARY FOCUS) -->
+        <section class="detail-section-box">
+          <div class="detail-section-head">
+            <h3 class="detail-section-title">1. Personalized Email Written &amp; Sent</h3>
+            <button type="button" class="btn btn-sm btn-gold" data-action="copy-modal-email">📋 1-Click Copy Email</button>
+          </div>
+          <div class="inspector-subject-line">Subject: ${escapeHtml(detail.emailSubject || '(No subject recorded)')}</div>
+          <div class="inspector-reader-box" id="modal-email-body">${escapeHtml(detail.emailBody || 'Sent before inspector logging enabled — metadata only')}</div>
+
+          ${(pNotes.length > 0 || briefObj?.diagnosis || (briefObj?.gaps || []).length > 0) ? `
+            <div class="inspector-sample-block">
+              <span class="inspector-meta-key">Personalization &amp; Pain-Point Hooks Used</span>
+              ${pNotes.length > 0
+                ? `<ul class="detail-notes-list">${pNotes.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul>`
+                : `<div><strong>${escapeHtml(briefObj?.diagnosis || '')}</strong></div>
+                   ${(briefObj?.gaps || []).length > 0 ? `<ul class="detail-notes-list">${briefObj.gaps.map((g) => `<li>${escapeHtml(g)}</li>`).join('')}</ul>` : ''}
+                   ${briefObj?.quickWin ? `<div class="muted"><strong>Quick Win:</strong> ${escapeHtml(briefObj.quickWin)}</div>` : ''}`}
+            </div>
+          ` : ''}
+        </section>
+
+        <!-- 3. ATTACHED SAMPLE / PREVIEW (NEVER REPLACES EMAIL BODY) -->
+        <section class="detail-section-box">
+          <div class="detail-section-head">
+            <div class="btn-row" style="gap:8px;">
+              <h3 class="detail-section-title">2. Attached Sample / Preview</h3>
+              <span class="badge badge-gold">${escapeHtml(detail.sampleType || (attachUrl ? '2-Page Custom Preview PDF' : 'None'))}</span>
+            </div>
+            <div class="btn-row">
+              ${hasSampleCopy ? '<button type="button" class="btn btn-sm btn-outline" data-action="copy-modal-sample">📋 1-Click Copy Sample</button>' : ''}
+              ${attachUrl ? `<a class="btn btn-sm btn-gold" href="${escapeHtml(attachUrl)}" target="_blank" rel="noopener noreferrer">👁 Preview Attached PDF</a>` : ''}
+              ${attachUrl ? `<a class="btn btn-sm btn-outline" href="${escapeHtml(downloadUrl)}" download="${escapeHtml(attachName || 'sample-preview.pdf')}">⬇ Download Attachment</a>` : ''}
+            </div>
+          </div>
+
+          ${attachName ? `<div class="muted mono" style="font-size:12px;">📎 Attachment: ${escapeHtml(attachName)}</div>` : ''}
+
+          ${hasSampleCopy ? `
+            <div class="inspector-sample-grid">
+              ${(sampleObj.productDescriptions || []).length > 0 ? `
+                <div class="inspector-sample-block is-full">
+                  <span class="inspector-meta-key">CRO Product Spotlight</span>
+                  <div style="white-space:pre-wrap;">${escapeHtml(sampleObj.productDescriptions.join('\n\n'))}</div>
+                </div>` : ''}
+              ${(sampleObj.captionsAndHooks || []).length > 0 ? `
+                <div class="inspector-sample-block">
+                  <span class="inspector-meta-key">Viral Reels Script &amp; 3-Sec Hook</span>
+                  <div style="white-space:pre-wrap;">${escapeHtml(sampleObj.captionsAndHooks.join('\n\n'))}</div>
+                </div>` : ''}
+              ${(sampleObj.paidAds || []).length > 0 ? `
+                <div class="inspector-sample-block">
+                  <span class="inspector-meta-key">Direct-Response Paid Ad Copy</span>
+                  <div style="white-space:pre-wrap;">${escapeHtml(sampleObj.paidAds.join('\n\n'))}</div>
+                </div>` : ''}
+              ${sampleObj.whatsappScript ? `
+                <div class="inspector-sample-block is-full">
+                  <span class="inspector-meta-key">WhatsApp / DM Sales-Closing Scripts</span>
+                  <div style="white-space:pre-wrap;">${escapeHtml(sampleObj.whatsappScript)}</div>
+                </div>` : ''}
+              ${sampleObj.hashtags ? `
+                <div class="inspector-sample-block is-full">
+                  <span class="inspector-meta-key">Bonus Niche Hashtag Cluster</span>
+                  <div class="mono" style="font-size:12px;">${escapeHtml(sampleObj.hashtags)}</div>
+                </div>` : ''}
+            </div>
+          ` : `
+            <div class="inspector-sample-block">
+              <span class="muted">${attachUrl ? 'Use the Preview Attached PDF or Download Attachment buttons above to open the PDF sample.' : 'No separate sample attachment recorded for this message.'}</span>
+            </div>
+          `}
+        </section>
+      `
+    };
+  }
+
+  // 2. LEAD DETAIL POP-UP
+  if (type === 'lead') {
+    const flag = MARKET_FLAGS[detail.market] || '🌍';
+    const brief = detail.painPointBrief || null;
+    const emails = Array.isArray(detail.linkedEmails) ? detail.linkedEmails : [];
+    return {
+      title: `${flag} ${detail.name || 'Prospect Lead'}`,
+      subtitle: `${detail.channel || 'Outreach'} · ${detail.niche || 'D2C Brand'}`,
+      html: `
+        <div class="detail-kv-grid">
+          <div class="detail-kv-item"><span class="detail-kv-label">Handle / Phone / ID</span><span class="detail-kv-val mono">${escapeHtml(detail.handle || '—')}</span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Email</span><span class="detail-kv-val mono">${escapeHtml(detail.email || '—')}</span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Status</span><span class="detail-kv-val"><span class="badge ${statusBadgeClass(detail.status)}">${escapeHtml(detail.status || 'Pending')}</span></span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Target Plan</span><span class="detail-kv-val">${escapeHtml(detail.targetPlan ? `${detail.targetPlan.name} (${formatMoney(detail.targetPlan.price, detail.targetPlan.currency)})` : 'Focus Plan')}</span></div>
+        </div>
+        ${brief ? `
+          <section class="detail-section-box">
+            <h3 class="detail-section-title">Brand Diagnosis &amp; Personalization Brief</h3>
+            ${brief.brand_observation || brief.diagnosis ? `<p style="margin:0; font-size:13px;">${escapeHtml(brief.brand_observation || brief.diagnosis)}</p>` : ''}
+            ${Array.isArray(brief.revenue_leaks || brief.gaps) && (brief.revenue_leaks || brief.gaps).length > 0 ? `<ul class="detail-notes-list">${(brief.revenue_leaks || brief.gaps).map((g) => `<li>${escapeHtml(g)}</li>`).join('')}</ul>` : ''}
+            ${brief.tailored_angle || brief.quickWin ? `<div class="muted"><strong>Tailored Angle:</strong> ${escapeHtml(brief.tailored_angle || brief.quickWin)}</div>` : ''}
+          </section>
+        ` : ''}
+        ${detail.lastClientReply || detail.lastAiReply ? `
+          <section class="detail-section-box">
+            <h3 class="detail-section-title">Latest Conversation</h3>
+            ${detail.lastClientReply ? `<div class="inspector-sample-block"><span class="inspector-meta-key">Client Said</span><div>${escapeHtml(detail.lastClientReply)}</div></div>` : ''}
+            ${detail.lastAiReply ? `<div class="inspector-sample-block"><span class="inspector-meta-key">AI Coach Suggested Reply</span><div>${escapeHtml(detail.lastAiReply)}</div></div>` : ''}
+          </section>
+        ` : ''}
+        <section class="detail-section-box">
+          <div class="detail-section-head">
+            <h3 class="detail-section-title">Sent Emails to This Prospect (${emails.length})</h3>
+            <button type="button" class="btn btn-sm btn-gold" data-action="open-coach" data-lead-id="${escapeHtml(detail.id)}" data-close-modal="global-detail-modal">Open AI Coach</button>
+          </div>
+          ${emails.length > 0
+            ? emails.map((em) => `<button type="button" class="detail-link-row" data-action="open-detail-modal" data-detail-type="email" data-detail-id="${escapeHtml(em.id)}"><span><strong>${escapeHtml(em.emailSubject || em.recipientEmail)}</strong><br/><span class="muted mono">${escapeHtml(em.sentFromInbox || '')} · ${escapeHtml(em.sentAt ? new Date(em.sentAt).toLocaleString() : '')}</span></span><span class="badge ${inspectorStatusBadgeClass(em.status)}">${escapeHtml(em.status)}</span></button>`).join('')
+            : '<span class="muted">No sent emails linked to this prospect yet.</span>'}
+        </section>
+      `
+    };
+  }
+
+  // 3. CRM CLIENT DETAIL POP-UP
+  if (type === 'client') {
+    const flag = MARKET_FLAGS[detail.market] || '🌍';
+    const fin = detail.financials || calculateClientFinancials(detail);
+    const atts = Array.isArray(detail.attachments) ? detail.attachments : [];
+    const emails = Array.isArray(detail.linkedEmails) ? detail.linkedEmails : [];
+    const stageLabels = {
+      AWAITING_ADVANCE: 'Stage 1 · Awaiting 50% Advance',
+      ADVANCE_PAID_AWAITING_BRIEF: 'Stage 2 · Brief & Attachments',
+      DEMO_PREVIEW_READY: 'Stage 3 · 30% Demo Ready',
+      FINAL_PAID_UNLOCKED: 'Stage 4 · 100% Unlocked'
+    };
+    return {
+      title: `${flag} ${detail.name || 'CRM Client'}`,
+      subtitle: `${detail.planName || 'Package'} · ${stageLabels[detail.portalStage] || 'Active Deal'}`,
+      html: `
+        <div class="detail-kv-grid">
+          <div class="detail-kv-item"><span class="detail-kv-label">Handle / Email</span><span class="detail-kv-val mono">${escapeHtml(detail.handle || '')}${detail.clientEmail ? ` · ${escapeHtml(detail.clientEmail)}` : ''}</span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Total Package</span><span class="detail-kv-val">${escapeHtml(formatMoney(fin.price, detail.currency))}</span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Collected / Due</span><span class="detail-kv-val">${escapeHtml(formatMoney(fin.collected, detail.currency))} paid · ${escapeHtml(formatMoney(fin.balanceDue, detail.currency))} due</span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Portal Stage</span><span class="detail-kv-val"><span class="badge ${detail.finalPaid ? 'badge-green' : 'badge-gold'}">${escapeHtml(stageLabels[detail.portalStage] || detail.portalStage || 'Active')}</span></span></div>
+        </div>
+        <section class="detail-section-box">
+          <div class="detail-section-head">
+            <h3 class="detail-section-title">Client Brief &amp; Reference Files</h3>
+            ${detail.portalUrl ? `<a class="btn btn-sm btn-gold" href="${escapeHtml(detail.portalToken ? `/portal/${detail.portalToken}` : detail.portalUrl)}" target="_blank" rel="noopener noreferrer">Open 4-Stage Portal ↗</a>` : ''}
+          </div>
+          <div class="inspector-reader-box" style="max-height:220px;">${escapeHtml(detail.clientBrief || 'No client brief submitted yet.')}</div>
+          ${detail.referenceLinks ? `<div class="muted" style="white-space:pre-wrap; font-size:12px;"><strong>Reference Links:</strong>\n${escapeHtml(detail.referenceLinks)}</div>` : ''}
+          ${atts.length > 0 ? `
+            <div style="display:flex; flex-direction:column; gap:6px;">
+              ${atts.map((a) => `<a class="detail-link-row" href="${escapeHtml(a.downloadUrl || '#')}" target="_blank" rel="noopener noreferrer"><span>📎 <strong>${escapeHtml(a.originalName || 'file')}</strong> <span class="muted">(${Math.max(1, Math.round((a.sizeBytes || 0) / 1024))} KB)</span></span><span class="badge badge-gold">Download ↗</span></a>`).join('')}
+            </div>
+          ` : '<span class="muted" style="font-size:12px;">No reference files uploaded yet.</span>'}
+        </section>
+        ${emails.length > 0 ? `
+          <section class="detail-section-box">
+            <h3 class="detail-section-title">Related Sent Emails (${emails.length})</h3>
+            ${emails.map((em) => `<button type="button" class="detail-link-row" data-action="open-detail-modal" data-detail-type="email" data-detail-id="${escapeHtml(em.id)}"><span><strong>${escapeHtml(em.emailSubject || em.recipientEmail)}</strong></span><span class="badge ${inspectorStatusBadgeClass(em.status)}">${escapeHtml(em.status)}</span></button>`).join('')}
+          </section>
+        ` : ''}
+      `
+    };
+  }
+
+  // 4. INBOX DETAIL POP-UP
+  if (type === 'inbox') {
+    const recents = Array.isArray(detail.recentSentEmails) ? detail.recentSentEmails : [];
+    return {
+      title: `📨 ${detail.label || 'Sending Inbox'}`,
+      subtitle: `${detail.email || ''} · ${detail.provider || ''}`,
+      html: `
+        <div class="detail-kv-grid">
+          <div class="detail-kv-item"><span class="detail-kv-label">Status</span><span class="detail-kv-val"><span class="badge ${statusBadgeClass(detail.status)}">${escapeHtml(detail.status || 'STANDBY')}</span></span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Daily Usage</span><span class="detail-kv-val mono">${safeNumber(detail.sentToday, 0)} / ${safeNumber(detail.dailyCap, 15)} (${safeNumber(detail.utilizationPct, 0)}%)</span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Health Score</span><span class="detail-kv-val">${safeNumber(detail.health, 98)}%</span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Transport</span><span class="detail-kv-val mono">${escapeHtml(detail.transport || 'auto')}</span></div>
+        </div>
+        ${detail.lastError ? `<div class="policy-banner is-error"><div><strong>Last Error:</strong> <code>${escapeHtml(detail.lastError)}</code></div></div>` : ''}
+        <section class="detail-section-box">
+          <h3 class="detail-section-title">Recent Emails Sent From This Inbox (${recents.length})</h3>
+          ${recents.length > 0
+            ? recents.map((em) => `<button type="button" class="detail-link-row" data-action="open-detail-modal" data-detail-type="email" data-detail-id="${escapeHtml(em.id)}"><span><strong>${escapeHtml(em.brandName)}</strong> — ${escapeHtml(em.emailSubject || em.recipientEmail)}</span><span class="badge ${inspectorStatusBadgeClass(em.status)}">${escapeHtml(em.status)}</span></button>`).join('')
+            : '<span class="muted">No logged dispatches from this inbox yet.</span>'}
+        </section>
+      `
+    };
+  }
+
+  // 5. AGENT / HUNT / PLAN / WEBHOOK / FAILOVER
+  if (type === 'agent') {
+    return {
+      title: `🤖 ${detail.name || 'Execution Agent'}`,
+      subtitle: `${detail.channel || 'Independent Agent'} · Synced ${detail.syncedDirectiveId || 'DIR-001'}`,
+      html: `
+        <div class="detail-kv-grid">
+          <div class="detail-kv-item"><span class="detail-kv-label">Status</span><span class="detail-kv-val"><span class="badge ${statusBadgeClass(detail.status)}">${escapeHtml(detail.status || 'ACTIVE')}</span></span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Runs Today</span><span class="detail-kv-val mono">${safeNumber(detail.runsToday, 0)}</span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Directive</span><span class="detail-kv-val mono">${escapeHtml(detail.syncedDirectiveId || 'DIR-001')}</span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Last Run</span><span class="detail-kv-val mono">${escapeHtml(detail.lastRunAt ? new Date(detail.lastRunAt).toLocaleString() : '—')}</span></div>
+        </div>
+        <section class="detail-section-box">
+          <h3 class="detail-section-title">Latest Output Summary</h3>
+          <p style="margin:0; font-size:13px;">${escapeHtml(detail.outputSummary || 'Ready for execution.')}</p>
+          ${detail.directive?.pricingAnchor ? `<div class="muted"><strong>Active Strategy Brief:</strong> ${escapeHtml(detail.directive.pricingAnchor)}</div>` : ''}
+        </section>
+      `
+    };
+  }
+
+  if (type === 'hunt') {
+    const flag = MARKET_FLAGS[detail.country] || '🌍';
+    return {
+      title: `${flag} ${detail.name || 'Country Hunt'}`,
+      subtitle: `${detail.niche || ''} · ${detail.channelMix || ''}`,
+      html: `
+        <div class="detail-kv-grid">
+          <div class="detail-kv-item"><span class="detail-kv-label">Market</span><span class="detail-kv-val">${escapeHtml(detail.country || 'IN')} (${escapeHtml(detail.currency || 'INR')})</span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Leads Found</span><span class="detail-kv-val mono">${safeNumber(detail.leadsFound, 0)} / ${safeNumber(detail.dailyTarget, 40)} target</span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Language</span><span class="detail-kv-val">${escapeHtml(detail.language || 'english')}</span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Target Plan</span><span class="detail-kv-val">${escapeHtml(detail.targetPlan ? `${detail.targetPlan.name} (${formatMoney(detail.targetPlan.price, detail.targetPlan.currency)})` : detail.targetPlanId || 'Focus')}</span></div>
+        </div>
+        <section class="detail-section-box">
+          <h3 class="detail-section-title">Channel Mix</h3>
+          <p style="margin:0; font-size:13px;">${escapeHtml(detail.channelMix || 'Cold Email + Policy-Safe Manual DM Queue')}</p>
+        </section>
+      `
+    };
+  }
+
+  if (type === 'plan') {
+    return {
+      title: `💎 ${detail.name || 'Plan Tier'}`,
+      subtitle: `${detail.currency === 'USD' ? 'Global (USD)' : 'India (INR)'} · ${escapeHtml(detail.formattedPrice || formatMoney(detail.price, detail.currency))}`,
+      html: `
+        <div class="detail-kv-grid">
+          <div class="detail-kv-item"><span class="detail-kv-label">Unit Price</span><span class="detail-kv-val">${escapeHtml(formatMoney(detail.price, detail.currency))}</span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Deals</span><span class="detail-kv-val mono">${safeNumber(detail.dealsCount, 0)}</span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Booked</span><span class="detail-kv-val">${escapeHtml(formatMoney(detail.booked || 0, detail.currency))}</span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">Collected</span><span class="detail-kv-val">${escapeHtml(formatMoney(detail.collected || 0, detail.currency))}</span></div>
+        </div>
+        <section class="detail-section-box">
+          <h3 class="detail-section-title">Deliverables &amp; Bonuses</h3>
+          <p style="margin:0; font-size:13px;">${escapeHtml(detail.deliverables || '')}</p>
+          ${detail.bonus ? `<div class="muted"><strong>FREE Bonus:</strong> ${escapeHtml(detail.bonus)}</div>` : ''}
+        </section>
+      `
+    };
+  }
+
+  if (type === 'webhook' || type === 'failover') {
+    return {
+      title: type === 'webhook' ? `⚡ Webhook: ${detail.status || 'EVENT'}` : `↻ Failover: ${detail.event || 'LOG'}`,
+      subtitle: detail.at ? new Date(detail.at).toLocaleString() : '',
+      html: `
+        <div class="detail-kv-grid">
+          <div class="detail-kv-item"><span class="detail-kv-label">${type === 'webhook' ? 'Channel' : 'From Inbox'}</span><span class="detail-kv-val">${escapeHtml(type === 'webhook' ? (detail.channel || 'Webhook') : (detail.fromInbox || '—'))}</span></div>
+          <div class="detail-kv-item"><span class="detail-kv-label">${type === 'webhook' ? 'Status' : 'To Inbox'}</span><span class="detail-kv-val">${escapeHtml(type === 'webhook' ? (detail.status || 'OK') : (detail.toInbox || '—'))}</span></div>
+          ${detail.ip ? `<div class="detail-kv-item"><span class="detail-kv-label">Source IP</span><span class="detail-kv-val mono">${escapeHtml(detail.ip)}</span></div>` : ''}
+        </div>
+        <section class="detail-section-box">
+          <h3 class="detail-section-title">Event Payload Summary</h3>
+          <div class="inspector-reader-box">${escapeHtml(detail.summary || detail.detail || 'Recorded event.')}</div>
+        </section>
+      `
+    };
+  }
+
+  // 6. KPI / HEALTH MONITOR SUMMARY POP-UP
+  const metrics = Array.isArray(detail.metrics) ? detail.metrics : [];
+  const rows = Array.isArray(detail.rows) ? detail.rows : [];
+  return {
+    title: detail.title || 'Metric Breakdown',
+    subtitle: detail.subtitle || '',
+    html: `
+      ${metrics.length > 0 ? `
+        <div class="detail-kv-grid">
+          ${metrics.map((m) => `<div class="detail-kv-item"><span class="detail-kv-label">${escapeHtml(m.label)}</span><span class="detail-kv-val mono">${escapeHtml(m.value)}</span></div>`).join('')}
+        </div>
+      ` : ''}
+      ${rows.length > 0 ? `
+        <section class="detail-section-box">
+          <h3 class="detail-section-title">Related Live Records (Click any item to inspect)</h3>
+          <div style="display:flex; flex-direction:column; gap:7px;">
+            ${rows.map((r) => r.entityType && r.entityId
+              ? `<button type="button" class="detail-link-row" data-action="open-detail-modal" data-detail-type="${escapeHtml(r.entityType)}" data-detail-id="${escapeHtml(r.entityId)}"><span>${escapeHtml(r.label)}</span><span class="badge badge-gold">${escapeHtml(r.value)}</span></button>`
+              : `<div class="detail-link-row" style="cursor:default;"><span>${escapeHtml(r.label)}</span><span class="badge">${escapeHtml(r.value)}</span></div>`).join('')}
+          </div>
+        </section>
+      ` : ''}
+    `
+  };
+}
+
+
 
 const ui = {
   activeTab: 'analytics',
@@ -10071,6 +10628,7 @@ const ui = {
   inspectorSelectedRecord: null,
   inspectorMobileOpen: false,
   inspectorData: null,
+  detailModal: { open: false, entityType: '', entityId: '', detail: null, loading: false },
   healthData: null,
   backups: [],
   backupRunning: false,
@@ -10590,6 +11148,168 @@ async function fetchOutreachInspector({ showFeedback = false } = {}) {
   if (appState) renderApp();
 }
 
+/* --- Universal In-Place Liquid-Glass Detail Pop-Up Modal Engine --- */
+function buildLocalEntityDetail(state, rawType, rawId) {
+  if (!state) return null;
+  const type = String(rawType || '').toLowerCase();
+  const id = String(rawId || '').trim();
+  if (!type || !id) return null;
+
+  if (type === 'email' || type === 'outbox') {
+    const pool = [...(ui.inspectorData?.items || []), ...(state.outreachLogs || [])];
+    const direct = pool.find((x) => x && x.id === id);
+    if (direct) return direct;
+    const ob = (state.emailOutboxQueue || []).find((x) => x.id === id || (x.outreachLogId && x.outreachLogId === id));
+    if (ob) {
+      if (ob.outreachLogId) {
+        const linked = pool.find((x) => x && x.id === ob.outreachLogId);
+        if (linked) return linked;
+      }
+      const hasBody = Boolean(ob.emailBody && String(ob.emailBody).trim());
+      return {
+        id: ob.outreachLogId || ob.id,
+        brandName: ob.name || ob.email || 'Queued Prospect',
+        recipientEmail: ob.email || '',
+        handle: ob.handle || '',
+        niche: ob.niche || 'D2C Brand',
+        market: ob.market || 'IN',
+        channel: ob.sentFrom ? 'Cold Email API' : 'Queued Outbox',
+        sentFromInbox: ob.sentFrom || 'Pending Rotation',
+        sentAt: ob.sentAt || ob.addedAt || new Date().toISOString(),
+        status: ob.replied ? 'REPLIED' : String(ob.status || 'PENDING').toUpperCase(),
+        followUpStage: safeNumber(ob.followUpStage, 0),
+        emailSubject: ob.emailSubject || ob.subject || (ob.status === 'Pending' ? `Pending personalized pitch for ${ob.name || ob.email}` : `Outreach to ${ob.name || ob.email}`),
+        emailBody: hasBody ? ob.emailBody : (ob.status === 'Pending' ? 'This prospect is queued for the next Auto-Pilot or batch email dispatch. Once sent, the full personalized subject, body, and 2-Page Preview PDF appear here.' : 'Sent before inspector logging enabled — metadata only'),
+        personalizationNotes: Array.isArray(ob.personalizationNotes) ? ob.personalizationNotes : [],
+        painPointBrief: ob.painPointBrief || null,
+        attachmentName: ob.attachmentName || '',
+        attachmentUrl: ob.attachmentUrl || '',
+        samplePdfUrl: ob.attachmentUrl || (ob.previewPdfAttached ? `/api/outreach-inspector/${encodeURIComponent(ob.id)}/sample.pdf` : ''),
+        sampleType: ob.previewPdfAttached ? '2-Page Custom Preview PDF' : 'None',
+        errorDetail: ob.lastError || ''
+      };
+    }
+    return null;
+  }
+
+  if (type === 'lead') {
+    const lead = (state.leads || []).find((l) => l.id === id);
+    if (!lead) return null;
+    const plan = findPlanOrFocus(state.plans, lead.planId, lead.currency);
+    const linkedEmails = (state.outreachLogs || []).filter((e) => e.leadId === lead.id || (lead.email && e.recipientEmail === lead.email.toLowerCase()) || e.brandName === lead.name).slice(0, 8);
+    return { ...lead, targetPlan: plan ? { id: plan.id, name: plan.name, price: plan.price, currency: plan.currency } : null, linkedEmails };
+  }
+
+  if (type === 'client') {
+    const c = (state.crmClients || []).find((x) => x.id === id);
+    if (!c) return null;
+    const fin = calculateClientFinancials(c);
+    const portalStage = c.finalPaid ? 'FINAL_PAID_UNLOCKED' : !c.advancePaid ? 'AWAITING_ADVANCE' : (!c.briefSubmitted && !c.deliveryPackage) ? 'ADVANCE_PAID_AWAITING_BRIEF' : 'DEMO_PREVIEW_READY';
+    const linkedEmails = (state.outreachLogs || []).filter((e) => (c.clientEmail && e.recipientEmail === c.clientEmail.toLowerCase()) || e.brandName === c.name).slice(0, 8);
+    return { ...c, financials: fin, portalStage, portalUrl: c.portalToken ? `/portal/${c.portalToken}` : '', linkedEmails };
+  }
+
+  if (type === 'inbox') {
+    const ib = (state.inboxes || []).find((x) => x.id === id);
+    if (!ib) return null;
+    const cap = Math.max(1, safeNumber(ib.dailyCap, 15));
+    const recentSentEmails = (state.outreachLogs || []).filter((e) => String(e.sentFromInbox || '').toLowerCase() === String(ib.email || '').toLowerCase()).slice(0, 8);
+    return { ...ib, utilizationPct: Math.min(100, Math.round(safeDivide(ib.sentToday * 100, cap, 0))), recentSentEmails };
+  }
+
+  if (type === 'agent') {
+    const ag = (state.executionAgents || []).find((x) => x.id === id);
+    return ag ? { ...ag, directive: state.strategyDirective || null } : null;
+  }
+
+  if (type === 'hunt') {
+    const h = (state.parallelHunts || []).find((x) => x.id === id);
+    if (!h) return null;
+    const plan = findPlanOrFocus(state.plans, h.targetPlanId, h.currency);
+    return { ...h, targetPlan: plan ? { id: plan.id, name: plan.name, price: plan.price, currency: plan.currency } : null };
+  }
+
+  if (type === 'plan') {
+    const p = (state.plans || []).find((x) => x.id === id);
+    if (!p) return null;
+    const deals = (state.crmClients || []).filter((c) => c.planId === p.id);
+    const booked = deals.reduce((sum, c) => sum + safeNumber(c.price, p.price), 0);
+    const collected = deals.reduce((sum, c) => sum + calculateClientFinancials(c).collected, 0);
+    return { ...p, dealsCount: deals.length, booked, collected, formattedPrice: formatMoney(p.price, p.currency) };
+  }
+
+  if (type === 'webhook') {
+    const list = state.webhookEvents || [];
+    return list.find((x) => x.id === id) || (/^webhook-\d+$/.test(id) ? list[Number(id.split('-')[1])] : null);
+  }
+
+  if (type === 'failover') {
+    const list = state.emailFailoverLog || [];
+    return list.find((x) => x.id === id) || (/^failover-\d+$/.test(id) ? list[Number(id.split('-')[1])] : null);
+  }
+
+  if (type === 'kpi') {
+    const kpis = computeCrmKpis(state);
+    const inboxes = state.inboxes || [];
+    const totalSent = inboxes.reduce((s, ib) => s + safeNumber(ib.sentToday, 0), 0);
+    const totalCap = inboxes.reduce((s, ib) => s + safeNumber(ib.dailyCap, 15), 0);
+    const outreach = state.outreachLogs || [];
+    const clients = state.crmClients || [];
+    return {
+      title: `Live Metric: ${id.replace(/-/g, ' ').toUpperCase()}`,
+      subtitle: 'Loading full live server breakdown…',
+      metrics: [
+        { label: 'India Booked', value: formatMoney(kpis.inr.booked, 'INR') },
+        { label: 'Global Booked', value: formatMoney(kpis.usd.booked, 'USD') },
+        { label: 'Emails Today', value: `${totalSent} / ${totalCap}` },
+        { label: 'Total Deals', value: String(clients.length) }
+      ],
+      rows: outreach.slice(0, 4).map((e) => ({ label: `${e.brandName} — ${e.emailSubject || e.recipientEmail}`, value: e.status, entityType: 'email', entityId: e.id }))
+    };
+  }
+
+  return null;
+}
+
+function renderDetailModalFromState() {
+  const titleEl = document.getElementById('global-detail-title');
+  const subEl = document.getElementById('global-detail-subtitle');
+  const bodyEl = document.getElementById('global-detail-body');
+  if (!titleEl || !subEl || !bodyEl) return;
+  const rendered = renderGlobalDetailModalContent(ui.detailModal.entityType, ui.detailModal.detail, appState);
+  titleEl.textContent = rendered.title;
+  subEl.textContent = rendered.subtitle;
+  bodyEl.innerHTML = rendered.html;
+}
+
+async function openGlobalDetailModal(entityType, entityId) {
+  const type = String(entityType || '').trim().toLowerCase();
+  const id = String(entityId || '').trim();
+  if (!type || !id) return;
+
+  const localDetail = buildLocalEntityDetail(appState, type, id);
+  ui.detailModal = { open: true, entityType: type, entityId: id, detail: localDetail, loading: true };
+  renderDetailModalFromState();
+  openModal('global-detail-modal');
+
+  const res = await apiFetch(`/api/details/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, {
+    method: 'GET',
+    timeoutMs: 6000
+  });
+  if (
+    !res.offline &&
+    res.ok &&
+    res.detail &&
+    ui.detailModal.open &&
+    ui.detailModal.entityType === type &&
+    ui.detailModal.entityId === id
+  ) {
+    ui.detailModal.detail = res.detail;
+    ui.detailModal.loading = false;
+    renderDetailModalFromState();
+  }
+}
+
 /* --- Master Render Loop --- */
 function renderApp() {
   if (!appState) return;
@@ -10993,8 +11713,12 @@ async function handleClick(e) {
 
   const closeBtn = e.target.closest('[data-close-modal]');
   if (closeBtn) {
+    if (closeBtn.dataset.closeModal === 'global-detail-modal') {
+      ui.detailModal.open = false;
+    }
     closeModal(closeBtn.dataset.closeModal);
-    return;
+    // Do not return early if button also triggers an action (e.g. Open AI Coach from Lead Modal)
+    if (!closeBtn.dataset.action) return;
   }
 
   const tabBtn = e.target.closest('[data-tab]');
@@ -11050,7 +11774,16 @@ async function handleClick(e) {
   }
 
   const actionEl = e.target.closest('[data-action]');
-  if (!actionEl) return;
+  if (!actionEl) {
+    // Zero Dead Clicks: clicking anywhere on a card/row (outside interactive child controls) opens the in-place Glass Pop-Up Modal
+    if (!e.target.closest('button, a, input, select, textarea, label, summary, [data-tab], [data-close-modal], .drag-handle')) {
+      const detailEl = e.target.closest('[data-detail-type][data-detail-id]');
+      if (detailEl) {
+        await openGlobalDetailModal(detailEl.dataset.detailType, detailEl.dataset.detailId);
+      }
+    }
+    return;
+  }
   const action = actionEl.dataset.action;
 
   switch (action) {
@@ -11141,15 +11874,38 @@ async function handleClick(e) {
       const id = actionEl.dataset.outreachId;
       if (!id) break;
       ui.inspectorSelectedId = id;
-      ui.inspectorMobileOpen = window.innerWidth < 1024;
+      ui.inspectorMobileOpen = false;
       const existing = (ui.inspectorData?.items || appState?.outreachLogs || []).find((x) => x.id === id);
       if (existing) ui.inspectorSelectedRecord = existing;
       renderApp();
-      const detailRes = await apiFetch(`/api/outreach-inspector/${encodeURIComponent(id)}`, { method: 'GET', timeoutMs: 6000 });
-      if (!detailRes.offline && detailRes.ok && detailRes.record) {
-        ui.inspectorSelectedRecord = detailRes.record;
-        renderApp();
+      await openGlobalDetailModal('email', id);
+      if (ui.detailModal.detail && ui.detailModal.entityId === id) {
+        ui.inspectorSelectedRecord = ui.detailModal.detail;
       }
+      break;
+    }
+
+    case 'open-detail-modal': {
+      const dType = actionEl.dataset.detailType || '';
+      const dId = actionEl.dataset.detailId || '';
+      if (!dType || !dId) break;
+      await openGlobalDetailModal(dType, dId);
+      break;
+    }
+
+    case 'copy-modal-email': {
+      const d = ui.detailModal?.detail;
+      if (!d) break;
+      const fullText = `Subject: ${d.emailSubject || ''}\n\n${d.emailBody || ''}`.trim();
+      await copyToClipboard(fullText, 'Full Personalized Email');
+      break;
+    }
+
+    case 'copy-modal-sample': {
+      const d = ui.detailModal?.detail;
+      if (!d) break;
+      const text = d.sampleContent?.plainText || d.emailBody || '';
+      await copyToClipboard(text, 'Sent Sample Copy');
       break;
     }
 
@@ -13393,7 +14149,8 @@ async function init() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      ['coach-modal', 'fulfillment-modal', 'install-modal', 'confirm-modal'].forEach(closeModal);
+      ['coach-modal', 'fulfillment-modal', 'install-modal', 'confirm-modal', 'global-detail-modal'].forEach(closeModal);
+      ui.detailModal.open = false;
       setMobileSidebarOpen(false);
       if (ui.inspectorMobileOpen) {
         ui.inspectorMobileOpen = false;
@@ -13410,7 +14167,10 @@ async function init() {
   });
   document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
     backdrop.addEventListener('click', (e) => {
-      if (e.target === backdrop) backdrop.hidden = true;
+      if (e.target === backdrop) {
+        backdrop.hidden = true;
+        if (backdrop.id === 'global-detail-modal') ui.detailModal.open = false;
+      }
     });
   });
 

@@ -1,11 +1,14 @@
 import {
   apiFetch,
   buildWhatsappPricingMenu,
+  calculateClientFinancials,
+  computeCrmKpis,
   createLocalSeedState,
   debounce,
   escapeHtml,
   exportCrmCsvString,
   findPlanOrFocus,
+  formatMoney,
   isValidEmail,
   loadLocalApiKeys,
   loadLocalLayout,
@@ -16,6 +19,7 @@ import {
   runLocalCoachFallback,
   runLocalFulfillmentFallback,
   runLocalMasterAgentCommand,
+  safeDivide,
   safeNumber,
   safeStorageGet,
   safeStorageRemove,
@@ -38,6 +42,7 @@ import {
   renderCoachModalContent,
   renderCrmTab,
   renderFulfillmentModalContent,
+  renderGlobalDetailModalContent,
   renderGlobalTab,
   renderManualTab,
   renderOutreachInspectorTab,
@@ -78,6 +83,7 @@ const ui = {
   inspectorSelectedRecord: null,
   inspectorMobileOpen: false,
   inspectorData: null,
+  detailModal: { open: false, entityType: '', entityId: '', detail: null, loading: false },
   healthData: null,
   backups: [],
   backupRunning: false,
@@ -597,6 +603,168 @@ async function fetchOutreachInspector({ showFeedback = false } = {}) {
   if (appState) renderApp();
 }
 
+/* --- Universal In-Place Liquid-Glass Detail Pop-Up Modal Engine --- */
+function buildLocalEntityDetail(state, rawType, rawId) {
+  if (!state) return null;
+  const type = String(rawType || '').toLowerCase();
+  const id = String(rawId || '').trim();
+  if (!type || !id) return null;
+
+  if (type === 'email' || type === 'outbox') {
+    const pool = [...(ui.inspectorData?.items || []), ...(state.outreachLogs || [])];
+    const direct = pool.find((x) => x && x.id === id);
+    if (direct) return direct;
+    const ob = (state.emailOutboxQueue || []).find((x) => x.id === id || (x.outreachLogId && x.outreachLogId === id));
+    if (ob) {
+      if (ob.outreachLogId) {
+        const linked = pool.find((x) => x && x.id === ob.outreachLogId);
+        if (linked) return linked;
+      }
+      const hasBody = Boolean(ob.emailBody && String(ob.emailBody).trim());
+      return {
+        id: ob.outreachLogId || ob.id,
+        brandName: ob.name || ob.email || 'Queued Prospect',
+        recipientEmail: ob.email || '',
+        handle: ob.handle || '',
+        niche: ob.niche || 'D2C Brand',
+        market: ob.market || 'IN',
+        channel: ob.sentFrom ? 'Cold Email API' : 'Queued Outbox',
+        sentFromInbox: ob.sentFrom || 'Pending Rotation',
+        sentAt: ob.sentAt || ob.addedAt || new Date().toISOString(),
+        status: ob.replied ? 'REPLIED' : String(ob.status || 'PENDING').toUpperCase(),
+        followUpStage: safeNumber(ob.followUpStage, 0),
+        emailSubject: ob.emailSubject || ob.subject || (ob.status === 'Pending' ? `Pending personalized pitch for ${ob.name || ob.email}` : `Outreach to ${ob.name || ob.email}`),
+        emailBody: hasBody ? ob.emailBody : (ob.status === 'Pending' ? 'This prospect is queued for the next Auto-Pilot or batch email dispatch. Once sent, the full personalized subject, body, and 2-Page Preview PDF appear here.' : 'Sent before inspector logging enabled — metadata only'),
+        personalizationNotes: Array.isArray(ob.personalizationNotes) ? ob.personalizationNotes : [],
+        painPointBrief: ob.painPointBrief || null,
+        attachmentName: ob.attachmentName || '',
+        attachmentUrl: ob.attachmentUrl || '',
+        samplePdfUrl: ob.attachmentUrl || (ob.previewPdfAttached ? `/api/outreach-inspector/${encodeURIComponent(ob.id)}/sample.pdf` : ''),
+        sampleType: ob.previewPdfAttached ? '2-Page Custom Preview PDF' : 'None',
+        errorDetail: ob.lastError || ''
+      };
+    }
+    return null;
+  }
+
+  if (type === 'lead') {
+    const lead = (state.leads || []).find((l) => l.id === id);
+    if (!lead) return null;
+    const plan = findPlanOrFocus(state.plans, lead.planId, lead.currency);
+    const linkedEmails = (state.outreachLogs || []).filter((e) => e.leadId === lead.id || (lead.email && e.recipientEmail === lead.email.toLowerCase()) || e.brandName === lead.name).slice(0, 8);
+    return { ...lead, targetPlan: plan ? { id: plan.id, name: plan.name, price: plan.price, currency: plan.currency } : null, linkedEmails };
+  }
+
+  if (type === 'client') {
+    const c = (state.crmClients || []).find((x) => x.id === id);
+    if (!c) return null;
+    const fin = calculateClientFinancials(c);
+    const portalStage = c.finalPaid ? 'FINAL_PAID_UNLOCKED' : !c.advancePaid ? 'AWAITING_ADVANCE' : (!c.briefSubmitted && !c.deliveryPackage) ? 'ADVANCE_PAID_AWAITING_BRIEF' : 'DEMO_PREVIEW_READY';
+    const linkedEmails = (state.outreachLogs || []).filter((e) => (c.clientEmail && e.recipientEmail === c.clientEmail.toLowerCase()) || e.brandName === c.name).slice(0, 8);
+    return { ...c, financials: fin, portalStage, portalUrl: c.portalToken ? `/portal/${c.portalToken}` : '', linkedEmails };
+  }
+
+  if (type === 'inbox') {
+    const ib = (state.inboxes || []).find((x) => x.id === id);
+    if (!ib) return null;
+    const cap = Math.max(1, safeNumber(ib.dailyCap, 15));
+    const recentSentEmails = (state.outreachLogs || []).filter((e) => String(e.sentFromInbox || '').toLowerCase() === String(ib.email || '').toLowerCase()).slice(0, 8);
+    return { ...ib, utilizationPct: Math.min(100, Math.round(safeDivide(ib.sentToday * 100, cap, 0))), recentSentEmails };
+  }
+
+  if (type === 'agent') {
+    const ag = (state.executionAgents || []).find((x) => x.id === id);
+    return ag ? { ...ag, directive: state.strategyDirective || null } : null;
+  }
+
+  if (type === 'hunt') {
+    const h = (state.parallelHunts || []).find((x) => x.id === id);
+    if (!h) return null;
+    const plan = findPlanOrFocus(state.plans, h.targetPlanId, h.currency);
+    return { ...h, targetPlan: plan ? { id: plan.id, name: plan.name, price: plan.price, currency: plan.currency } : null };
+  }
+
+  if (type === 'plan') {
+    const p = (state.plans || []).find((x) => x.id === id);
+    if (!p) return null;
+    const deals = (state.crmClients || []).filter((c) => c.planId === p.id);
+    const booked = deals.reduce((sum, c) => sum + safeNumber(c.price, p.price), 0);
+    const collected = deals.reduce((sum, c) => sum + calculateClientFinancials(c).collected, 0);
+    return { ...p, dealsCount: deals.length, booked, collected, formattedPrice: formatMoney(p.price, p.currency) };
+  }
+
+  if (type === 'webhook') {
+    const list = state.webhookEvents || [];
+    return list.find((x) => x.id === id) || (/^webhook-\d+$/.test(id) ? list[Number(id.split('-')[1])] : null);
+  }
+
+  if (type === 'failover') {
+    const list = state.emailFailoverLog || [];
+    return list.find((x) => x.id === id) || (/^failover-\d+$/.test(id) ? list[Number(id.split('-')[1])] : null);
+  }
+
+  if (type === 'kpi') {
+    const kpis = computeCrmKpis(state);
+    const inboxes = state.inboxes || [];
+    const totalSent = inboxes.reduce((s, ib) => s + safeNumber(ib.sentToday, 0), 0);
+    const totalCap = inboxes.reduce((s, ib) => s + safeNumber(ib.dailyCap, 15), 0);
+    const outreach = state.outreachLogs || [];
+    const clients = state.crmClients || [];
+    return {
+      title: `Live Metric: ${id.replace(/-/g, ' ').toUpperCase()}`,
+      subtitle: 'Loading full live server breakdown…',
+      metrics: [
+        { label: 'India Booked', value: formatMoney(kpis.inr.booked, 'INR') },
+        { label: 'Global Booked', value: formatMoney(kpis.usd.booked, 'USD') },
+        { label: 'Emails Today', value: `${totalSent} / ${totalCap}` },
+        { label: 'Total Deals', value: String(clients.length) }
+      ],
+      rows: outreach.slice(0, 4).map((e) => ({ label: `${e.brandName} — ${e.emailSubject || e.recipientEmail}`, value: e.status, entityType: 'email', entityId: e.id }))
+    };
+  }
+
+  return null;
+}
+
+function renderDetailModalFromState() {
+  const titleEl = document.getElementById('global-detail-title');
+  const subEl = document.getElementById('global-detail-subtitle');
+  const bodyEl = document.getElementById('global-detail-body');
+  if (!titleEl || !subEl || !bodyEl) return;
+  const rendered = renderGlobalDetailModalContent(ui.detailModal.entityType, ui.detailModal.detail, appState);
+  titleEl.textContent = rendered.title;
+  subEl.textContent = rendered.subtitle;
+  bodyEl.innerHTML = rendered.html;
+}
+
+async function openGlobalDetailModal(entityType, entityId) {
+  const type = String(entityType || '').trim().toLowerCase();
+  const id = String(entityId || '').trim();
+  if (!type || !id) return;
+
+  const localDetail = buildLocalEntityDetail(appState, type, id);
+  ui.detailModal = { open: true, entityType: type, entityId: id, detail: localDetail, loading: true };
+  renderDetailModalFromState();
+  openModal('global-detail-modal');
+
+  const res = await apiFetch(`/api/details/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, {
+    method: 'GET',
+    timeoutMs: 6000
+  });
+  if (
+    !res.offline &&
+    res.ok &&
+    res.detail &&
+    ui.detailModal.open &&
+    ui.detailModal.entityType === type &&
+    ui.detailModal.entityId === id
+  ) {
+    ui.detailModal.detail = res.detail;
+    ui.detailModal.loading = false;
+    renderDetailModalFromState();
+  }
+}
+
 /* --- Master Render Loop --- */
 function renderApp() {
   if (!appState) return;
@@ -1000,8 +1168,12 @@ async function handleClick(e) {
 
   const closeBtn = e.target.closest('[data-close-modal]');
   if (closeBtn) {
+    if (closeBtn.dataset.closeModal === 'global-detail-modal') {
+      ui.detailModal.open = false;
+    }
     closeModal(closeBtn.dataset.closeModal);
-    return;
+    // Do not return early if button also triggers an action (e.g. Open AI Coach from Lead Modal)
+    if (!closeBtn.dataset.action) return;
   }
 
   const tabBtn = e.target.closest('[data-tab]');
@@ -1057,7 +1229,16 @@ async function handleClick(e) {
   }
 
   const actionEl = e.target.closest('[data-action]');
-  if (!actionEl) return;
+  if (!actionEl) {
+    // Zero Dead Clicks: clicking anywhere on a card/row (outside interactive child controls) opens the in-place Glass Pop-Up Modal
+    if (!e.target.closest('button, a, input, select, textarea, label, summary, [data-tab], [data-close-modal], .drag-handle')) {
+      const detailEl = e.target.closest('[data-detail-type][data-detail-id]');
+      if (detailEl) {
+        await openGlobalDetailModal(detailEl.dataset.detailType, detailEl.dataset.detailId);
+      }
+    }
+    return;
+  }
   const action = actionEl.dataset.action;
 
   switch (action) {
@@ -1148,15 +1329,38 @@ async function handleClick(e) {
       const id = actionEl.dataset.outreachId;
       if (!id) break;
       ui.inspectorSelectedId = id;
-      ui.inspectorMobileOpen = window.innerWidth < 1024;
+      ui.inspectorMobileOpen = false;
       const existing = (ui.inspectorData?.items || appState?.outreachLogs || []).find((x) => x.id === id);
       if (existing) ui.inspectorSelectedRecord = existing;
       renderApp();
-      const detailRes = await apiFetch(`/api/outreach-inspector/${encodeURIComponent(id)}`, { method: 'GET', timeoutMs: 6000 });
-      if (!detailRes.offline && detailRes.ok && detailRes.record) {
-        ui.inspectorSelectedRecord = detailRes.record;
-        renderApp();
+      await openGlobalDetailModal('email', id);
+      if (ui.detailModal.detail && ui.detailModal.entityId === id) {
+        ui.inspectorSelectedRecord = ui.detailModal.detail;
       }
+      break;
+    }
+
+    case 'open-detail-modal': {
+      const dType = actionEl.dataset.detailType || '';
+      const dId = actionEl.dataset.detailId || '';
+      if (!dType || !dId) break;
+      await openGlobalDetailModal(dType, dId);
+      break;
+    }
+
+    case 'copy-modal-email': {
+      const d = ui.detailModal?.detail;
+      if (!d) break;
+      const fullText = `Subject: ${d.emailSubject || ''}\n\n${d.emailBody || ''}`.trim();
+      await copyToClipboard(fullText, 'Full Personalized Email');
+      break;
+    }
+
+    case 'copy-modal-sample': {
+      const d = ui.detailModal?.detail;
+      if (!d) break;
+      const text = d.sampleContent?.plainText || d.emailBody || '';
+      await copyToClipboard(text, 'Sent Sample Copy');
       break;
     }
 
@@ -3400,7 +3604,8 @@ async function init() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      ['coach-modal', 'fulfillment-modal', 'install-modal', 'confirm-modal'].forEach(closeModal);
+      ['coach-modal', 'fulfillment-modal', 'install-modal', 'confirm-modal', 'global-detail-modal'].forEach(closeModal);
+      ui.detailModal.open = false;
       setMobileSidebarOpen(false);
       if (ui.inspectorMobileOpen) {
         ui.inspectorMobileOpen = false;
@@ -3417,7 +3622,10 @@ async function init() {
   });
   document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
     backdrop.addEventListener('click', (e) => {
-      if (e.target === backdrop) backdrop.hidden = true;
+      if (e.target === backdrop) {
+        backdrop.hidden = true;
+        if (backdrop.id === 'global-detail-modal') ui.detailModal.open = false;
+      }
     });
   });
 

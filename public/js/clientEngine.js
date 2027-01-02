@@ -578,8 +578,15 @@ export function createLocalSeedState() {
         channel: 'Apps Script Relay',
         sentFromInbox: 'outreach1@contentstudio.in',
         status: 'REPLIED',
+        followUpStage: 0,
         emailSubject: 'Free 2-Page Sales Sample for Kora Loom Jaipur — Fix Silent Instagram DMs',
         emailBody: 'Namaste Kora Loom Jaipur team,\n\nI audited your ethnic wear catalog and prepared a FREE 2-Page Custom Sales Preview PDF with a CRO product description, 2 viral Hinglish Reels hooks, and a WhatsApp price-objection closing script.\n\nReply "YES" to unlock the full 24-hour AI Sales-Booster pack.\n\n— Content Studio',
+        personalizationNotes: [
+          'Strong handloom Reels views, but 60%+ DM price inquiries drop off without structured Hinglish closing scripts.',
+          'Fabric-only product descriptions without emotional festive hooks',
+          'No structured 3-step WhatsApp price follow-up',
+          'Quick Win: Deploy 3-second Reels scroll-stopper + instant UPI closing script.'
+        ],
         sampleType: '2-Page Custom Preview PDF',
         painPointBrief: {
           diagnosis: 'Strong handloom Reels views, but 60%+ DM price inquiries drop off without structured Hinglish closing scripts.',
@@ -589,12 +596,15 @@ export function createLocalSeedState() {
         sampleContent: {
           productDescriptions: ['Handwoven Chanderi Silk Saree — Breathable festive drape with hand-loomed zari border, shipped in 48h with prepaid UPI dispatch priority.'],
           captionsAndHooks: ['Hook: "₹2,000 wali saree bhi ₹12,000 jaisi lag sakti hai — bas weave aur drape check karo!"'],
+          paidAds: ['Cold Prospecting · PAS\nHeadline: Handwoven Chanderi Saree — Direct Artisan Price\nStop overpaying for festive silk marked up 3x at retail. Shop direct with UPI & COD.\nCTA: Shop Now'],
           whatsappScript: 'Price? Ji ma’am! Pure handloom piece ₹2,499 hai — aaj UPI book karne par FREE express shipping + tassel finishing included hai.',
           hashtags: '#HandloomIndia #JaipurSarees #EthnicWearIndia #D2CIndia',
-          plainText: 'Sample Product Copy + Viral Hinglish Hook + WhatsApp Price Closer for Kora Loom Jaipur.'
+          plainText: 'Sample Product Copy + Viral Hinglish Hook + Paid Ad + WhatsApp Price Closer for Kora Loom Jaipur.'
         },
         samplePdfUrl: '/api/outreach-inspector/out-demo-101/sample.pdf',
+        attachmentUrl: '/api/outreach-inspector/out-demo-101/sample.pdf',
         attachedFilename: 'kora-loom-jaipur-2page-sales-preview.pdf',
+        attachmentName: 'kora-loom-jaipur-2page-sales-preview.pdf',
         isDemo: true
       }
     ],
