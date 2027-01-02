@@ -485,7 +485,10 @@ export async function apiFetch(path, { method = 'GET', body = null, timeoutMs = 
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const headers = { 'Content-Type': 'application/json', ...(extraHeaders || {}) };
+  const headers = { ...(extraHeaders || {}) };
+  if (body !== null && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
   if (includeGeminiKey) {
     const key = safeStorageGet(STORAGE_KEY_GEMINI, '');
     if (key) headers['X-Gemini-Key'] = key;
@@ -562,6 +565,39 @@ export function createLocalSeedState() {
       { id: 'inbox-6', label: 'Inbox #6', email: 'scale@contentstudio-global.com', provider: 'Custom SMTP (IPv4 Port 465)', transport: 'smtp_ipv4', dailyCap: 15, sentToday: 0, health: 95, consecutiveFailures: 0, status: 'STANDBY QUEUE', cooldownUntil: null, lastError: '' }
     ],
     emailOutboxQueue: [],
+    outreachLogs: [
+      {
+        id: 'out-demo-101',
+        sentAt: new Date(Date.now() - 22 * 60 * 1000).toISOString(),
+        leadId: 'lead-101',
+        brandName: 'Kora Loom Jaipur',
+        recipientEmail: 'founder@koraloom.in',
+        handle: '@koraloom.jaipur',
+        niche: 'Handloom Ethnic Wear',
+        market: 'IN',
+        channel: 'Apps Script Relay',
+        sentFromInbox: 'outreach1@contentstudio.in',
+        status: 'REPLIED',
+        emailSubject: 'Free 2-Page Sales Sample for Kora Loom Jaipur — Fix Silent Instagram DMs',
+        emailBody: 'Namaste Kora Loom Jaipur team,\n\nI audited your ethnic wear catalog and prepared a FREE 2-Page Custom Sales Preview PDF with a CRO product description, 2 viral Hinglish Reels hooks, and a WhatsApp price-objection closing script.\n\nReply "YES" to unlock the full 24-hour AI Sales-Booster pack.\n\n— Content Studio',
+        sampleType: '2-Page Custom Preview PDF',
+        painPointBrief: {
+          diagnosis: 'Strong handloom Reels views, but 60%+ DM price inquiries drop off without structured Hinglish closing scripts.',
+          gaps: ['Fabric-only product descriptions without emotional festive hooks', 'No structured 3-step WhatsApp price follow-up'],
+          quickWin: 'Deploy 3-second Reels scroll-stopper + instant UPI closing script.'
+        },
+        sampleContent: {
+          productDescriptions: ['Handwoven Chanderi Silk Saree — Breathable festive drape with hand-loomed zari border, shipped in 48h with prepaid UPI dispatch priority.'],
+          captionsAndHooks: ['Hook: "₹2,000 wali saree bhi ₹12,000 jaisi lag sakti hai — bas weave aur drape check karo!"'],
+          whatsappScript: 'Price? Ji ma’am! Pure handloom piece ₹2,499 hai — aaj UPI book karne par FREE express shipping + tassel finishing included hai.',
+          hashtags: '#HandloomIndia #JaipurSarees #EthnicWearIndia #D2CIndia',
+          plainText: 'Sample Product Copy + Viral Hinglish Hook + WhatsApp Price Closer for Kora Loom Jaipur.'
+        },
+        samplePdfUrl: '/api/outreach-inspector/out-demo-101/sample.pdf',
+        attachedFilename: 'kora-loom-jaipur-2page-sales-preview.pdf',
+        isDemo: true
+      }
+    ],
     autoPilot: {
       enabled: false,
       autoHuntEnabled: true,
@@ -829,6 +865,11 @@ export function localLoadDemoData(state) {
   for (const dr of fresh.reviews) {
     if (!existingRevs.has(dr.id)) state.reviews.push(dr);
   }
+  if (!Array.isArray(state.outreachLogs)) state.outreachLogs = [];
+  const existingOut = new Set(state.outreachLogs.map((o) => o.id));
+  for (const dl of fresh.outreachLogs || []) {
+    if (!existingOut.has(dl.id)) state.outreachLogs.push(dl);
+  }
   if (!Array.isArray(state.analyticsSeries) || state.analyticsSeries.length === 0) {
     state.analyticsSeries = fresh.analyticsSeries;
   }
@@ -849,6 +890,7 @@ export function localClearDemoData(state) {
   state.leads = (state.leads || []).filter((l) => !isDemoItem(l) && !/^lead-10[1-5]$/.test(l.id));
   state.crmClients = (state.crmClients || []).filter((c) => !isDemoItem(c));
   state.reviews = (state.reviews || []).filter((r) => !isDemoItem(r));
+  state.outreachLogs = (state.outreachLogs || []).filter((o) => !isDemoItem(o));
   state.analyticsSeries = (state.analyticsSeries || []).filter((p) => !isDemoItem(p));
 
   let firstActive = false;

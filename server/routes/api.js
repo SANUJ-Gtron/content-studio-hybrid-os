@@ -97,6 +97,13 @@ import {
   previewStorefrontAndCompetitors,
   startPackGenerationJob
 } from '../services/jobRunner.js';
+import {
+  extractSampleContentFromPack,
+  findOutreachLogById,
+  generateOutreachSamplePdf,
+  queryOutreachInspector,
+  recordOutreachLog
+} from '../services/outreachInspector.js';
 
 function paginateArray(items = [], { page = 1, limit = 25 } = {}) {
   const arr = Array.isArray(items) ? items : [];
@@ -897,6 +904,7 @@ export function createApiRouter({ store, env, cache = null, fetchFn = globalThis
           lead.currency = plan.currency;
         }
       }
+      const prevStatus = lead.status;
       if (['Pending', 'Sent', 'Negotiating', 'Closed Won'].includes(body.status)) {
         lead.status = body.status;
       }
@@ -910,6 +918,29 @@ export function createApiRouter({ store, env, cache = null, fetchFn = globalThis
       if (typeof body.lastClientReply === 'string') lead.lastClientReply = body.lastClientReply;
       if (typeof body.lastAiReply === 'string') lead.lastAiReply = body.lastAiReply;
       lead.updatedAt = new Date().toISOString();
+
+      if (prevStatus !== 'Sent' && lead.status === 'Sent') {
+        const plan = findPlanOrFocus(s.plans, lead.planId, lead.currency);
+        const pitchText = buildOutreachPitch({ lead, plan, variantIndex: 0 });
+        recordOutreachLog(s, {
+          sentAt: lead.updatedAt,
+          leadId: lead.id,
+          brandName: lead.name,
+          recipientEmail: lead.email || '',
+          handle: lead.handle,
+          niche: lead.niche,
+          market: lead.market,
+          channel: 'Manual DM',
+          sentFromInbox: lead.channel || 'Manual DM Queue',
+          status: 'SENT',
+          emailSubject: `${lead.channel || 'Manual DM'} Outreach — ${lead.name} (${plan?.name || 'Starter'})`,
+          emailBody: pitchText,
+          sampleType: lead.painPointBrief ? 'Pain-Point Audit + Copy' : 'Inline Free Sample Hook',
+          painPointBrief: lead.painPointBrief || null,
+          sampleContent: extractSampleContentFromPack(null, pitchText),
+          isDemo: Boolean(lead.isDemo || lead.isSample)
+        });
+      }
       return { ok: true, lead };
     });
 
@@ -1212,12 +1243,15 @@ export function createApiRouter({ store, env, cache = null, fetchFn = globalThis
       return res.status(400).json({ ok: false, error: 'No sending inbox configured.' });
     }
 
+    const testSubject = `[Live Test ✓] ${state.settings.agencyName || 'Content Studio'} — Email Relay Connected`;
+    const testBody = `Namaste!\n\nThis is a real live test email from ${state.settings.agencyName || 'Content Studio'} — Hybrid OS.\nSender Inbox: ${chosenInbox.label} (${chosenInbox.email})\nMode: ${state.settings.appMode}\nTime (UTC): ${new Date().toISOString()}\n\nYour email relay is live and ready for Auto-Pilot outreach!`;
+
     const delivery = await deliverEmailWithRelayFailover({
       fromEmail: chosenInbox.email,
       fromName: state.settings.agencyName || 'Content Studio',
       toEmail,
-      subject: `[Live Test ✓] ${state.settings.agencyName || 'Content Studio'} — Email Relay Connected`,
-      body: `Namaste!\n\nThis is a real live test email from ${state.settings.agencyName || 'Content Studio'} — Hybrid OS.\nSender Inbox: ${chosenInbox.label} (${chosenInbox.email})\nMode: ${state.settings.appMode}\nTime (UTC): ${new Date().toISOString()}\n\nYour email relay is live and ready for Auto-Pilot outreach!`,
+      subject: testSubject,
+      body: testBody,
       preferredTransport: chosenInbox.transport || '',
       env,
       simulate: false,
@@ -1226,8 +1260,9 @@ export function createApiRouter({ store, env, cache = null, fetchFn = globalThis
     });
 
     store.update((s) => {
+      const nowIso = new Date().toISOString();
       s.emailFailoverLog.unshift({
-        at: new Date().toISOString(),
+        at: nowIso,
         event: delivery.ok ? 'LIVE_TEST_SENT' : 'LIVE_TEST_FAILED',
         fromInbox: chosenInbox.label,
         toInbox: toEmail,
@@ -1236,6 +1271,22 @@ export function createApiRouter({ store, env, cache = null, fetchFn = globalThis
           : `LIVE TEST failed from ${chosenInbox.email} to ${toEmail}: ${delivery.error}`
       });
       s.emailFailoverLog = s.emailFailoverLog.slice(0, 60);
+      recordOutreachLog(s, {
+        sentAt: nowIso,
+        brandName: 'Relay Live Test',
+        recipientEmail: toEmail,
+        niche: 'Diagnostic Test',
+        market: s.settings.activeCurrency === 'USD' ? 'US' : 'IN',
+        sentFromInbox: chosenInbox.email,
+        status: delivery.ok ? 'SENT' : 'FAILED',
+        emailSubject: testSubject,
+        emailBody: testBody,
+        sampleType: 'None',
+        transport: delivery.transport,
+        messageId: delivery.messageId,
+        errorDetail: delivery.ok ? '' : (delivery.error || ''),
+        isDemo: false
+      });
     });
 
     if (!delivery.ok) {
@@ -2288,5 +2339,49 @@ export function createApiRouter({ store, env, cache = null, fetchFn = globalThis
     }
   });
 
+  // ==========================================================================
+  // SENT EMAILS & SAMPLES INSPECTOR API (Part 3B)
+  // ==========================================================================
+  router.get('/outreach-inspector', (req, res) => {
+    const state = store.getState();
+    const result = queryOutreachInspector(state, {
+      search: req.query.search || req.query.q || '',
+      market: req.query.market || 'ALL',
+      status: req.query.status || 'ALL',
+      channel: req.query.channel || 'ALL',
+      withSample: req.query.withSample || '',
+      page: req.query.page || 1,
+      limit: req.query.limit || 20,
+      hideDemo: req.query.hideDemo || ''
+    });
+    res.json({ ok: true, ...result });
+  });
+
+  router.get('/outreach-inspector/:id', (req, res) => {
+    const record = findOutreachLogById(store.getState(), req.params.id);
+    if (!record) {
+      return res.status(404).json({ ok: false, error: 'Outreach record not found.' });
+    }
+    res.json({ ok: true, record });
+  });
+
+  router.get('/outreach-inspector/:id/sample.pdf', async (req, res, next) => {
+    try {
+      const state = store.getState();
+      const record = findOutreachLogById(state, req.params.id);
+      if (!record) {
+        return res.status(404).json({ ok: false, error: 'Outreach record not found.' });
+      }
+      const { buffer, filename } = await generateOutreachSamplePdf(state, record);
+      const isDownload = String(req.query.download || '') === '1' || String(req.query.download || '').toLowerCase() === 'true';
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `${isDownload ? 'attachment' : 'inline'}; filename="${filename}"`);
+      res.send(buffer);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   return router;
 }
+

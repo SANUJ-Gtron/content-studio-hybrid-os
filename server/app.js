@@ -91,7 +91,16 @@ export function createApp({ env: customEnv = null, store: customStore = null, ca
   app.use('/portal', portalRateLimiter, createPortalRouter({ store, env, cache, fetchFn }));
   app.use('/pack', portalRateLimiter, createPackPortalRouter({ store, env, fetchFn }));
   app.use('/api/auth', authRateLimiter);
-  app.use('/api', apiRateLimiter, createApiRouter({ store, env, cache, fetchFn }));
+  app.use('/api', (req, res, next) => {
+    if (env.NODE_ENV !== 'test') {
+      res.on('finish', () => {
+        if (res.statusCode >= 400) {
+          console.warn(`[API ${res.statusCode}] ${req.method} ${req.originalUrl}`);
+        }
+      });
+    }
+    next();
+  }, apiRateLimiter, createApiRouter({ store, env, cache, fetchFn }));
 
   // Serve static PWA frontend (always revalidate HTML/JS/CSS/SW so Render deploys take effect immediately!)
   app.use(

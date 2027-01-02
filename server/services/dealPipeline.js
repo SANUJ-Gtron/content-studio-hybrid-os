@@ -6,6 +6,7 @@ import { deliverEmailWithRelayFailover, normalizeInboxStatuses } from './emailRo
 import { runServiceFulfillmentAgent } from './fulfillmentAgent.js';
 import { fetchWithTimeout } from '../lib/circuitBreaker.js';
 import { createCashfreePaymentLink } from './cashfreeService.js';
+import { extractSampleContentFromPack, markOutreachLogReplied, recordOutreachLog } from './outreachInspector.js';
 
 /**
  * Guarantees every CRM client has a secure random portal token and lifecycle tracking fields
@@ -206,6 +207,25 @@ export async function initiateAdvancePayment({
       simulate: !isLive,
       fetchFn
     });
+    recordOutreachLog(state, {
+      sentAt: nowIso,
+      leadId: client.leadId || client.id,
+      brandName: client.name,
+      recipientEmail: toEmail,
+      handle: client.handle,
+      niche: client.niche || 'D2C Brand',
+      market: client.market || 'IN',
+      sentFromInbox: inbox.email,
+      status: emailDelivery.ok ? 'SENT' : 'FAILED',
+      emailSubject: subject,
+      emailBody: body,
+      sampleType: 'Pain-Point Audit + Copy',
+      sampleContent: extractSampleContentFromPack(null, body),
+      transport: emailDelivery.transport,
+      messageId: emailDelivery.messageId,
+      errorDetail: emailDelivery.ok ? '' : (emailDelivery.error || ''),
+      isDemo: Boolean(!isLive || client.isDemo)
+    });
   }
 
   return {
@@ -337,6 +357,27 @@ export async function triggerAdvancePaidDemoFlow({
       simulate: !isLive,
       fetchFn
     });
+    recordOutreachLog(state, {
+      sentAt: nowIso,
+      leadId: client.leadId || client.id,
+      brandName: client.name,
+      recipientEmail: toEmail,
+      handle: client.handle,
+      niche: client.niche || 'D2C Brand',
+      market: client.market || 'IN',
+      sentFromInbox: inbox.email,
+      status: emailDelivery.ok ? 'SENT' : 'FAILED',
+      emailSubject: subject,
+      emailBody: body,
+      sampleType: '2-Page Custom Preview PDF',
+      sampleContent: extractSampleContentFromPack(client.deliveryPackage, body),
+      samplePdfUrl: `/portal/${encodeURIComponent(client.portalToken)}/preview.pdf`,
+      attachedFilename: `${String(client.name || 'brand').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-demo-preview.pdf`,
+      transport: emailDelivery.transport,
+      messageId: emailDelivery.messageId,
+      errorDetail: emailDelivery.ok ? '' : (emailDelivery.error || ''),
+      isDemo: Boolean(!isLive || client.isDemo)
+    });
   }
 
   state.webhookEvents.unshift({
@@ -451,6 +492,27 @@ export async function triggerFinalPaidHandoverFlow({
       simulate: !isLive,
       fetchFn
     });
+    recordOutreachLog(state, {
+      sentAt: nowIso,
+      leadId: client.leadId || client.id,
+      brandName: client.name,
+      recipientEmail: toEmail,
+      handle: client.handle,
+      niche: client.niche || 'D2C Brand',
+      market: client.market || 'IN',
+      sentFromInbox: inbox.email,
+      status: emailDelivery.ok ? 'SENT' : 'FAILED',
+      emailSubject: subject,
+      emailBody: body,
+      sampleType: '2-Page Custom Preview PDF',
+      sampleContent: extractSampleContentFromPack(client.deliveryPackage, body),
+      samplePdfUrl: `/portal/${encodeURIComponent(client.portalToken)}/pack.pdf`,
+      attachedFilename: `${String(client.name || 'brand').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-full-pack.pdf`,
+      transport: emailDelivery.transport,
+      messageId: emailDelivery.messageId,
+      errorDetail: emailDelivery.ok ? '' : (emailDelivery.error || ''),
+      isDemo: Boolean(!isLive || client.isDemo)
+    });
   }
 
   const reviewAgent = (state.executionAgents || []).find((a) => a.id === 'exec-review');
@@ -515,6 +577,7 @@ export async function processInboundEmailReply({ state, payload = {}, meta = {},
     outboxEntry.status = 'Replied';
     outboxEntry.lastReplyAt = nowIso;
   }
+  markOutreachLogReplied(state, { email: fromEmail, replySnippet: replyText });
 
   // 2. Find or create matching genuine lead in Manual/CRM tracking
   let lead = (state.leads || []).find(
@@ -654,6 +717,26 @@ export async function processInboundEmailReply({ state, payload = {}, meta = {},
       env,
       simulate: !isLive,
       fetchFn
+    });
+    recordOutreachLog(state, {
+      sentAt: nowIso,
+      leadId: lead.id,
+      brandName: lead.name,
+      recipientEmail: fromEmail,
+      handle: lead.handle,
+      niche: lead.niche,
+      market: lead.market,
+      sentFromInbox: inbox.email,
+      status: emailReplySent.ok ? 'REPLIED' : 'FAILED',
+      emailSubject: replySubject,
+      emailBody: replyBody,
+      sampleType: 'Pain-Point Audit + Copy',
+      painPointBrief: lead.painPointBrief || null,
+      sampleContent: extractSampleContentFromPack(null, replyBody),
+      transport: emailReplySent.transport,
+      messageId: emailReplySent.messageId,
+      errorDetail: emailReplySent.ok ? '' : (emailReplySent.error || ''),
+      isDemo: Boolean(!isLive || meta.isDemo)
     });
   }
 

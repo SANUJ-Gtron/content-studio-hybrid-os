@@ -40,6 +40,7 @@ import {
   renderFulfillmentModalContent,
   renderGlobalTab,
   renderManualTab,
+  renderOutreachInspectorTab,
   renderPlansTab,
   renderReelsTab,
   renderRevenueUsageTab,
@@ -68,6 +69,15 @@ const ui = {
   crmLimit: 20,
   outboxPage: 1,
   outboxLimit: 20,
+  inspectorSearch: '',
+  inspectorMarket: 'ALL',
+  inspectorStatus: 'ALL',
+  inspectorWithSample: false,
+  inspectorPage: 1,
+  inspectorSelectedId: null,
+  inspectorSelectedRecord: null,
+  inspectorMobileOpen: false,
+  inspectorData: null,
   healthData: null,
   backups: [],
   backupRunning: false,
@@ -553,6 +563,40 @@ async function fetchHealthAndBackups() {
   if (changed && appState) renderApp();
 }
 
+async function fetchOutreachInspector({ showFeedback = false } = {}) {
+  const isLive = appState?.settings?.appMode === 'live';
+  const params = new URLSearchParams();
+  if (ui.inspectorSearch) params.set('search', ui.inspectorSearch);
+  if (ui.inspectorMarket && ui.inspectorMarket !== 'ALL') params.set('market', ui.inspectorMarket);
+  if (ui.inspectorStatus && ui.inspectorStatus !== 'ALL') params.set('status', ui.inspectorStatus);
+  if (ui.inspectorWithSample) params.set('withSample', 'true');
+  params.set('page', String(safeNumber(ui.inspectorPage, 1, { min: 1 })));
+  params.set('limit', '20');
+  if (isLive) params.set('hideDemo', 'true');
+
+  const res = await apiFetch(`/api/outreach-inspector?${params.toString()}`, { method: 'GET', timeoutMs: 7000 });
+  if (!res.offline && res.ok && Array.isArray(res.items)) {
+    ui.inspectorData = {
+      items: res.items,
+      total: res.total,
+      page: res.page,
+      totalPages: res.totalPages,
+      summary: res.summary
+    };
+    if (!ui.inspectorSelectedId || !res.items.some((x) => x.id === ui.inspectorSelectedId)) {
+      ui.inspectorSelectedId = res.items[0]?.id || null;
+      ui.inspectorSelectedRecord = res.items[0] || null;
+    } else {
+      ui.inspectorSelectedRecord = res.items.find((x) => x.id === ui.inspectorSelectedId) || res.items[0] || null;
+    }
+    if (showFeedback) showToast(`Sent Emails & Samples refreshed (${res.total} record(s)) ✓`, 'success');
+  } else {
+    ui.inspectorData = null;
+    if (showFeedback) showToast('Showing locally cached outreach logs.', 'info');
+  }
+  if (appState) renderApp();
+}
+
 /* --- Master Render Loop --- */
 function renderApp() {
   if (!appState) return;
@@ -606,6 +650,7 @@ function renderApp() {
     switch (ui.activeTab) {
       case 'analytics': main.innerHTML = renderAnalyticsTab(appState, ui); break;
       case 'revenue': main.innerHTML = renderRevenueUsageTab(appState, ui); break;
+      case 'outreach-inspector': main.innerHTML = renderOutreachInspectorTab(appState, ui); break;
       case 'manual': main.innerHTML = renderManualTab(appState, ui); break;
       case 'global': main.innerHTML = renderGlobalTab(appState, ui); break;
       case 'api': main.innerHTML = renderApiTab(appState, ui); break;
@@ -651,9 +696,13 @@ async function syncCall(path, { method = 'POST', body = {}, includeGeminiKey = f
     ui.offlineMode = false;
     if (res.ok && res.state) {
       appState = res.state;
+      ui.inspectorData = null;
       hydrateServerEnvelope(res);
       persistLocalMirror();
       renderApp();
+      if (ui.activeTab === 'outreach-inspector') {
+        fetchOutreachInspector();
+      }
       return res;
     }
     hydrateServerEnvelope(res, { chimeOnIncrease: false });
@@ -958,8 +1007,12 @@ async function handleClick(e) {
   const tabBtn = e.target.closest('[data-tab]');
   if (tabBtn) {
     ui.activeTab = tabBtn.dataset.tab;
+    ui.inspectorMobileOpen = false;
     setMobileSidebarOpen(false);
     renderApp();
+    if (ui.activeTab === 'outreach-inspector') {
+      fetchOutreachInspector();
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
@@ -1082,7 +1135,82 @@ async function handleClick(e) {
       if (scope === 'leads') ui.leadsPage = nextPage;
       if (scope === 'crm') ui.crmPage = nextPage;
       if (scope === 'outbox') ui.outboxPage = nextPage;
+      if (scope === 'inspector') {
+        ui.inspectorPage = nextPage;
+        await fetchOutreachInspector();
+        break;
+      }
       renderApp();
+      break;
+    }
+
+    case 'select-outreach-log': {
+      const id = actionEl.dataset.outreachId;
+      if (!id) break;
+      ui.inspectorSelectedId = id;
+      ui.inspectorMobileOpen = window.innerWidth < 1024;
+      const existing = (ui.inspectorData?.items || appState?.outreachLogs || []).find((x) => x.id === id);
+      if (existing) ui.inspectorSelectedRecord = existing;
+      renderApp();
+      const detailRes = await apiFetch(`/api/outreach-inspector/${encodeURIComponent(id)}`, { method: 'GET', timeoutMs: 6000 });
+      if (!detailRes.offline && detailRes.ok && detailRes.record) {
+        ui.inspectorSelectedRecord = detailRes.record;
+        renderApp();
+      }
+      break;
+    }
+
+    case 'close-inspector-mobile': {
+      ui.inspectorMobileOpen = false;
+      renderApp();
+      break;
+    }
+
+    case 'toggle-inspector-sample-only': {
+      ui.inspectorWithSample = !ui.inspectorWithSample;
+      ui.inspectorPage = 1;
+      await fetchOutreachInspector();
+      break;
+    }
+
+    case 'refresh-outreach-inspector': {
+      await fetchOutreachInspector({ showFeedback: true });
+      break;
+    }
+
+    case 'clear-inspector-filters': {
+      ui.inspectorSearch = '';
+      ui.inspectorMarket = 'ALL';
+      ui.inspectorStatus = 'ALL';
+      ui.inspectorWithSample = false;
+      ui.inspectorPage = 1;
+      await fetchOutreachInspector();
+      break;
+    }
+
+    case 'copy-inspector-email': {
+      const id = actionEl.dataset.outreachId;
+      const rec = (ui.inspectorSelectedRecord && ui.inspectorSelectedRecord.id === id)
+        ? ui.inspectorSelectedRecord
+        : (ui.inspectorData?.items || appState?.outreachLogs || []).find((x) => x.id === id);
+      if (rec) {
+        const text = `Subject: ${rec.emailSubject || ''}\n\n${rec.emailBody || ''}`.trim();
+        await copyToClipboard(text, 'Sent Email');
+      }
+      break;
+    }
+
+    case 'copy-inspector-sample': {
+      const id = actionEl.dataset.outreachId;
+      const rec = (ui.inspectorSelectedRecord && ui.inspectorSelectedRecord.id === id)
+        ? ui.inspectorSelectedRecord
+        : (ui.inspectorData?.items || appState?.outreachLogs || []).find((x) => x.id === id);
+      if (rec) {
+        const parts = [];
+        if (rec.painPointBrief?.diagnosis) parts.push(`Pain-Point Diagnosis: ${rec.painPointBrief.diagnosis}`);
+        if (rec.sampleContent?.plainText) parts.push(rec.sampleContent.plainText);
+        await copyToClipboard(parts.join('\n\n').trim() || rec.emailBody || '', 'Sent Sample Copy');
+      }
       break;
     }
 
@@ -1100,6 +1228,7 @@ async function handleClick(e) {
       if (target === 'leads') { ui.searchLeads = ''; ui.leadsPage = 1; }
       if (target === 'crm') { ui.searchCrm = ''; ui.crmPage = 1; }
       if (target === 'outbox') { ui.searchOutbox = ''; ui.outboxPage = 1; }
+      if (target === 'inspector') { ui.inspectorSearch = ''; ui.inspectorPage = 1; await fetchOutreachInspector(); break; }
       renderApp();
       break;
     }
@@ -2183,6 +2312,18 @@ async function handleChange(e) {
     case 'coach-plan-change': ui.coachPlanId = el.value; break;
     case 'coach-lang-change': ui.coachLanguage = el.value; break;
     case 'set-batch-size': ui.emailBatchSize = safeNumber(el.value, 6, { min: 1, max: 60 }); renderApp(); break;
+    case 'inspector-market-change': {
+      ui.inspectorMarket = el.value || 'ALL';
+      ui.inspectorPage = 1;
+      await fetchOutreachInspector();
+      break;
+    }
+    case 'inspector-status-change': {
+      ui.inspectorStatus = el.value || 'ALL';
+      ui.inspectorPage = 1;
+      await fetchOutreachInspector();
+      break;
+    }
     case 'crm-change-plan': {
       const id = el.dataset.crmId;
       const planId = el.value;
@@ -3180,6 +3321,20 @@ function bindDebouncedSearchAndChartTooltips() {
     if (scope === 'leads') { ui.searchLeads = val; ui.leadsPage = 1; }
     if (scope === 'crm') { ui.searchCrm = val; ui.crmPage = 1; }
     if (scope === 'outbox') { ui.searchOutbox = val; ui.outboxPage = 1; }
+    if (scope === 'inspector') {
+      ui.inspectorSearch = val;
+      ui.inspectorPage = 1;
+      fetchOutreachInspector().then(() => {
+        if (inputId) {
+          const nextInput = document.getElementById(inputId) || document.querySelector('[data-debounced-search="inspector"]');
+          if (nextInput) {
+            nextInput.focus();
+            try { nextInput.setSelectionRange(val.length, val.length); } catch { /* ignore */ }
+          }
+        }
+      });
+      return;
+    }
     renderApp();
     if (inputId) {
       const nextInput = document.getElementById(inputId) || document.querySelector(`[data-debounced-search="${scope}"]`);
@@ -3247,6 +3402,10 @@ async function init() {
     if (e.key === 'Escape') {
       ['coach-modal', 'fulfillment-modal', 'install-modal', 'confirm-modal'].forEach(closeModal);
       setMobileSidebarOpen(false);
+      if (ui.inspectorMobileOpen) {
+        ui.inspectorMobileOpen = false;
+        renderApp();
+      }
       const drawer = document.getElementById('ai-cmd-drawer');
       if (drawer) drawer.hidden = true;
     }

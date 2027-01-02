@@ -162,6 +162,7 @@ export class StateStore {
         ? existing.parallelHunts
         : defaults.parallelHunts,
       generationJobs: Array.isArray(existing.generationJobs) ? existing.generationJobs : [],
+      outreachLogs: Array.isArray(existing.outreachLogs) ? existing.outreachLogs : (defaults.outreachLogs || []),
       backups: Array.isArray(existing.backups) ? existing.backups : []
     };
   }

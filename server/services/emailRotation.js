@@ -11,6 +11,7 @@ import { buildTwoPagePreviewPack } from './fulfillmentAgent.js';
 import { runLiveLeadHunt } from './leadHunter.js';
 import { resolveActiveMarketWindow } from './marketScheduler.js';
 import { generateLuxuryVectorPdfBuffer } from './pdfGenerator.js';
+import { extractSampleContentFromPack, recordOutreachLog } from './outreachInspector.js';
 
 export const RECOMMENDED_MAX_DAILY_CAP = 50;
 export const CIRCUIT_BREAKER_THRESHOLD = 3;
@@ -499,10 +500,11 @@ export async function dispatchEmailBatch({
     const recPlan = plan || findPlanOrFocus(state.plans, null, recCurrency);
 
     // Pre-build 2-page Custom Preview PDF once per recipient (only if needed)
+    let previewPack = null;
     let emailAttachments = [];
     if (attachPreviewPdf) {
       try {
-        const previewPack = buildTwoPagePreviewPack({
+        previewPack = buildTwoPagePreviewPack({
           lead: recipient,
           plan: recPlan,
           directive,
@@ -525,6 +527,11 @@ export async function dispatchEmailBatch({
       }
     }
 
+    let lastRenderedSubject = '';
+    let lastRenderedBody = '';
+    let lastPainPointBrief = recipient.painPointBrief || null;
+    let lastAttemptedInboxEmail = '';
+
     while (!delivered && attempts < state.inboxes.length) {
       normalizeInboxStatuses(state.inboxes);
       const currentInbox = state.inboxes.find((ib) => ib.status === 'SENDING NOW');
@@ -540,6 +547,7 @@ export async function dispatchEmailBatch({
       }
 
       attempts += 1;
+      lastAttemptedInboxEmail = currentInbox.email;
       const pitch = buildPainPointColdEmail({
         lead: recipient,
         plan: recPlan,
@@ -560,6 +568,9 @@ export async function dispatchEmailBatch({
         body += `\n\nP.S. Built specifically for ${recipient.name} (#${i + 1}).`;
       }
       bodyHashes.add(crypto.createHash('sha256').update(body).digest('hex'));
+      lastRenderedSubject = subject;
+      lastRenderedBody = body;
+      lastPainPointBrief = recipient.painPointBrief || pitch.painPointBrief || lastPainPointBrief;
 
       const shouldFail = simulateFailureOnFirstInbox && !simulatedErrorTriggered;
       if (shouldFail) simulatedErrorTriggered = true;
@@ -606,6 +617,31 @@ export async function dispatchEmailBatch({
       currentInbox.lastError = '';
       delivered = true;
 
+      const sampleContent = extractSampleContentFromPack(previewPack, body);
+      const outreachRec = recordOutreachLog(state, {
+        sentAt,
+        leadId: recipient.source === 'lead' ? recipient.sourceId : (recipient.leadId || ''),
+        brandName: recipient.name || previewPack?.clientName || recipient.email,
+        recipientEmail: recipient.email,
+        handle: recipient.handle || '',
+        niche: recipient.niche || previewPack?.niche || 'D2C Brand',
+        market: recMarket,
+        sentFromInbox: currentInbox.email,
+        status: 'SENT',
+        emailSubject: subject,
+        emailBody: body,
+        sampleType: emailAttachments.length > 0
+          ? '2-Page Custom Preview PDF'
+          : (previewPack ? 'Pain-Point Audit + Copy' : 'Inline Free Sample Hook'),
+        painPointBrief: lastPainPointBrief,
+        sampleContent,
+        attachedFilename: emailAttachments[0]?.filename || '',
+        transport: delivery.transport,
+        messageId: delivery.messageId,
+        brandProfile: recipient.brandProfile || recipient.brand_profile || null,
+        isDemo: Boolean(simulate || recipient.isDemo)
+      });
+
       // Mark queued outbox / lead item as Sent so the same prospect NEVER gets emailed twice
       if (recipient.source === 'outbox') {
         const entry = (state.emailOutboxQueue || []).find((x) => x.id === recipient.sourceId);
@@ -617,6 +653,7 @@ export async function dispatchEmailBatch({
           entry.messageId = delivery.messageId;
           entry.lastError = '';
           entry.previewPdfAttached = emailAttachments.length > 0;
+          entry.outreachLogId = outreachRec?.id || '';
         }
       } else if (recipient.source === 'lead') {
         const lead = (state.leads || []).find((x) => x.id === recipient.sourceId);
@@ -628,6 +665,7 @@ export async function dispatchEmailBatch({
       }
 
       sentItems.push({
+        outreachLogId: outreachRec?.id || '',
         inboxId: currentInbox.id,
         inboxLabel: currentInbox.label,
         fromEmail: currentInbox.email,
@@ -661,6 +699,25 @@ export async function dispatchEmailBatch({
 
     if (!delivered && lastAttemptError) {
       failedItems.push({ email: recipient.email, error: lastAttemptError });
+      recordOutreachLog(state, {
+        sentAt: new Date().toISOString(),
+        leadId: recipient.source === 'lead' ? recipient.sourceId : (recipient.leadId || ''),
+        brandName: recipient.name || recipient.email,
+        recipientEmail: recipient.email,
+        handle: recipient.handle || '',
+        niche: recipient.niche || 'D2C Brand',
+        market: recMarket,
+        sentFromInbox: lastAttemptedInboxEmail,
+        status: /bounce|550|invalid recipient/i.test(lastAttemptError) ? 'BOUNCED' : 'FAILED',
+        emailSubject: lastRenderedSubject || `Outreach to ${recipient.name || recipient.email}`,
+        emailBody: lastRenderedBody,
+        sampleType: emailAttachments.length > 0 ? '2-Page Custom Preview PDF' : 'None',
+        painPointBrief: lastPainPointBrief,
+        sampleContent: extractSampleContentFromPack(previewPack),
+        attachedFilename: emailAttachments[0]?.filename || '',
+        errorDetail: lastAttemptError,
+        isDemo: Boolean(simulate || recipient.isDemo)
+      });
       if (recipient.source === 'outbox') {
         const entry = (state.emailOutboxQueue || []).find((x) => x.id === recipient.sourceId);
         if (entry) entry.lastError = lastAttemptError;
@@ -774,6 +831,26 @@ export async function dispatchFollowUpEmails({
       inbox.sentToday += 1;
       item.followUpStage = nextStage;
       item.lastFollowUpAt = nowIso;
+      recordOutreachLog(state, {
+        sentAt: nowIso,
+        leadId: linkedLead?.id || item.leadId || '',
+        brandName: item.name || linkedLead?.name || item.email,
+        recipientEmail: item.email,
+        handle: linkedLead?.handle || item.handle || '',
+        niche: item.niche || linkedLead?.niche || 'D2C Brand',
+        market: item.market || linkedLead?.market || 'IN',
+        channel: `Follow-Up #${nextStage}`,
+        sentFromInbox: inbox.email,
+        status: 'FOLLOWUP_SENT',
+        emailSubject: fu.subject,
+        emailBody: fu.body,
+        sampleType: 'Inline Free Sample Hook',
+        painPointBrief: linkedLead?.painPointBrief || item.painPointBrief || null,
+        sampleContent: extractSampleContentFromPack(null, fu.body),
+        transport: delivery.transport,
+        messageId: delivery.messageId,
+        isDemo: Boolean(simulate || item.isDemo)
+      });
       sentFollowUps.push({
         email: item.email,
         hourMark,
@@ -783,6 +860,25 @@ export async function dispatchFollowUpEmails({
         transport: delivery.transport
       });
       normalizeInboxStatuses(state.inboxes || []);
+    } else if (delivery.error) {
+      recordOutreachLog(state, {
+        sentAt: new Date(nowMs).toISOString(),
+        leadId: linkedLead?.id || item.leadId || '',
+        brandName: item.name || linkedLead?.name || item.email,
+        recipientEmail: item.email,
+        handle: linkedLead?.handle || item.handle || '',
+        niche: item.niche || linkedLead?.niche || 'D2C Brand',
+        market: item.market || linkedLead?.market || 'IN',
+        channel: `Follow-Up #${nextStage}`,
+        sentFromInbox: inbox.email,
+        status: 'FAILED',
+        emailSubject: fu.subject,
+        emailBody: fu.body,
+        sampleType: 'None',
+        errorDetail: delivery.error,
+        transport: delivery.transport,
+        isDemo: Boolean(simulate || item.isDemo)
+      });
     }
   }
 

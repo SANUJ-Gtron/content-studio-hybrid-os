@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;1,400;1,600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/styles.css?v=3.1.0" />
+  <link rel="stylesheet" href="/css/styles.css?v=3.2.1" />
 </head>
 <body class="accent-normal density-spacious theme-amber glass-v2-shell liquid-glass-v3">
   <!-- 3-LAYER AUTONOMOUS 3D LIQUID-GLASS & ATMOSPHERIC BACKDROP (100% Self-Generated in Code — Zero User Assets) -->
@@ -184,6 +184,13 @@
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="7" rx="1"/><rect x="12" y="7" width="3" height="11" rx="1"/><rect x="17" y="4" width="3" height="14" rx="1"/></svg>
           </span>
           <span class="nav-lbl">Revenue &amp; Usage</span>
+        </button>
+
+        <button type="button" class="sidebar-nav-item" data-tab="outreach-inspector" id="nav-desktop-outreach-inspector">
+          <span class="nav-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/></svg>
+          </span>
+          <span class="nav-lbl">Sent Emails &amp; Samples</span>
         </button>
 
         <button type="button" class="sidebar-nav-item" data-tab="manual" id="nav-desktop-manual">
@@ -368,33 +375,37 @@
 
     <!-- Compact Mobile Bottom Navigation (< 768px · >=44px tap targets) -->
     <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
-      <button type="button" class="mob-nav-btn is-active" data-tab="analytics" id="nav-mob-analytics">
+      <button type="button" class="mob-nav-btn is-active" data-tab="analytics" id="nav-mob-analytics" aria-label="Overview">
         <span class="mob-num" aria-hidden="true">01</span>
-        <span class="mob-label">Overview</span>
+        <span class="mob-label">Home</span>
       </button>
-      <button type="button" class="mob-nav-btn" data-tab="revenue" id="nav-mob-revenue">
+      <button type="button" class="mob-nav-btn" data-tab="revenue" id="nav-mob-revenue" aria-label="Revenue and Usage">
         <span class="mob-num" aria-hidden="true">02</span>
-        <span class="mob-label">Revenue</span>
+        <span class="mob-label">Rev</span>
       </button>
-      <button type="button" class="mob-nav-btn" data-tab="manual" id="nav-mob-manual">
+      <button type="button" class="mob-nav-btn" data-tab="outreach-inspector" id="nav-mob-outreach-inspector" aria-label="Sent Emails and Samples">
         <span class="mob-num" aria-hidden="true">03</span>
+        <span class="mob-label">Sent</span>
+      </button>
+      <button type="button" class="mob-nav-btn" data-tab="manual" id="nav-mob-manual" aria-label="Manual and AI Reply">
+        <span class="mob-num" aria-hidden="true">04</span>
         <span class="mob-label">Reply</span>
       </button>
-      <button type="button" class="mob-nav-btn" data-tab="global" id="nav-mob-global">
-        <span class="mob-num" aria-hidden="true">04</span>
+      <button type="button" class="mob-nav-btn" data-tab="global" id="nav-mob-global" aria-label="Agents and Multi-Hunt">
+        <span class="mob-num" aria-hidden="true">05</span>
         <span class="mob-label">Agents</span>
       </button>
-      <button type="button" class="mob-nav-btn" data-tab="api" id="nav-mob-api">
-        <span class="mob-num" aria-hidden="true">05</span>
+      <button type="button" class="mob-nav-btn" data-tab="api" id="nav-mob-api" aria-label="API and Cashfree">
+        <span class="mob-num" aria-hidden="true">06</span>
         <span class="mob-label">API</span>
       </button>
-      <button type="button" class="mob-nav-btn" data-tab="crm" id="nav-mob-crm">
-        <span class="mob-num" aria-hidden="true">06</span>
+      <button type="button" class="mob-nav-btn" data-tab="crm" id="nav-mob-crm" aria-label="CRM and Plans">
+        <span class="mob-num" aria-hidden="true">07</span>
         <span class="mob-label">CRM</span>
       </button>
-      <button type="button" class="mob-nav-btn" data-tab="app" id="nav-mob-app">
-        <span class="mob-num" aria-hidden="true">07</span>
-        <span class="mob-label">Settings</span>
+      <button type="button" class="mob-nav-btn" data-tab="app" id="nav-mob-app" aria-label="Settings">
+        <span class="mob-num" aria-hidden="true">08</span>
+        <span class="mob-label">Set</span>
       </button>
     </nav>
   </div>
@@ -490,6 +501,6 @@
   <!-- Toast Stack -->
   <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="/js/app.js?v=3.1.0"></script>
+  <script type="module" src="/js/app.js?v=3.2.1"></script>
 </body>
 </html>

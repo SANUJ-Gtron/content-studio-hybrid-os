@@ -2734,135 +2734,150 @@ body.light-glass .chart-svg line { stroke: rgba(15, 23, 42, 0.12); }
 }
 
 /* ============================================================================
-   12. ULTRA-PREMIUM OBSIDIAN LIQUID GLASS V3.1 (SPECULAR GLASSMORPHISM,
-       AUTONOMOUS 3D BACKDROP, PROCEDURAL STUDIO EMBLEMS & SPRING HOVER POP-UP)
+   12. TRUE APPLE-STYLE LIQUID-TRANSPARENT GLASS V3.2
+       - Zero idle autoplay background animations (100% interaction-driven)
+       - Crystal-clear liquid glass transparency (22px blur · 180% saturate)
+       - Luminous specular top/left rim refraction & crisp >=7:1 text contrast
+       - Spring hover pop-up lift (translateY -6px · scale 1.018 · zero clip)
+       - Split Liquid-Glass "Sent Emails & Samples" Inspector Page
    ============================================================================ */
 :root {
-  --liquid-glass-surface: linear-gradient(135deg, rgba(255, 255, 255, 0.085) 0%, rgba(14, 19, 28, 0.62) 100%);
-  --liquid-glass-card: linear-gradient(140deg, rgba(255, 255, 255, 0.078) 0%, rgba(14, 19, 28, 0.56) 100%);
-  --liquid-glass-card-hover: linear-gradient(140deg, rgba(255, 255, 255, 0.125) 0%, rgba(18, 25, 38, 0.68) 100%);
-  --liquid-specular-border: rgba(255, 255, 255, 0.16);
-  --liquid-specular-inset: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 1px 0 0 rgba(255, 255, 255, 0.08);
-  --liquid-elevation: 0 24px 64px rgba(0, 0, 0, 0.50);
-  --liquid-hover-border: rgba(245, 208, 97, 0.50);
-  --liquid-hover-glow: rgba(212, 175, 55, 0.20);
+  /* True Liquid-Transparent Dark Glass Tokens */
+  --liquid-glass-surface: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(15, 22, 34, 0.28) 100%);
+  --liquid-glass-card: linear-gradient(140deg, rgba(255, 255, 255, 0.05) 0%, rgba(18, 24, 36, 0.22) 100%);
+  --liquid-glass-card-hover: linear-gradient(140deg, rgba(255, 255, 255, 0.11) 0%, rgba(20, 29, 44, 0.34) 100%);
+  --liquid-glass-modal: linear-gradient(135deg, rgba(255, 255, 255, 0.10) 0%, rgba(12, 18, 30, 0.72) 100%);
+  --liquid-specular-border: rgba(255, 255, 255, 0.18);
+  --liquid-card-border: rgba(255, 255, 255, 0.16);
+  --liquid-specular-inset: inset 0 1px 1px rgba(255, 255, 255, 0.28), inset 0 -1px 1px rgba(255, 255, 255, 0.05);
+  --liquid-card-inset: inset 0 1px 1px rgba(255, 255, 255, 0.24), inset 0 -1px 1px rgba(255, 255, 255, 0.04);
+  --liquid-elevation: 0 24px 60px rgba(0, 0, 0, 0.35);
+  --liquid-hover-border: rgba(255, 255, 255, 0.38);
+  --liquid-hover-accent-border: rgba(245, 208, 97, 0.52);
+  --liquid-hover-glow: rgba(212, 175, 55, 0.22);
   --liquid-spring: 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  --liquid-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 
   /* Procedural Dusk Mountain & Lake Theme Variables (Amber Default) */
   --dusk-sky-top: #07101E;
-  --dusk-sky-mid: #11233A;
+  --dusk-sky-mid: #132842;
   --dusk-sky-bot: #091321;
-  --dusk-halo-core: rgba(245, 208, 97, 0.30);
-  --dusk-halo-mid: rgba(56, 112, 174, 0.24);
-  --dusk-ridge-far: #1B304D;
-  --dusk-ridge-far-bot: #0D1A2D;
-  --dusk-ridge-mid: #101E33;
-  --dusk-ridge-mid-bot: #08101C;
-  --dusk-ridge-near: #09101C;
+  --dusk-halo-core: rgba(245, 208, 97, 0.34);
+  --dusk-halo-mid: rgba(56, 118, 184, 0.26);
+  --dusk-ridge-far: #1D3556;
+  --dusk-ridge-far-bot: #0E1D31;
+  --dusk-ridge-mid: #112138;
+  --dusk-ridge-mid-bot: #08111F;
+  --dusk-ridge-near: #09111E;
   --dusk-ridge-near-bot: #05080E;
-  --dusk-lake-top: #152B44;
-  --dusk-lake-mid: #0A1524;
+  --dusk-lake-top: #17304D;
+  --dusk-lake-mid: #0B1728;
   --dusk-lake-bot: #05080E;
-  --dusk-mist: rgba(164, 202, 240, 0.20);
+  --dusk-mist: rgba(164, 206, 244, 0.24);
 }
 
 /* Theme-Synchronized Hover Glows + Dusk Mountain Palettes */
 body.theme-amber {
-  --liquid-hover-border: rgba(245, 208, 97, 0.50);
-  --liquid-hover-glow: rgba(212, 175, 55, 0.20);
-  --dusk-halo-core: rgba(245, 208, 97, 0.30);
-  --dusk-halo-mid: rgba(52, 118, 168, 0.24);
+  --liquid-hover-accent-border: rgba(245, 208, 97, 0.52);
+  --liquid-hover-glow: rgba(212, 175, 55, 0.22);
+  --dusk-halo-core: rgba(245, 208, 97, 0.34);
+  --dusk-halo-mid: rgba(52, 122, 176, 0.26);
 }
 
 body.theme-obsidian {
-  --liquid-hover-border: rgba(96, 165, 250, 0.50);
-  --liquid-hover-glow: rgba(59, 130, 246, 0.24);
+  --liquid-hover-accent-border: rgba(96, 165, 250, 0.54);
+  --liquid-hover-glow: rgba(59, 130, 246, 0.26);
   --dusk-sky-top: #060D20;
-  --dusk-sky-mid: #11224A;
-  --dusk-halo-core: rgba(96, 165, 250, 0.34);
-  --dusk-halo-mid: rgba(79, 70, 229, 0.24);
-  --dusk-ridge-far: #1A2F5C;
-  --dusk-lake-top: #132852;
+  --dusk-sky-mid: #122654;
+  --dusk-halo-core: rgba(96, 165, 250, 0.38);
+  --dusk-halo-mid: rgba(79, 70, 229, 0.26);
+  --dusk-ridge-far: #1D3568;
+  --dusk-lake-top: #142B5A;
 }
 
 body.theme-graphite {
-  --liquid-hover-border: rgba(228, 228, 231, 0.48);
-  --liquid-hover-glow: rgba(228, 228, 231, 0.16);
+  --liquid-hover-accent-border: rgba(228, 228, 231, 0.50);
+  --liquid-hover-glow: rgba(228, 228, 231, 0.18);
   --dusk-sky-top: #0B0D12;
-  --dusk-sky-mid: #1B202A;
-  --dusk-halo-core: rgba(228, 228, 231, 0.26);
-  --dusk-halo-mid: rgba(113, 128, 150, 0.20);
-  --dusk-ridge-far: #272E3B;
-  --dusk-ridge-mid: #181D26;
-  --dusk-lake-top: #1E2430;
+  --dusk-sky-mid: #1E2430;
+  --dusk-halo-core: rgba(228, 228, 231, 0.28);
+  --dusk-halo-mid: rgba(113, 128, 150, 0.22);
+  --dusk-ridge-far: #2B3342;
+  --dusk-ridge-mid: #1A202B;
+  --dusk-lake-top: #212836;
 }
 
 body.theme-aurora {
-  --liquid-hover-border: rgba(45, 212, 191, 0.52);
-  --liquid-hover-glow: rgba(20, 184, 166, 0.22);
+  --liquid-hover-accent-border: rgba(45, 212, 191, 0.54);
+  --liquid-hover-glow: rgba(20, 184, 166, 0.24);
   --dusk-sky-top: #051618;
-  --dusk-sky-mid: #0C2E31;
-  --dusk-halo-core: rgba(45, 212, 191, 0.32);
-  --dusk-halo-mid: rgba(16, 185, 129, 0.22);
-  --dusk-ridge-far: #133B3F;
-  --dusk-ridge-mid: #0B2529;
-  --dusk-lake-top: #0E3438;
+  --dusk-sky-mid: #0D3539;
+  --dusk-halo-core: rgba(45, 212, 191, 0.36);
+  --dusk-halo-mid: rgba(16, 185, 129, 0.24);
+  --dusk-ridge-far: #154348;
+  --dusk-ridge-mid: #0C2A2E;
+  --dusk-lake-top: #0F3B40;
 }
 
-/* Crisp Light Liquid Glass (Night mode OFF — >=7:1 AAA Dark Ink Contrast) */
+/* True Light / Day Liquid-Transparent Glass (Night mode OFF — >=7:1 Dark Ink Contrast) */
 body.light-glass {
-  --liquid-glass-surface: linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(248, 250, 252, 0.80) 100%);
-  --liquid-glass-card: linear-gradient(140deg, rgba(255, 255, 255, 0.84) 0%, rgba(241, 246, 252, 0.72) 100%);
-  --liquid-glass-card-hover: linear-gradient(140deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.90) 100%);
-  --liquid-specular-border: rgba(15, 23, 42, 0.14);
-  --liquid-specular-inset: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 1px 0 0 rgba(255, 255, 255, 0.72);
-  --liquid-elevation: 0 22px 54px rgba(15, 23, 42, 0.14);
-  --liquid-hover-border: rgba(154, 107, 18, 0.48);
-  --liquid-hover-glow: rgba(154, 107, 18, 0.16);
+  --liquid-glass-surface: linear-gradient(135deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.20) 100%);
+  --liquid-glass-card: linear-gradient(140deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.26) 100%);
+  --liquid-glass-card-hover: linear-gradient(140deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.40) 100%);
+  --liquid-glass-modal: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(244, 248, 252, 0.78) 100%);
+  --liquid-specular-border: rgba(255, 255, 255, 0.58);
+  --liquid-card-border: rgba(255, 255, 255, 0.62);
+  --liquid-specular-inset: inset 0 1px 1px rgba(255, 255, 255, 0.78);
+  --liquid-card-inset: inset 0 1px 1px rgba(255, 255, 255, 0.84);
+  --liquid-elevation: 0 20px 50px rgba(15, 23, 42, 0.12);
+  --liquid-hover-border: rgba(255, 255, 255, 0.88);
+  --liquid-hover-accent-border: rgba(154, 107, 18, 0.52);
+  --liquid-hover-glow: rgba(154, 107, 18, 0.18);
+  --liquid-text-shadow: none;
 
-  /* Alpine Morning Mist & Sunlit Lake Palette */
-  --dusk-sky-top: #BFD6EE;
-  --dusk-sky-mid: #DCEAF8;
-  --dusk-sky-bot: #CFE1F3;
-  --dusk-halo-core: rgba(253, 224, 148, 0.56);
-  --dusk-halo-mid: rgba(147, 197, 253, 0.42);
+  /* Sunlit Alpine Mist & Glacial Lake Palette */
+  --dusk-sky-top: #B8D2EC;
+  --dusk-sky-mid: #DCEBF9;
+  --dusk-sky-bot: #CCE0F4;
+  --dusk-halo-core: rgba(253, 224, 148, 0.58);
+  --dusk-halo-mid: rgba(147, 197, 253, 0.44);
   --dusk-ridge-far: #9CB6D4;
-  --dusk-ridge-far-bot: #B4C9E0;
-  --dusk-ridge-mid: #7F9DBE;
-  --dusk-ridge-mid-bot: #9DB5D0;
+  --dusk-ridge-far-bot: #B5CBE2;
+  --dusk-ridge-mid: #7E9CBE;
+  --dusk-ridge-mid-bot: #9DB6D2;
   --dusk-ridge-near: #6583A6;
-  --dusk-ridge-near-bot: #7B98B8;
+  --dusk-ridge-near-bot: #7D99BA;
   --dusk-lake-top: #B8CFE6;
   --dusk-lake-mid: #CEDFEF;
-  --dusk-lake-bot: #D9E6F4;
-  --dusk-mist: rgba(255, 255, 255, 0.65);
+  --dusk-lake-bot: #DAE7F5;
+  --dusk-mist: rgba(255, 255, 255, 0.68);
 }
 
 body.light-glass.theme-obsidian {
-  --liquid-hover-border: rgba(29, 78, 216, 0.46);
-  --liquid-hover-glow: rgba(37, 99, 235, 0.16);
+  --liquid-hover-accent-border: rgba(29, 78, 216, 0.50);
+  --liquid-hover-glow: rgba(37, 99, 235, 0.18);
 }
 body.light-glass.theme-graphite {
-  --liquid-hover-border: rgba(30, 41, 59, 0.42);
-  --liquid-hover-glow: rgba(30, 41, 59, 0.12);
+  --liquid-hover-accent-border: rgba(30, 41, 59, 0.46);
+  --liquid-hover-glow: rgba(30, 41, 59, 0.14);
 }
 body.light-glass.theme-aurora {
-  --liquid-hover-border: rgba(15, 118, 110, 0.48);
-  --liquid-hover-glow: rgba(15, 118, 110, 0.16);
+  --liquid-hover-accent-border: rgba(15, 118, 110, 0.52);
+  --liquid-hover-glow: rgba(15, 118, 110, 0.18);
 }
 
-/* Safe Horizontal Clipping on Viewport Without Clipping Card Hover Lifts */
+/* Safe Viewport Horizontal Clipping Without Clipping Card Hover Lifts */
 html, body.liquid-glass-v3 {
   overflow-x: clip;
 }
 
-/* LAYER 1: Procedural Obsidian Dusk Mountain & Lake Horizon Panorama */
+/* LAYER A: Procedural Obsidian Dusk Mountain & Lake Horizon Panorama (Zero Idle Animation) */
 .dusk-mountain-panorama {
   position: absolute;
   inset: -4%;
   z-index: 1;
   pointer-events: none;
-  transform: translate3d(0, 0, 0) scale(1.045);
+  transform: translate3d(0, 0, 0) scale(1.055);
   transition: opacity 0.4s ease;
   will-change: transform;
 }
@@ -2874,19 +2889,15 @@ html, body.liquid-glass-v3 {
 }
 
 .dusk-stars {
-  animation: duskStarPulse 7s ease-in-out infinite alternate;
+  opacity: 0.48;
+  transition: opacity 0.35s ease;
 }
 
 body.light-glass .dusk-stars {
   opacity: 0;
 }
 
-@keyframes duskStarPulse {
-  from { opacity: 0.32; }
-  to { opacity: 0.66; }
-}
-
-/* LAYER 2: Real-Time 60fps 3D Perspective Liquid-Flow & Luminous Bokeh Canvas */
+/* LAYER B: Interaction-Driven 3D Perspective Liquid-Flow & Luminous Bokeh Canvas */
 .liquid-3d-canvas {
   position: absolute;
   inset: 0;
@@ -2900,15 +2911,15 @@ body.light-glass .dusk-stars {
 body.liquid-glass-v3 .glass-lake-horizon {
   z-index: 3;
   background:
-    radial-gradient(ellipse 85% 55% at 50% 0%, transparent 0%, rgba(5, 9, 16, 0.22) 100%),
-    linear-gradient(180deg, rgba(6, 10, 18, 0.08) 0%, rgba(8, 14, 24, 0.16) 56%, rgba(4, 7, 13, 0.46) 100%);
+    radial-gradient(ellipse 85% 55% at 50% 0%, transparent 0%, rgba(5, 9, 16, 0.16) 100%),
+    linear-gradient(180deg, rgba(6, 10, 18, 0.04) 0%, rgba(8, 14, 24, 0.12) 56%, rgba(4, 7, 13, 0.34) 100%);
 }
 
 body.liquid-glass-v3.light-glass .glass-lake-horizon {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(226, 232, 240, 0.16) 60%, rgba(203, 213, 225, 0.30) 100%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(226, 232, 240, 0.12) 60%, rgba(203, 213, 225, 0.22) 100%);
 }
 
-/* LAYER 3: Interactive Cursor Ambient Spotlight (Refracting Through Glass) */
+/* LAYER C: Interactive Cursor Ambient Spotlight (Strictly Driven by Pointer Move) */
 body.liquid-glass-v3 .obys-ambient-stage {
   z-index: 4;
   opacity: 1;
@@ -2917,23 +2928,44 @@ body.liquid-glass-v3 .obys-ambient-stage {
 }
 
 body.liquid-glass-v3 .obys-cursor-glow {
-  width: 580px;
-  height: 580px;
-  margin-left: -290px;
-  margin-top: -290px;
-  background: radial-gradient(circle, var(--glass-accent-soft) 0%, rgba(255, 255, 255, 0.05) 34%, transparent 70%);
+  width: 600px;
+  height: 600px;
+  margin-left: -300px;
+  margin-top: -300px;
+  background: radial-gradient(circle, var(--glass-accent-soft) 0%, rgba(255, 255, 255, 0.06) 34%, transparent 70%);
 }
 
 /* ============================================================================
-   TRUE SPECULAR LIQUID GLASS SURFACES (Sidebar, Workspace, Cards, Modals, Dock)
+   TRUE APPLE-STYLE LIQUID-TRANSPARENT GLASS SHELLS & CARDS
    ============================================================================ */
 body.liquid-glass-v3 .glass-sidebar,
 body.liquid-glass-v3 .glass-workspace {
   background: var(--liquid-glass-surface);
-  backdrop-filter: blur(26px) saturate(165%);
-  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
   border: 1px solid var(--liquid-specular-border);
-  box-shadow: var(--liquid-elevation), var(--liquid-specular-inset);
+  border-radius: 20px;
+  box-shadow: var(--liquid-specular-inset), var(--liquid-elevation);
+}
+
+/* Readability Floor — Crisp High-Contrast Typography Over Liquid Transparency */
+body.liquid-glass-v3:not(.light-glass) {
+  color: #F8FAFC;
+  --text-primary: #F8FAFC;
+  --text-secondary: #E2E8F0;
+  --text-muted: #CBD5E1;
+}
+
+body.liquid-glass-v3:not(.light-glass) .glass-page-title,
+body.liquid-glass-v3:not(.light-glass) .section-title,
+body.liquid-glass-v3:not(.light-glass) .card-title,
+body.liquid-glass-v3:not(.light-glass) .kpi-value,
+body.liquid-glass-v3:not(.light-glass) .brand-title,
+body.liquid-glass-v3:not(.light-glass) .sidebar-nav-item,
+body.liquid-glass-v3:not(.light-glass) .glass-table td,
+body.liquid-glass-v3:not(.light-glass) .inspector-reader-box,
+body.liquid-glass-v3:not(.light-glass) .lead-identity h3 {
+  text-shadow: var(--liquid-text-shadow);
 }
 
 /* CRITICAL: Allow hover-lifted cards to pop cleanly above grid boundaries with ZERO clipping */
@@ -2943,11 +2975,11 @@ body.liquid-glass-v3 .glass-workspace {
 
 body.liquid-glass-v3 .workspace-topbar {
   border-radius: 20px 20px 0 0;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.01) 100%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.01) 100%);
 }
 
 body.liquid-glass-v3 .main-content {
-  padding: 24px 28px 142px;
+  padding: 24px 28px 144px;
   overflow: visible;
 }
 
@@ -2962,7 +2994,9 @@ body.liquid-glass-v3 .dashboard-grid,
 body.liquid-glass-v3 .lead-list,
 body.liquid-glass-v3 .crm-list,
 body.liquid-glass-v3 .quickstart-steps,
-body.liquid-glass-v3 .sidebar-nav {
+body.liquid-glass-v3 .sidebar-nav,
+body.liquid-glass-v3 .inspector-split,
+body.liquid-glass-v3 .inspector-list-stack {
   overflow: visible;
 }
 
@@ -2982,7 +3016,7 @@ body.liquid-glass-v3 .tab-stage.is-tab-entering {
   animation: liquidTabEnter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Specular Liquid Glass Cards, KPI Tiles, Rows, Modals & Floating Command Bar */
+/* Inner Liquid-Transparent Cards, KPI Tiles, Charts, Rows & Empty States */
 body.liquid-glass-v3 .card,
 body.liquid-glass-v3 .kpi-tile,
 body.liquid-glass-v3 .plan-card,
@@ -2993,13 +3027,15 @@ body.liquid-glass-v3 .wide-progress-card,
 body.liquid-glass-v3 .accordion-card,
 body.liquid-glass-v3 .quickstart-bar,
 body.liquid-glass-v3 .inbox-card,
-body.liquid-glass-v3 .empty-state-box {
+body.liquid-glass-v3 .empty-state-box,
+body.liquid-glass-v3 .inspector-row,
+body.liquid-glass-v3 .inspector-detail-card {
   position: relative;
   background: var(--liquid-glass-card);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  border: 1px solid var(--liquid-specular-border);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.30), var(--liquid-specular-inset);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--liquid-card-border);
+  box-shadow: var(--liquid-card-inset), 0 12px 32px rgba(0, 0, 0, 0.24);
   transition: transform var(--liquid-spring), box-shadow 260ms ease, border-color 260ms ease, background 260ms ease;
   will-change: transform;
 }
@@ -3013,27 +3049,30 @@ body.liquid-glass-v3.light-glass .health-monitor-card,
 body.liquid-glass-v3.light-glass .wide-progress-card,
 body.liquid-glass-v3.light-glass .accordion-card,
 body.liquid-glass-v3.light-glass .quickstart-bar,
-body.liquid-glass-v3.light-glass .inbox-card {
-  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08), var(--liquid-specular-inset);
+body.liquid-glass-v3.light-glass .inbox-card,
+body.liquid-glass-v3.light-glass .inspector-row,
+body.liquid-glass-v3.light-glass .inspector-detail-card {
+  box-shadow: var(--liquid-card-inset), 0 10px 26px rgba(15, 23, 42, 0.08);
 }
 
 body.liquid-glass-v3 .modal-panel,
 body.liquid-glass-v3 .ai-command-bar,
 body.liquid-glass-v3 .ai-cmd-drawer {
-  background: var(--liquid-glass-surface);
-  backdrop-filter: blur(28px) saturate(170%);
-  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  background: var(--liquid-glass-modal);
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
   border: 1px solid var(--liquid-specular-border);
-  box-shadow: var(--liquid-elevation), var(--liquid-specular-inset);
+  box-shadow: var(--liquid-specular-inset), var(--liquid-elevation);
 }
 
-/* Subtle Diagonal Glass Specular Sheen Layer (Clipped strictly to card's own radius) */
+/* Subtle Diagonal Glass Specular Sheen Sweep */
 body.liquid-glass-v3 .kpi-tile::after,
 body.liquid-glass-v3 .health-monitor-card::after,
 body.liquid-glass-v3 .wide-progress-card::after,
 body.liquid-glass-v3 .plan-card::after,
 body.liquid-glass-v3 .lead-card::after,
-body.liquid-glass-v3 .crm-row-card::after {
+body.liquid-glass-v3 .crm-row-card::after,
+body.liquid-glass-v3 .inspector-row::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -3042,8 +3081,8 @@ body.liquid-glass-v3 .crm-row-card::after {
   background: linear-gradient(
     118deg,
     transparent 24%,
-    rgba(255, 255, 255, 0.14) 48%,
-    rgba(255, 255, 255, 0.03) 56%,
+    rgba(255, 255, 255, 0.16) 48%,
+    rgba(255, 255, 255, 0.04) 56%,
     transparent 74%
   );
   background-size: 240% 100%;
@@ -3052,7 +3091,7 @@ body.liquid-glass-v3 .crm-row-card::after {
   transition: opacity 260ms ease, background-position 540ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* TACTILE SPRING HOVER POP-UP & 3D LIFT ON EVERY INTERACTIVE ELEMENT */
+/* TACTILE SPRING HOVER POP-UP & 3D LIFT ON EVERY INTERACTIVE CARD & CONTROL */
 @media (hover: hover) {
   body.liquid-glass-v3 .kpi-tile:hover,
   body.liquid-glass-v3 .health-monitor-card:hover,
@@ -3063,15 +3102,16 @@ body.liquid-glass-v3 .crm-row-card::after {
   body.liquid-glass-v3 .inbox-card:hover,
   body.liquid-glass-v3 .card:hover,
   body.liquid-glass-v3 .quickstart-bar:hover,
-  body.liquid-glass-v3 .accordion-card:hover {
+  body.liquid-glass-v3 .accordion-card:hover,
+  body.liquid-glass-v3 .inspector-row:hover {
     transform: translate3d(0, -6px, 0) scale(1.018);
     z-index: 10;
     background: var(--liquid-glass-card-hover);
-    border-color: var(--liquid-hover-border);
+    border-color: var(--liquid-hover-accent-border);
     box-shadow:
-      0 22px 48px rgba(0, 0, 0, 0.55),
+      0 22px 48px rgba(0, 0, 0, 0.48),
       0 0 24px var(--liquid-hover-glow),
-      inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      inset 0 1px 1px rgba(255, 255, 255, 0.36);
   }
 
   body.liquid-glass-v3.light-glass .kpi-tile:hover,
@@ -3081,11 +3121,12 @@ body.liquid-glass-v3 .crm-row-card::after {
   body.liquid-glass-v3.light-glass .lead-card:hover,
   body.liquid-glass-v3.light-glass .crm-row-card:hover,
   body.liquid-glass-v3.light-glass .inbox-card:hover,
-  body.liquid-glass-v3.light-glass .card:hover {
+  body.liquid-glass-v3.light-glass .card:hover,
+  body.liquid-glass-v3.light-glass .inspector-row:hover {
     box-shadow:
       0 20px 44px rgba(15, 23, 42, 0.16),
       0 0 22px var(--liquid-hover-glow),
-      inset 0 1px 0 rgba(255, 255, 255, 0.98);
+      inset 0 1px 1px rgba(255, 255, 255, 0.96);
   }
 
   body.liquid-glass-v3 .kpi-tile:hover::after,
@@ -3093,17 +3134,17 @@ body.liquid-glass-v3 .crm-row-card::after {
   body.liquid-glass-v3 .wide-progress-card:hover::after,
   body.liquid-glass-v3 .plan-card:hover::after,
   body.liquid-glass-v3 .lead-card:hover::after,
-  body.liquid-glass-v3 .crm-row-card:hover::after {
+  body.liquid-glass-v3 .crm-row-card:hover::after,
+  body.liquid-glass-v3 .inspector-row:hover::after {
     opacity: 1;
     background-position: -40% 0;
   }
 
-  /* Tactile Lift on Sidebar Nav Pills, Filter Pills, Quick-Start Steps & Buttons */
   body.liquid-glass-v3 .sidebar-nav-item:hover {
     transform: translate3d(4px, -2px, 0) scale(1.018);
     z-index: 6;
-    border-color: var(--liquid-hover-border);
-    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.36), 0 0 16px var(--liquid-hover-glow);
+    border-color: var(--liquid-hover-accent-border);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.30), 0 0 16px var(--liquid-hover-glow);
   }
 
   body.liquid-glass-v3 .market-pill:hover,
@@ -3114,8 +3155,8 @@ body.liquid-glass-v3 .crm-row-card::after {
   body.liquid-glass-v3 .mode-pill:hover {
     transform: translate3d(0, -3px, 0) scale(1.018);
     z-index: 6;
-    border-color: var(--liquid-hover-border);
-    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.34), 0 0 18px var(--liquid-hover-glow);
+    border-color: var(--liquid-hover-accent-border);
+    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.28), 0 0 18px var(--liquid-hover-glow);
   }
 
   body.liquid-glass-v3 .split-bar-row:hover {
@@ -3154,15 +3195,15 @@ body.liquid-glass-v3 .split-bar-row {
   flex-shrink: 0;
   border-radius: 15px;
   padding: 5px;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.12) 0%, rgba(14, 19, 28, 0.56) 100%);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.12) 0%, rgba(15, 22, 34, 0.34) 100%);
   border: 1px solid var(--liquid-specular-border);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38), 0 0 18px var(--liquid-hover-glow), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32), 0 0 18px var(--liquid-hover-glow), var(--liquid-card-inset);
   transition: transform var(--liquid-spring), box-shadow 260ms ease, border-color 260ms ease;
 }
 
 body.light-glass .studio-emblem-badge {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(226, 236, 248, 0.78) 100%);
-  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.42) 100%);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.10), inset 0 1px 1px rgba(255, 255, 255, 0.92);
 }
 
 .studio-emblem-badge.is-sm { border-radius: 12px; padding: 4px; }
@@ -3170,15 +3211,15 @@ body.light-glass .studio-emblem-badge {
 
 .studio-emblem-svg {
   display: block;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.32));
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.28));
 }
 
 @media (hover: hover) {
   .studio-head-cluster:hover .studio-emblem-badge,
   .empty-state-box:hover .studio-emblem-badge {
     transform: translate3d(0, -3px, 0) scale(1.06);
-    border-color: var(--liquid-hover-border);
-    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.44), 0 0 24px var(--liquid-hover-glow), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    border-color: var(--liquid-hover-accent-border);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38), 0 0 24px var(--liquid-hover-glow), var(--liquid-card-inset);
   }
 }
 
@@ -3190,19 +3231,19 @@ body.liquid-glass-v3 .glass-chart-tooltip {
   white-space: normal;
   padding: 10px 14px;
   border-radius: 13px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.11) 0%, rgba(11, 16, 26, 0.88) 100%);
-  backdrop-filter: blur(22px) saturate(165%);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
-  border: 1px solid var(--liquid-hover-border);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.56), 0 0 22px var(--liquid-hover-glow), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(11, 16, 26, 0.84) 100%);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--liquid-hover-accent-border);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48), 0 0 22px var(--liquid-hover-glow), inset 0 1px 1px rgba(255, 255, 255, 0.28);
   will-change: transform;
 }
 
 body.liquid-glass-v3.light-glass .glass-chart-tooltip {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(241, 246, 252, 0.92) 100%);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(241, 246, 252, 0.86) 100%);
   color: #0F172A;
-  border-color: var(--liquid-hover-border);
-  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  border-color: var(--liquid-hover-accent-border);
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.96);
 }
 
 .glass-tip-head {
@@ -3218,6 +3259,223 @@ body.liquid-glass-v3.light-glass .glass-chart-tooltip {
   color: var(--text-primary);
 }
 
+/* ============================================================================
+   PART 3: "SENT EMAILS & SAMPLES" SPLIT LIQUID-GLASS INSPECTOR LAYOUT
+   ============================================================================ */
+.inspector-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.inspector-filter-bar .glass-search-wrap {
+  flex: 1 1 240px;
+  max-width: 380px;
+}
+
+.inspector-select {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--liquid-card-border);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.inspector-split {
+  display: grid;
+  grid-template-columns: minmax(0, 4.6fr) minmax(0, 7.4fr);
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
+}
+
+.inspector-list-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.inspector-list-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inspector-row {
+  width: 100%;
+  text-align: left;
+  padding: 14px 16px;
+  border-radius: 15px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--text-primary);
+}
+
+.inspector-row.is-selected {
+  border-color: var(--liquid-hover-accent-border);
+  background: var(--liquid-glass-card-hover);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.36), 0 0 22px var(--liquid-hover-glow), var(--liquid-card-inset);
+}
+
+.inspector-row-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inspector-row-brand {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.inspector-row-email {
+  font-size: 12px;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+.inspector-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.inspector-detail-pane {
+  min-width: 0;
+}
+
+.inspector-detail-card {
+  padding: 20px 22px;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.inspector-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+}
+
+body.light-glass .inspector-meta-grid {
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.inspector-meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.inspector-meta-key {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.inspector-meta-val {
+  color: var(--text-primary);
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.inspector-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inspector-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inspector-reader-box {
+  padding: 14px 16px;
+  border-radius: 13px;
+  background: rgba(8, 13, 22, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.62;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+body.light-glass .inspector-reader-box {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #0F172A;
+}
+
+.inspector-subject-line {
+  padding: 10px 14px;
+  border-radius: 11px;
+  background: var(--glass-accent-soft);
+  border: 1px solid var(--glass-accent-border);
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--text-primary);
+}
+
+.inspector-sample-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.inspector-sample-block {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+body.light-glass .inspector-sample-block {
+  background: rgba(255, 255, 255, 0.56);
+}
+
+.inspector-sample-block.is-full {
+  grid-column: 1 / -1;
+}
+
+.btn-close-inspector-mobile {
+  display: none;
+}
+
 /* Crisp AAA >=7:1 Contrast Polish for Light Liquid Glass (Night mode OFF) */
 body.liquid-glass-v3.light-glass .sidebar-nav-item,
 body.liquid-glass-v3.light-glass .market-pill,
@@ -3227,7 +3485,23 @@ body.liquid-glass-v3.light-glass .night-mode-label,
 body.liquid-glass-v3.light-glass .sidebar-section-label,
 body.liquid-glass-v3.light-glass .brand-subtitle,
 body.liquid-glass-v3.light-glass .btn-outline,
-body.liquid-glass-v3.light-glass .btn-ghost {
+body.liquid-glass-v3.light-glass .btn-ghost,
+body.liquid-glass-v3.light-glass .inspector-select,
+body.liquid-glass-v3.light-glass .muted {
+  color: #0F172A;
+  transition: transform var(--liquid-spring), box-shadow 220ms ease, border-color 180ms ease, background 150ms ease, color 80ms ease;
+}
+
+body.liquid-glass-v3.light-glass .glass-filter-pill,
+body.liquid-glass-v3.light-glass .btn-outline,
+body.liquid-glass-v3.light-glass .inspector-select,
+body.liquid-glass-v3.light-glass .accent-chip {
+  background: rgba(255, 255, 255, 0.56);
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+body.liquid-glass-v3.light-glass .sidebar-nav-item .nav-ico {
+  opacity: 0.92;
   color: #1E293B;
 }
 
@@ -3236,18 +3510,81 @@ body.liquid-glass-v3.light-glass .market-pill.is-active,
 body.liquid-glass-v3.light-glass .accent-chip.is-active,
 body.liquid-glass-v3.light-glass .glass-filter-pill.is-active {
   color: #0F172A;
-  background: rgba(15, 23, 42, 0.085);
+  background: rgba(255, 255, 255, 0.82);
   border-color: var(--glass-accent-border);
   font-weight: 600;
 }
 
 body.liquid-glass-v3.light-glass .hot-lead-banner strong,
-body.liquid-glass-v3.light-glass .hot-lead-banner .card-header strong {
+body.liquid-glass-v3.light-glass .hot-lead-banner .card-header strong,
+body.liquid-glass-v3.light-glass .glass-page-title,
+body.liquid-glass-v3.light-glass .brand-title,
+body.liquid-glass-v3.light-glass .inspector-row-brand {
   color: #0F172A !important;
 }
 
 body.liquid-glass-v3.light-glass .badge {
-  color: #1E293B;
+  color: #0F172A;
+}
+
+/* 8-Item Responsive Mobile Bottom Navigation (Includes Sent Emails & Samples) */
+@media (max-width: 1023px) {
+  body.liquid-glass-v3 .mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    padding: 4px 2px;
+  }
+
+  body.liquid-glass-v3 .mob-nav-btn {
+    padding: 4px 1px;
+    gap: 2px;
+  }
+
+  body.liquid-glass-v3 .mob-label {
+    font-size: 9px;
+    letter-spacing: -0.01em;
+  }
+
+  .inspector-split {
+    grid-template-columns: 1fr;
+  }
+
+  .inspector-detail-pane {
+    display: none;
+  }
+
+  .inspector-detail-pane.is-mobile-open {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 220;
+    overflow-y: auto;
+    border-radius: 0;
+    background: rgba(6, 10, 18, 0.92);
+    backdrop-filter: blur(28px) saturate(165%);
+    -webkit-backdrop-filter: blur(28px) saturate(165%);
+    padding: 12px 12px 92px;
+  }
+
+  body.liquid-glass-v3 .inspector-detail-pane.is-mobile-open .inspector-detail-card {
+    background: linear-gradient(150deg, rgba(16, 23, 37, 0.96) 0%, rgba(10, 15, 24, 0.98) 100%);
+    border-color: var(--liquid-specular-border);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.68), var(--liquid-card-inset);
+  }
+
+  body.liquid-glass-v3.light-glass .inspector-detail-pane.is-mobile-open {
+    background: rgba(226, 236, 248, 0.95);
+  }
+
+  body.liquid-glass-v3.light-glass .inspector-detail-pane.is-mobile-open .inspector-detail-card {
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.98) 0%, rgba(244, 248, 253, 0.97) 100%);
+    border-color: rgba(15, 23, 42, 0.14);
+    box-shadow: 0 22px 54px rgba(15, 23, 42, 0.18);
+  }
+
+  .inspector-detail-pane.is-mobile-open .btn-close-inspector-mobile {
+    display: inline-flex;
+  }
 }
 
 @media (max-width: 720px) {
@@ -3263,10 +3600,13 @@ body.liquid-glass-v3.light-glass .badge {
     line-height: 1.35;
     text-align: left;
   }
+  .inspector-meta-grid,
+  .inspector-sample-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dusk-stars,
   body.liquid-glass-v3 .tab-stage.is-tab-entering {
     animation: none !important;
   }
@@ -3275,10 +3615,12 @@ body.liquid-glass-v3.light-glass .badge {
   body.liquid-glass-v3 .lead-card:hover,
   body.liquid-glass-v3 .plan-card:hover,
   body.liquid-glass-v3 .health-monitor-card:hover,
-  body.liquid-glass-v3 .sidebar-nav-item:hover {
+  body.liquid-glass-v3 .sidebar-nav-item:hover,
+  body.liquid-glass-v3 .inspector-row:hover {
     transform: none !important;
   }
 }
+
 
 
 
@@ -3452,6 +3794,13 @@ body.liquid-glass-v3.light-glass .badge {
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="7" rx="1"/><rect x="12" y="7" width="3" height="11" rx="1"/><rect x="17" y="4" width="3" height="14" rx="1"/></svg>
           </span>
           <span class="nav-lbl">Revenue &amp; Usage</span>
+        </button>
+
+        <button type="button" class="sidebar-nav-item" data-tab="outreach-inspector" id="nav-desktop-outreach-inspector">
+          <span class="nav-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/></svg>
+          </span>
+          <span class="nav-lbl">Sent Emails &amp; Samples</span>
         </button>
 
         <button type="button" class="sidebar-nav-item" data-tab="manual" id="nav-desktop-manual">
@@ -3636,33 +3985,37 @@ body.liquid-glass-v3.light-glass .badge {
 
     <!-- Compact Mobile Bottom Navigation (< 768px · >=44px tap targets) -->
     <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
-      <button type="button" class="mob-nav-btn is-active" data-tab="analytics" id="nav-mob-analytics">
+      <button type="button" class="mob-nav-btn is-active" data-tab="analytics" id="nav-mob-analytics" aria-label="Overview">
         <span class="mob-num" aria-hidden="true">01</span>
-        <span class="mob-label">Overview</span>
+        <span class="mob-label">Home</span>
       </button>
-      <button type="button" class="mob-nav-btn" data-tab="revenue" id="nav-mob-revenue">
+      <button type="button" class="mob-nav-btn" data-tab="revenue" id="nav-mob-revenue" aria-label="Revenue and Usage">
         <span class="mob-num" aria-hidden="true">02</span>
-        <span class="mob-label">Revenue</span>
+        <span class="mob-label">Rev</span>
       </button>
-      <button type="button" class="mob-nav-btn" data-tab="manual" id="nav-mob-manual">
+      <button type="button" class="mob-nav-btn" data-tab="outreach-inspector" id="nav-mob-outreach-inspector" aria-label="Sent Emails and Samples">
         <span class="mob-num" aria-hidden="true">03</span>
+        <span class="mob-label">Sent</span>
+      </button>
+      <button type="button" class="mob-nav-btn" data-tab="manual" id="nav-mob-manual" aria-label="Manual and AI Reply">
+        <span class="mob-num" aria-hidden="true">04</span>
         <span class="mob-label">Reply</span>
       </button>
-      <button type="button" class="mob-nav-btn" data-tab="global" id="nav-mob-global">
-        <span class="mob-num" aria-hidden="true">04</span>
+      <button type="button" class="mob-nav-btn" data-tab="global" id="nav-mob-global" aria-label="Agents and Multi-Hunt">
+        <span class="mob-num" aria-hidden="true">05</span>
         <span class="mob-label">Agents</span>
       </button>
-      <button type="button" class="mob-nav-btn" data-tab="api" id="nav-mob-api">
-        <span class="mob-num" aria-hidden="true">05</span>
+      <button type="button" class="mob-nav-btn" data-tab="api" id="nav-mob-api" aria-label="API and Cashfree">
+        <span class="mob-num" aria-hidden="true">06</span>
         <span class="mob-label">API</span>
       </button>
-      <button type="button" class="mob-nav-btn" data-tab="crm" id="nav-mob-crm">
-        <span class="mob-num" aria-hidden="true">06</span>
+      <button type="button" class="mob-nav-btn" data-tab="crm" id="nav-mob-crm" aria-label="CRM and Plans">
+        <span class="mob-num" aria-hidden="true">07</span>
         <span class="mob-label">CRM</span>
       </button>
-      <button type="button" class="mob-nav-btn" data-tab="app" id="nav-mob-app">
-        <span class="mob-num" aria-hidden="true">07</span>
-        <span class="mob-label">Settings</span>
+      <button type="button" class="mob-nav-btn" data-tab="app" id="nav-mob-app" aria-label="Settings">
+        <span class="mob-num" aria-hidden="true">08</span>
+        <span class="mob-label">Set</span>
       </button>
     </nav>
   </div>
@@ -4250,7 +4603,10 @@ async function apiFetch(path, { method = 'GET', body = null, timeoutMs = 12000, 
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const headers = { 'Content-Type': 'application/json', ...(extraHeaders || {}) };
+  const headers = { ...(extraHeaders || {}) };
+  if (body !== null && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
   if (includeGeminiKey) {
     const key = safeStorageGet(STORAGE_KEY_GEMINI, '');
     if (key) headers['X-Gemini-Key'] = key;
@@ -4327,6 +4683,39 @@ function createLocalSeedState() {
       { id: 'inbox-6', label: 'Inbox #6', email: 'scale@contentstudio-global.com', provider: 'Custom SMTP (IPv4 Port 465)', transport: 'smtp_ipv4', dailyCap: 15, sentToday: 0, health: 95, consecutiveFailures: 0, status: 'STANDBY QUEUE', cooldownUntil: null, lastError: '' }
     ],
     emailOutboxQueue: [],
+    outreachLogs: [
+      {
+        id: 'out-demo-101',
+        sentAt: new Date(Date.now() - 22 * 60 * 1000).toISOString(),
+        leadId: 'lead-101',
+        brandName: 'Kora Loom Jaipur',
+        recipientEmail: 'founder@koraloom.in',
+        handle: '@koraloom.jaipur',
+        niche: 'Handloom Ethnic Wear',
+        market: 'IN',
+        channel: 'Apps Script Relay',
+        sentFromInbox: 'outreach1@contentstudio.in',
+        status: 'REPLIED',
+        emailSubject: 'Free 2-Page Sales Sample for Kora Loom Jaipur — Fix Silent Instagram DMs',
+        emailBody: 'Namaste Kora Loom Jaipur team,\n\nI audited your ethnic wear catalog and prepared a FREE 2-Page Custom Sales Preview PDF with a CRO product description, 2 viral Hinglish Reels hooks, and a WhatsApp price-objection closing script.\n\nReply "YES" to unlock the full 24-hour AI Sales-Booster pack.\n\n— Content Studio',
+        sampleType: '2-Page Custom Preview PDF',
+        painPointBrief: {
+          diagnosis: 'Strong handloom Reels views, but 60%+ DM price inquiries drop off without structured Hinglish closing scripts.',
+          gaps: ['Fabric-only product descriptions without emotional festive hooks', 'No structured 3-step WhatsApp price follow-up'],
+          quickWin: 'Deploy 3-second Reels scroll-stopper + instant UPI closing script.'
+        },
+        sampleContent: {
+          productDescriptions: ['Handwoven Chanderi Silk Saree — Breathable festive drape with hand-loomed zari border, shipped in 48h with prepaid UPI dispatch priority.'],
+          captionsAndHooks: ['Hook: "₹2,000 wali saree bhi ₹12,000 jaisi lag sakti hai — bas weave aur drape check karo!"'],
+          whatsappScript: 'Price? Ji ma’am! Pure handloom piece ₹2,499 hai — aaj UPI book karne par FREE express shipping + tassel finishing included hai.',
+          hashtags: '#HandloomIndia #JaipurSarees #EthnicWearIndia #D2CIndia',
+          plainText: 'Sample Product Copy + Viral Hinglish Hook + WhatsApp Price Closer for Kora Loom Jaipur.'
+        },
+        samplePdfUrl: '/api/outreach-inspector/out-demo-101/sample.pdf',
+        attachedFilename: 'kora-loom-jaipur-2page-sales-preview.pdf',
+        isDemo: true
+      }
+    ],
     autoPilot: {
       enabled: false,
       autoHuntEnabled: true,
@@ -4594,6 +4983,11 @@ function localLoadDemoData(state) {
   for (const dr of fresh.reviews) {
     if (!existingRevs.has(dr.id)) state.reviews.push(dr);
   }
+  if (!Array.isArray(state.outreachLogs)) state.outreachLogs = [];
+  const existingOut = new Set(state.outreachLogs.map((o) => o.id));
+  for (const dl of fresh.outreachLogs || []) {
+    if (!existingOut.has(dl.id)) state.outreachLogs.push(dl);
+  }
   if (!Array.isArray(state.analyticsSeries) || state.analyticsSeries.length === 0) {
     state.analyticsSeries = fresh.analyticsSeries;
   }
@@ -4614,6 +5008,7 @@ function localClearDemoData(state) {
   state.leads = (state.leads || []).filter((l) => !isDemoItem(l) && !/^lead-10[1-5]$/.test(l.id));
   state.crmClients = (state.crmClients || []).filter((c) => !isDemoItem(c));
   state.reviews = (state.reviews || []).filter((r) => !isDemoItem(r));
+  state.outreachLogs = (state.outreachLogs || []).filter((o) => !isDemoItem(o));
   state.analyticsSeries = (state.analyticsSeries || []).filter((p) => !isDemoItem(p));
 
   let firstActive = false;
@@ -5140,102 +5535,103 @@ function renderStudioEmblem(kind = 'analytics', size = 'md') {
 
 
 /* ============================================================================
-   Content Studio — Autonomous 3D Liquid-Flow & Bokeh Particle Engine
+   Content Studio — Interaction-Driven 3D Liquid-Flow & Bokeh Engine (Zero Autoplay)
    - 100% self-generated in code (zero external images, videos, or CDN scripts)
-   - Real 3D perspective projection for flowing liquid-metal/glass ribbons,
-     luminous 3D bokeh particles, and reflective lake horizon shimmer
-   - Smooth live RGB palette interpolation across Amber, Obsidian, Graphite,
-     Aurora, and Night Mode ON/OFF (Light Glass)
-   - Mobile-scaled & prefers-reduced-motion aware for silky 60fps performance
+   - STRICTLY INTERACTION-DRIVEN: Zero time-incrementing autoplay loops.
+     Motion responds ONLY to real pointer movement, card hover, scroll/wheel,
+     touch swipe, resize, or theme changes via damped linear interpolation (lerp 0.10).
+   - AUTO-PAUSE ON IDLE (0% idle CPU/GPU): requestAnimationFrame stops completely
+     as soon as all axes settle within < 0.001 of their target.
+   - Mobile-scaled & prefers-reduced-motion aware for 60fps performance.
    ============================================================================ */
 
 const LIQUID_PALETTES = {
   amber: {
     dark: {
-      ribbonA: [30, 58, 108],     // Obsidian Indigo
-      ribbonB: [236, 208, 111],   // Liquid Champagne-Gold
-      ribbonC: [26, 102, 118],    // Deep Dusk Teal
-      specular: [255, 238, 174],  // Gold Specular Rim
-      bokehA: [245, 208, 97],     // Warm Champagne Bokeh
-      bokehB: [94, 176, 214],     // Lake Mist Blue Bokeh
+      ribbonA: [34, 68, 128],     // Obsidian Indigo
+      ribbonB: [242, 212, 114],   // Liquid Champagne-Gold
+      ribbonC: [28, 118, 134],    // Deep Dusk Teal
+      specular: [255, 240, 184],
+      bokehA: [245, 208, 97],
+      bokehB: [106, 190, 228],
       shimmer: [245, 210, 104],
       alphaScale: 1
     },
     light: {
-      ribbonA: [125, 168, 224],
-      ribbonB: [212, 166, 72],
-      ribbonC: [98, 166, 182],
-      specular: [255, 250, 235],
+      ribbonA: [118, 166, 228],
+      ribbonB: [212, 164, 64],
+      ribbonC: [86, 162, 180],
+      specular: [255, 252, 240],
       bokehA: [194, 138, 36],
-      bokehB: [96, 152, 220],
+      bokehB: [88, 148, 224],
       shimmer: [212, 168, 76],
-      alphaScale: 0.56
+      alphaScale: 0.68
     }
   },
   obsidian: {
     dark: {
-      ribbonA: [24, 48, 112],     // Midnight Cobalt
+      ribbonA: [28, 56, 128],     // Midnight Cobalt
       ribbonB: [96, 165, 250],    // Electric Sapphire
       ribbonC: [79, 70, 229],     // Deep Indigo Prism
-      specular: [191, 219, 254],
+      specular: [198, 224, 255],
       bokehA: [96, 165, 250],
       bokehB: [129, 140, 248],
       shimmer: [125, 190, 255],
       alphaScale: 1
     },
     light: {
-      ribbonA: [110, 158, 238],
+      ribbonA: [106, 156, 238],
       ribbonB: [59, 130, 246],
       ribbonC: [129, 140, 248],
       specular: [240, 248, 255],
       bokehA: [37, 99, 235],
       bokehB: [99, 102, 241],
       shimmer: [96, 165, 250],
-      alphaScale: 0.54
+      alphaScale: 0.64
     }
   },
   graphite: {
     dark: {
-      ribbonA: [54, 62, 78],      // Smoked Titanium
-      ribbonB: [228, 228, 234],   // Liquid Platinum
-      ribbonC: [100, 116, 139],   // Slate Mist
+      ribbonA: [62, 72, 92],      // Smoked Titanium
+      ribbonB: [228, 228, 236],   // Liquid Platinum
+      ribbonC: [108, 124, 148],   // Cool Slate
       specular: [255, 255, 255],
       bokehA: [228, 228, 234],
       bokehB: [148, 163, 184],
       shimmer: [226, 232, 240],
-      alphaScale: 0.94
+      alphaScale: 0.96
     },
     light: {
       ribbonA: [148, 163, 184],
-      ribbonB: [100, 116, 139],
-      ribbonC: [186, 198, 214],
+      ribbonB: [92, 108, 132],
+      ribbonC: [182, 196, 214],
       specular: [255, 255, 255],
       bokehA: [71, 85, 105],
       bokehB: [148, 163, 184],
       shimmer: [148, 163, 184],
-      alphaScale: 0.52
+      alphaScale: 0.62
     }
   },
   aurora: {
     dark: {
-      ribbonA: [14, 72, 76],      // Abyssal Teal
+      ribbonA: [16, 84, 90],      // Abyssal Teal
       ribbonB: [45, 212, 191],    // Luminous Aurora Mint
-      ribbonC: [16, 142, 114],    // Deep Emerald Lake
-      specular: [167, 243, 208],
+      ribbonC: [16, 152, 120],    // Deep Emerald Lake
+      specular: [176, 246, 214],
       bokehA: [45, 212, 191],
       bokehB: [52, 211, 153],
       shimmer: [94, 234, 212],
       alphaScale: 1
     },
     light: {
-      ribbonA: [94, 192, 188],
+      ribbonA: [88, 190, 188],
       ribbonB: [15, 148, 136],
-      ribbonC: [52, 186, 152],
+      ribbonC: [48, 184, 150],
       specular: [236, 253, 245],
       bokehA: [13, 148, 136],
       bokehB: [16, 185, 129],
       shimmer: [45, 212, 191],
-      alphaScale: 0.54
+      alphaScale: 0.64
     }
   }
 };
@@ -5263,9 +5659,13 @@ function lerpChannel(cur, tgt, rate) {
 }
 
 function lerpRgb(curArr, tgtArr, rate) {
-  curArr[0] = lerpChannel(curArr[0], tgtArr[0], rate);
-  curArr[1] = lerpChannel(curArr[1], tgtArr[1], rate);
-  curArr[2] = lerpChannel(curArr[2], tgtArr[2], rate);
+  let maxDelta = 0;
+  for (let i = 0; i < 3; i += 1) {
+    const next = lerpChannel(curArr[i], tgtArr[i], rate);
+    maxDelta = Math.max(maxDelta, Math.abs(tgtArr[i] - next));
+    curArr[i] = next;
+  }
+  return maxDelta;
 }
 
 function rgbaStr(rgb, a) {
@@ -5278,10 +5678,12 @@ function setLiquid3DTheme(accent = 'amber', isNight = true) {
   if (!liquidEngineState) return;
   liquidEngineState.targetPalette = getPaletteTarget(accent, isNight);
   liquidEngineState.isNight = Boolean(isNight);
-  if (liquidEngineState.reducedMotion && typeof liquidEngineState.renderSingleFrame === 'function') {
+  if (liquidEngineState.reducedMotion) {
     liquidEngineState.curPalette = clonePalette(liquidEngineState.targetPalette);
-    liquidEngineState.renderSingleFrame(0);
+    liquidEngineState.renderSingleFrame();
+    return;
   }
+  liquidEngineState.wake();
 }
 
 function initLiquid3DBackground({ accent = 'amber', isNight = true } = {}) {
@@ -5294,6 +5696,12 @@ function initLiquid3DBackground({ accent = 'amber', isNight = true } = {}) {
   const reducedMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const finePointer = Boolean(window.matchMedia && window.matchMedia('(pointer: fine)').matches);
   const mountainLayer = document.getElementById('dusk-mountain-panorama');
+  const orb1 = document.querySelector('#glass-backdrop .orb-1');
+  const orb2 = document.querySelector('#glass-backdrop .orb-2');
+  const orb3 = document.querySelector('#glass-backdrop .orb-3');
+
+  const IDLE_EPSILON = 0.001;
+  const LERP_FACTOR = 0.10; // Damped smooth interpolation (0.08–0.12)
 
   const state = {
     canvas,
@@ -5306,33 +5714,49 @@ function initLiquid3DBackground({ accent = 'amber', isNight = true } = {}) {
     isNight: Boolean(isNight),
     curPalette: clonePalette(getPaletteTarget(accent, isNight)),
     targetPalette: getPaletteTarget(accent, isNight),
-    mouseNx: 0,
-    mouseNy: 0,
-    smoothMx: 0,
-    smoothMy: 0,
-    scrollNorm: 0,
+
+    // Strictly interaction-driven coordinates (zero time-based drift!)
+    targetX: 0,
+    currentX: 0,
+    targetY: 0,
+    currentY: 0,
+    targetScroll: 0,
+    currentScroll: 0,
+    targetPhase: 0,
+    currentPhase: 0,
+    targetHoverBoost: 0,
+    currentHoverBoost: 0,
+    lastPointerClientX: null,
+    lastPointerClientY: null,
+    lastScrollY: window.scrollY || 0,
+
     particles: [],
     rafId: 0,
     running: false,
-    t: 0,
+    frameCount: 0,
     lastTs: 0,
-    renderSingleFrame: null
+    renderSingleFrame: null,
+    wake: null
   };
 
+  // Deterministic pseudo-random bokeh layout so initial load is serene, balanced & never jitters
   function seedParticles() {
-    const count = state.isMobile ? 22 : 52;
+    const count = state.isMobile ? 20 : 48;
     const list = [];
     for (let i = 0; i < count; i += 1) {
-      const depth = 0.18 + Math.random() * 0.92; // 0.18 (far) .. 1.1 (near)
+      const s1 = Math.sin((i + 1) * 12.9898) * 43758.5453;
+      const r1 = s1 - Math.floor(s1);
+      const s2 = Math.sin((i + 1) * 78.233) * 24634.6345;
+      const r2 = s2 - Math.floor(s2);
+      const s3 = Math.sin((i + 1) * 39.425) * 19384.1234;
+      const r3 = s3 - Math.floor(s3);
+      const depth = 0.22 + r3 * 0.88; // 0.22 (far) .. 1.10 (near)
       list.push({
-        x: (Math.random() - 0.5) * 1.9,
-        y: (Math.random() - 0.5) * 1.4,
+        baseX: (r1 - 0.5) * 1.92,
+        baseY: (r2 - 0.5) * 1.45,
         z: depth,
-        vx: (Math.random() - 0.5) * 0.00028,
-        vy: -(0.00018 + Math.random() * 0.00038) * depth,
-        vz: (Math.random() - 0.5) * 0.00015,
-        size: (1.6 + Math.random() * 4.4) * (state.isMobile ? 0.85 : 1),
-        phase: Math.random() * Math.PI * 2,
+        size: (1.8 + r3 * 4.6) * (state.isMobile ? 0.84 : 1),
+        phase: (r1 + r2) * Math.PI * 2,
         warm: i % 3 !== 0
       });
     }
@@ -5359,19 +5783,17 @@ function initLiquid3DBackground({ accent = 'amber', isNight = true } = {}) {
       state.isMobile = mobileNow;
       seedParticles();
     }
-    if (state.reducedMotion) {
-      renderFrame(0);
-    }
+    renderFrame();
   }
 
   /**
-   * Project 3D coordinates (nx in [-1.4, 1.4], ny in [-1, 1], z in [0.6, 3.0])
-   * into screen coordinates with gentle camera sway & mouse depth tilt.
+   * 3D Perspective projection responding strictly to damped pointer (currentX, currentY)
+   * and scroll depth (currentScroll).
    */
   function project3D(nx, ny, nz) {
     const fov = 1.68;
-    const camX = state.smoothMx * 0.14;
-    const camY = state.smoothMy * 0.09 + state.scrollNorm * 0.12;
+    const camX = state.currentX * 0.18;
+    const camY = state.currentY * 0.12 + state.currentScroll * 0.22;
     const depth = Math.max(0.45, nz);
     const scale = fov / depth;
     return {
@@ -5381,19 +5803,21 @@ function initLiquid3DBackground({ accent = 'amber', isNight = true } = {}) {
     };
   }
 
-  function drawLiquidRibbon(time, config, colorRgb, specRgb, alphaScale) {
-    const segments = state.isMobile ? 24 : 44;
+  function drawLiquidRibbon(phase, config, colorRgb, specRgb, alphaScale) {
+    const segments = state.isMobile ? 22 : 42;
     const topPts = [];
     const botPts = [];
+    const hoverAmpBoost = 1 + state.currentHoverBoost * 0.16;
+    const bendBias = state.currentX * 0.18 + state.currentScroll * 0.45;
 
     for (let i = 0; i <= segments; i += 1) {
       const u = i / segments;
       const nx = (u - 0.5) * 2.85;
-      const zCenter = config.baseZ + Math.sin(u * Math.PI * 2.0 + time * config.speed + config.phase) * 0.28;
-      const wave1 = Math.sin(nx * config.freq + time * config.speed + config.phase) * config.amp;
-      const wave2 = Math.cos(nx * (config.freq * 0.58) - time * (config.speed * 0.72) + config.phase * 1.4) * (config.amp * 0.55);
+      const zCenter = config.baseZ + Math.sin(u * Math.PI * 2.0 + phase * config.speed + config.phase) * 0.26;
+      const wave1 = Math.sin(nx * config.freq + phase * config.speed + config.phase + bendBias) * config.amp * hoverAmpBoost;
+      const wave2 = Math.cos(nx * (config.freq * 0.62) - phase * (config.speed * 0.72) + config.phase * 1.35 + state.currentY * 0.28) * (config.amp * 0.52);
       const nyCenter = config.baseY + wave1 + wave2;
-      const thickness = config.thickness * (0.72 + 0.35 * Math.sin(u * Math.PI * 3 + time * 0.8 + config.phase));
+      const thickness = config.thickness * (0.76 + 0.28 * Math.sin(u * Math.PI * 2.6 + phase * 0.55 + config.phase));
 
       const pTop = project3D(nx, nyCenter - thickness, zCenter - 0.08);
       const pBot = project3D(nx, nyCenter + thickness, zCenter + 0.12);
@@ -5401,7 +5825,6 @@ function initLiquid3DBackground({ accent = 'amber', isNight = true } = {}) {
       botPts.push(pBot);
     }
 
-    // Translucent volumetric liquid ribbon body
     ctx.beginPath();
     ctx.moveTo(topPts[0].x, topPts[0].y);
     for (let i = 1; i < topPts.length; i += 1) {
@@ -5409,8 +5832,7 @@ function initLiquid3DBackground({ accent = 'amber', isNight = true } = {}) {
       const cur = topPts[i];
       ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + cur.x) * 0.5, (prev.y + cur.y) * 0.5);
     }
-    const lastTop = topPts[topPts.length - 1];
-    ctx.lineTo(lastTop.x, lastTop.y);
+    ctx.lineTo(topPts[topPts.length - 1].x, topPts[topPts.length - 1].y);
 
     for (let i = botPts.length - 1; i >= 0; i -= 1) {
       const cur = botPts[i];
@@ -5423,18 +5845,18 @@ function initLiquid3DBackground({ accent = 'amber', isNight = true } = {}) {
     }
     ctx.closePath();
 
-    const grad = ctx.createLinearGradient(0, state.height * 0.18, state.width, state.height * 0.86);
-    const aPeak = config.opacity * alphaScale;
-    grad.addColorStop(0, rgbaStr(colorRgb, aPeak * 0.12));
-    grad.addColorStop(0.28, rgbaStr(colorRgb, aPeak * 0.92));
-    grad.addColorStop(0.55, rgbaStr(specRgb, aPeak * 0.48));
-    grad.addColorStop(0.80, rgbaStr(colorRgb, aPeak * 0.84));
-    grad.addColorStop(1, rgbaStr(colorRgb, aPeak * 0.10));
+    const grad = ctx.createLinearGradient(0, state.height * 0.14, state.width, state.height * 0.88);
+    const aPeak = config.opacity * alphaScale * (1 + state.currentHoverBoost * 0.18);
+    grad.addColorStop(0, rgbaStr(colorRgb, aPeak * 0.14));
+    grad.addColorStop(0.28, rgbaStr(colorRgb, aPeak * 0.94));
+    grad.addColorStop(0.55, rgbaStr(specRgb, aPeak * 0.52));
+    grad.addColorStop(0.80, rgbaStr(colorRgb, aPeak * 0.86));
+    grad.addColorStop(1, rgbaStr(colorRgb, aPeak * 0.12));
 
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Specular metallic-glass top edge filament
+    // Specular metallic-glass crest rim
     ctx.beginPath();
     ctx.moveTo(topPts[0].x, topPts[0].y);
     for (let i = 1; i < topPts.length; i += 1) {
@@ -5443,26 +5865,27 @@ function initLiquid3DBackground({ accent = 'amber', isNight = true } = {}) {
       ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + cur.x) * 0.5, (prev.y + cur.y) * 0.5);
     }
     const strokeGrad = ctx.createLinearGradient(0, 0, state.width, 0);
+    const specBoost = 1 + state.currentHoverBoost * 0.35;
     strokeGrad.addColorStop(0, rgbaStr(specRgb, 0));
-    strokeGrad.addColorStop(0.32, rgbaStr(specRgb, 0.34 * alphaScale));
-    strokeGrad.addColorStop(0.58, rgbaStr(specRgb, 0.54 * alphaScale));
+    strokeGrad.addColorStop(0.32, rgbaStr(specRgb, 0.36 * alphaScale * specBoost));
+    strokeGrad.addColorStop(0.58, rgbaStr(specRgb, 0.58 * alphaScale * specBoost));
     strokeGrad.addColorStop(1, rgbaStr(specRgb, 0));
     ctx.strokeStyle = strokeGrad;
     ctx.lineWidth = config.rimWidth;
     ctx.stroke();
   }
 
-  function drawLakeHorizonShimmer(time, pal) {
-    const horizonY = state.height * 0.68;
-    const count = state.isMobile ? 9 : 16;
-    const cx = state.width * (0.52 + state.smoothMx * 0.06);
+  function drawLakeHorizonShimmer(phase, pal) {
+    const horizonY = state.height * (0.68 - state.currentScroll * 0.04);
+    const count = state.isMobile ? 8 : 14;
+    const cx = state.width * (0.52 + state.currentX * 0.08);
 
     for (let i = 0; i < count; i += 1) {
       const frac = i / Math.max(1, count - 1);
-      const y = horizonY + frac * (state.height * 0.30);
-      const drift = Math.sin(time * (0.8 + frac * 0.6) + i * 1.35) * (18 + frac * 34);
-      const halfW = (28 + frac * 110) * (0.78 + 0.25 * Math.cos(time * 1.1 + i));
-      const alpha = (0.14 - frac * 0.09) * pal.alphaScale * (0.65 + 0.35 * Math.sin(time * 1.4 + i * 0.9));
+      const y = horizonY + frac * (state.height * 0.28);
+      const drift = Math.sin(phase * (0.65 + frac * 0.4) + i * 1.35) * (16 + frac * 30);
+      const halfW = (30 + frac * 114) * (0.82 + 0.18 * Math.cos(phase * 0.8 + i));
+      const alpha = (0.16 - frac * 0.095) * pal.alphaScale;
       if (alpha <= 0.008) continue;
 
       const g = ctx.createLinearGradient(cx + drift - halfW, y, cx + drift + halfW, y);
@@ -5471,39 +5894,28 @@ function initLiquid3DBackground({ accent = 'amber', isNight = true } = {}) {
       g.addColorStop(1, rgbaStr(pal.shimmer, 0));
 
       ctx.fillStyle = g;
-      ctx.fillRect(cx + drift - halfW, y, halfW * 2, 1.35 + frac * 1.1);
+      ctx.fillRect(cx + drift - halfW, y, halfW * 2, 1.4 + frac * 1.1);
     }
   }
 
-  function drawBokehParticles(time, dt, pal) {
+  function drawBokehParticles(phase, pal) {
     const particles = state.particles;
     for (let i = 0; i < particles.length; i += 1) {
       const p = particles[i];
-      if (!state.reducedMotion) {
-        p.x += p.vx * dt + Math.sin(time * 0.45 + p.phase) * 0.00018;
-        p.y += p.vy * dt;
-        p.z += p.vz * dt;
-        if (p.y < -0.95) {
-          p.y = 0.92;
-          p.x = (Math.random() - 0.5) * 1.9;
-        }
-        if (p.x < -1.15) p.x = 1.15;
-        if (p.x > 1.15) p.x = -1.15;
-        if (p.z < 0.22) { p.z = 0.22; p.vz = Math.abs(p.vz); }
-        if (p.z > 1.08) { p.z = 1.08; p.vz = -Math.abs(p.vz); }
-      }
+      // Strictly interaction-driven 3D parallax offset (no time drift)
+      const px = p.baseX + Math.sin(phase * 0.45 + p.phase) * 0.045 * p.z - state.currentX * 0.16 * p.z;
+      const py = p.baseY + Math.cos(phase * 0.35 + p.phase) * 0.035 * p.z - state.currentY * 0.12 * p.z - state.currentScroll * 0.32 * p.z;
 
-      const sx = state.width * 0.5 + (p.x - state.smoothMx * 0.10 * p.z) * state.width * 0.52;
-      const sy = state.height * 0.5 + (p.y - state.smoothMy * 0.08 * p.z - state.scrollNorm * 0.14 * p.z) * state.height * 0.54;
-      const twinkle = 0.55 + 0.45 * Math.sin(time * 1.45 + p.phase);
-      const r = p.size * (0.65 + p.z * 0.95);
+      const sx = state.width * 0.5 + px * state.width * 0.52;
+      const sy = state.height * 0.5 + py * state.height * 0.54;
+      const r = p.size * (0.68 + p.z * 0.92);
       const rgb = p.warm ? pal.bokehA : pal.bokehB;
-      const alpha = (0.14 + p.z * 0.34) * twinkle * pal.alphaScale;
+      const alpha = (0.16 + p.z * 0.34) * pal.alphaScale * (1 + state.currentHoverBoost * 0.15);
 
       const glowR = r * 4.2;
       const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, glowR);
-      grad.addColorStop(0, rgbaStr(pal.specular, Math.min(0.85, alpha * 1.35)));
-      grad.addColorStop(0.28, rgbaStr(rgb, alpha));
+      grad.addColorStop(0, rgbaStr(pal.specular, Math.min(0.88, alpha * 1.35)));
+      grad.addColorStop(0.30, rgbaStr(rgb, alpha));
       grad.addColorStop(1, rgbaStr(rgb, 0));
 
       ctx.fillStyle = grad;
@@ -5514,83 +5926,113 @@ function initLiquid3DBackground({ accent = 'amber', isNight = true } = {}) {
   }
 
   const RIBBONS = [
-    { baseY: -0.34, baseZ: 2.05, amp: 0.16, freq: 1.85, speed: 0.32, phase: 0.2, thickness: 0.17, opacity: 0.24, rimWidth: 1.1, key: 'ribbonA' },
-    { baseY: -0.02, baseZ: 1.65, amp: 0.20, freq: 2.25, speed: 0.44, phase: 2.1, thickness: 0.13, opacity: 0.19, rimWidth: 1.25, key: 'ribbonC' },
-    { baseY: 0.16,  baseZ: 1.38, amp: 0.17, freq: 2.55, speed: 0.38, phase: 4.0, thickness: 0.10, opacity: 0.21, rimWidth: 1.35, key: 'ribbonB' },
-    { baseY: 0.44,  baseZ: 1.82, amp: 0.12, freq: 1.65, speed: 0.26, phase: 5.2, thickness: 0.16, opacity: 0.16, rimWidth: 0.95, key: 'ribbonA' }
+    { baseY: -0.32, baseZ: 2.02, amp: 0.16, freq: 1.85, speed: 0.65, phase: 0.3, thickness: 0.18, opacity: 0.27, rimWidth: 1.15, key: 'ribbonA' },
+    { baseY: -0.02, baseZ: 1.62, amp: 0.19, freq: 2.20, speed: 0.85, phase: 2.1, thickness: 0.14, opacity: 0.22, rimWidth: 1.30, key: 'ribbonC' },
+    { baseY: 0.18,  baseZ: 1.36, amp: 0.17, freq: 2.50, speed: 0.78, phase: 4.0, thickness: 0.11, opacity: 0.25, rimWidth: 1.45, key: 'ribbonB' },
+    { baseY: 0.45,  baseZ: 1.80, amp: 0.12, freq: 1.62, speed: 0.52, phase: 5.2, thickness: 0.16, opacity: 0.18, rimWidth: 1.00, key: 'ribbonA' }
   ];
 
-  function renderFrame(dtMs) {
-    const dt = Math.min(48, Math.max(8, dtMs || 16));
-    if (!state.reducedMotion) {
-      state.t += dt * 0.001;
-    }
+  function renderFrame() {
+    state.frameCount += 1;
 
-    // Smoothly interpolate theme colors & parallax camera
-    const pal = state.curPalette;
-    const tgt = state.targetPalette;
-    const colorRate = state.reducedMotion ? 1 : 0.055;
-    lerpRgb(pal.ribbonA, tgt.ribbonA, colorRate);
-    lerpRgb(pal.ribbonB, tgt.ribbonB, colorRate);
-    lerpRgb(pal.ribbonC, tgt.ribbonC, colorRate);
-    lerpRgb(pal.specular, tgt.specular, colorRate);
-    lerpRgb(pal.bokehA, tgt.bokehA, colorRate);
-    lerpRgb(pal.bokehB, tgt.bokehB, colorRate);
-    lerpRgb(pal.shimmer, tgt.shimmer, colorRate);
-    pal.alphaScale = lerpChannel(pal.alphaScale, tgt.alphaScale, colorRate);
-
-    state.smoothMx += (state.mouseNx - state.smoothMx) * 0.06;
-    state.smoothMy += (state.mouseNy - state.smoothMy) * 0.06;
-
-    // Gentle parallax shift on Layer 1 procedural dusk mountain SVG
+    // Gentle interaction-driven parallax on Layer A procedural dusk mountain SVG & ambient orbs
     if (mountainLayer && !state.reducedMotion) {
-      const mx = (-state.smoothMx * 14).toFixed(1);
-      const my = (-state.smoothMy * 9 - state.scrollNorm * 18).toFixed(1);
-      mountainLayer.style.transform = `translate3d(${mx}px, ${my}px, 0) scale(1.045)`;
+      const mx = (-state.currentX * 18).toFixed(2);
+      const my = (-state.currentY * 12 - state.currentScroll * 26).toFixed(2);
+      mountainLayer.style.transform = `translate3d(${mx}px, ${my}px, 0) scale(1.055)`;
+    }
+    if (!state.reducedMotion) {
+      if (orb1) orb1.style.transform = `translate3d(${(state.currentX * 26).toFixed(1)}px, ${(state.currentY * 18 - state.currentScroll * 22).toFixed(1)}px, 0)`;
+      if (orb2) orb2.style.transform = `translate3d(${(-state.currentX * 22).toFixed(1)}px, ${(-state.currentY * 16 + state.currentScroll * 18).toFixed(1)}px, 0)`;
+      if (orb3) orb3.style.transform = `translate3d(${(state.currentX * 16).toFixed(1)}px, ${(-state.currentScroll * 28).toFixed(1)}px, 0)`;
     }
 
+    const pal = state.curPalette;
     ctx.clearRect(0, 0, state.width, state.height);
 
-    // Draw Layer 2A: 3D Perspective Liquid-Metal & Glass Ribbons
     ctx.save();
     ctx.globalCompositeOperation = state.isNight ? 'lighter' : 'source-over';
     for (let i = 0; i < RIBBONS.length; i += 1) {
       const cfg = RIBBONS[i];
-      drawLiquidRibbon(state.t, cfg, pal[cfg.key], pal.specular, pal.alphaScale);
+      drawLiquidRibbon(state.currentPhase, cfg, pal[cfg.key], pal.specular, pal.alphaScale);
     }
     ctx.restore();
 
-    // Draw Layer 2B: Reflective Lake Horizon Shimmer
-    drawLakeHorizonShimmer(state.t, pal);
+    drawLakeHorizonShimmer(state.currentPhase, pal);
 
-    // Draw Layer 2C: Luminous 3D Bokeh Particle Field
     ctx.save();
     ctx.globalCompositeOperation = state.isNight ? 'lighter' : 'source-over';
-    drawBokehParticles(state.t, dt, pal);
+    drawBokehParticles(state.currentPhase, pal);
     ctx.restore();
   }
 
-  function loop(ts) {
-    if (!state.running) return;
-    const dt = state.lastTs ? (ts - state.lastTs) : 16;
+  function stepInterpolation(ts) {
+    state.rafId = 0;
+    const dt = state.lastTs ? Math.min(48, Math.max(8, ts - state.lastTs)) : 16.67;
     state.lastTs = ts;
-    renderFrame(dt);
-    state.rafId = requestAnimationFrame(loop);
-  }
+    const alpha = 1 - Math.pow(1 - LERP_FACTOR, dt / 16.67);
 
-  function start() {
-    if (state.reducedMotion) {
-      renderFrame(0);
+    // Damped interpolation strictly toward real user interaction targets
+    state.currentX = lerpChannel(state.currentX, state.targetX, alpha);
+    state.currentY = lerpChannel(state.currentY, state.targetY, alpha);
+    state.currentScroll = lerpChannel(state.currentScroll, state.targetScroll, alpha);
+    state.currentPhase = lerpChannel(state.currentPhase, state.targetPhase, alpha);
+    state.currentHoverBoost = lerpChannel(state.currentHoverBoost, state.targetHoverBoost, alpha);
+
+    // Smooth palette transition when user clicks a theme chip / Night switch
+    const pal = state.curPalette;
+    const tgt = state.targetPalette;
+    const maxRgbDelta = Math.max(
+      lerpRgb(pal.ribbonA, tgt.ribbonA, alpha),
+      lerpRgb(pal.ribbonB, tgt.ribbonB, alpha),
+      lerpRgb(pal.ribbonC, tgt.ribbonC, alpha),
+      lerpRgb(pal.specular, tgt.specular, alpha),
+      lerpRgb(pal.bokehA, tgt.bokehA, alpha),
+      lerpRgb(pal.bokehB, tgt.bokehB, alpha),
+      lerpRgb(pal.shimmer, tgt.shimmer, alpha)
+    );
+    pal.alphaScale = lerpChannel(pal.alphaScale, tgt.alphaScale, alpha);
+
+    const maxMotionDelta = Math.max(
+      Math.abs(state.targetX - state.currentX),
+      Math.abs(state.targetY - state.currentY),
+      Math.abs(state.targetScroll - state.currentScroll),
+      Math.abs(state.targetPhase - state.currentPhase),
+      Math.abs(state.targetHoverBoost - state.currentHoverBoost),
+      Math.abs(tgt.alphaScale - pal.alphaScale)
+    );
+
+    const settled = maxMotionDelta < IDLE_EPSILON && maxRgbDelta < 0.25;
+    if (settled) {
+      // Snap cleanly to exact target and PAUSE RAF COMPLETELY (0% idle CPU/GPU)
+      state.currentX = state.targetX;
+      state.currentY = state.targetY;
+      state.currentScroll = state.targetScroll;
+      state.currentPhase = state.targetPhase;
+      state.currentHoverBoost = state.targetHoverBoost;
+      state.curPalette = clonePalette(tgt);
+      state.running = false;
+      state.lastTs = 0;
+      renderFrame();
       return;
     }
-    if (state.running) return;
-    state.running = true;
-    state.lastTs = 0;
-    state.rafId = requestAnimationFrame(loop);
+
+    renderFrame();
+    state.rafId = requestAnimationFrame(stepInterpolation);
+  }
+
+  function wake() {
+    if (state.reducedMotion || document.hidden) return;
+    if (!state.running) {
+      state.running = true;
+      state.lastTs = 0;
+      state.rafId = requestAnimationFrame(stepInterpolation);
+    }
   }
 
   function stop() {
     state.running = false;
+    state.lastTs = 0;
     if (state.rafId) {
       cancelAnimationFrame(state.rafId);
       state.rafId = 0;
@@ -5598,29 +6040,91 @@ function initLiquid3DBackground({ accent = 'amber', isNight = true } = {}) {
   }
 
   state.renderSingleFrame = renderFrame;
+  state.wake = wake;
   liquidEngineState = state;
 
+  // Expose read-only diagnostics so QA & dev tools can verify 0 idle RAF loops
+  window.__liquid3DState = {
+    get isRunning() { return state.running; },
+    get frameCount() { return state.frameCount; },
+    get currentX() { return Number(state.currentX.toFixed(4)); },
+    get currentY() { return Number(state.currentY.toFixed(4)); },
+    get currentScroll() { return Number(state.currentScroll.toFixed(4)); }
+  };
+
+  // Initial static sculptural render (ZERO autoplay loop started on boot!)
   resize();
+
   window.addEventListener('resize', resize, { passive: true });
-  window.addEventListener('scroll', () => {
+
+  // Scroll & wheel interaction drives vertical parallax + liquid wave phase
+  const onScrollChange = () => {
+    const curY = window.scrollY || 0;
     const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    state.scrollNorm = Math.min(1, Math.max(0, window.scrollY / maxS));
+    const deltaY = curY - state.lastScrollY;
+    state.lastScrollY = curY;
+    state.targetScroll = Math.min(1, Math.max(0, curY / maxS));
+    state.targetPhase += Math.max(-0.35, Math.min(0.35, deltaY * 0.0022));
+    wake();
+  };
+  window.addEventListener('scroll', onScrollChange, { passive: true });
+  window.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) > 0.5) {
+      state.targetPhase += Math.max(-0.22, Math.min(0.22, e.deltaY * 0.0014));
+      wake();
+    }
+  }, { passive: true });
+
+  // Mobile touch swipe gentle parallax
+  let lastTouchY = null;
+  window.addEventListener('touchstart', (e) => {
+    if (e.touches && e.touches[0]) lastTouchY = e.touches[0].clientY;
+  }, { passive: true });
+  window.addEventListener('touchmove', (e) => {
+    if (!e.touches || !e.touches[0]) return;
+    const ty = e.touches[0].clientY;
+    if (lastTouchY !== null) {
+      const dy = lastTouchY - ty;
+      state.targetPhase += Math.max(-0.20, Math.min(0.20, dy * 0.0025));
+      wake();
+    }
+    lastTouchY = ty;
   }, { passive: true });
 
   if (finePointer) {
     document.addEventListener('pointermove', (e) => {
-      state.mouseNx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-      state.mouseNy = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+      const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+      const ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+      state.targetX = nx;
+      state.targetY = ny;
+
+      if (state.lastPointerClientX !== null && state.lastPointerClientY !== null) {
+        const dx = e.clientX - state.lastPointerClientX;
+        const dy = e.clientY - state.lastPointerClientY;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0.5) {
+          state.targetPhase += Math.min(0.18, dist * 0.0016) * (dx >= 0 ? 1 : -1);
+        }
+      }
+      state.lastPointerClientX = e.clientX;
+      state.lastPointerClientY = e.clientY;
+
+      const overCard = Boolean(e.target && e.target.closest && e.target.closest('.kpi-tile, .card, .lead-card, .plan-card, .crm-row-card, .health-monitor-card, .inspector-row'));
+      state.targetHoverBoost = overCard ? 1 : 0;
+      wake();
+    }, { passive: true });
+
+    document.addEventListener('pointerleave', () => {
+      state.targetHoverBoost = 0;
+      wake();
     }, { passive: true });
   }
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stop();
-    else start();
   });
 
-  start();
-  return { setTheme: setLiquid3DTheme, stop, start };
+  return { setTheme: setLiquid3DTheme, wake, stop };
 }
 
 
@@ -6357,13 +6861,14 @@ function watchClientReplies() {
 const TAB_BACKDROPS = {
   analytics: { emblem: 'analytics', label: '01 / OVERVIEW' },
   revenue: { emblem: 'revenue', label: '02 / REVENUE & USAGE' },
-  manual: { emblem: 'outreach', label: '03 / MANUAL + AI REPLY' },
-  global: { emblem: 'agents', label: '04 / AGENTS & MULTI-HUNT' },
-  api: { emblem: 'cashfree', label: '05 / API & CASHFREE' },
-  crm: { emblem: 'crm', label: '06 / CRM & PLANS' },
-  reels: { emblem: 'reels', label: '07 / AI REELS & ADS' },
-  plans: { emblem: 'plans', label: '08 / PRICING MATRIX' },
-  app: { emblem: 'settings', label: '09 / SETTINGS' }
+  'outreach-inspector': { emblem: 'outreach', label: '03 / SENT EMAILS & SAMPLES' },
+  manual: { emblem: 'outreach', label: '04 / MANUAL + AI REPLY' },
+  global: { emblem: 'agents', label: '05 / AGENTS & MULTI-HUNT' },
+  api: { emblem: 'cashfree', label: '06 / API & CASHFREE' },
+  crm: { emblem: 'crm', label: '07 / CRM & PLANS' },
+  reels: { emblem: 'reels', label: '08 / AI REELS & ADS' },
+  plans: { emblem: 'plans', label: '09 / PRICING MATRIX' },
+  app: { emblem: 'settings', label: '10 / SETTINGS' }
 };
 
 /* ============================================================================
@@ -6874,6 +7379,361 @@ function renderRevenueUsageTab(state, ui) {
           </div>
         `}
       </section>
+    </div>
+  `;
+}
+
+function formatRelativeTime(iso) {
+  const ts = new Date(iso || 0).getTime();
+  if (!Number.isFinite(ts) || ts <= 0) return '—';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return `${Math.floor(diffSec / 86400)}d ago`;
+}
+
+function inspectorStatusBadgeClass(status) {
+  switch (String(status || '').toUpperCase()) {
+    case 'REPLIED': return 'badge-green';
+    case 'SENT': return 'badge-sky';
+    case 'FOLLOWUP_SENT': return 'badge-gold';
+    case 'BOUNCED':
+    case 'FAILED': return 'badge-red';
+    default: return 'badge-amber';
+  }
+}
+
+/* ============================================================================
+   TAB 01C: SENT EMAILS & SAMPLES INSPECTOR (SPLIT LIQUID-GLASS READER)
+   ============================================================================ */
+function renderOutreachInspectorTab(state, ui) {
+  const isLive = state.settings?.appMode === 'live';
+  const query = String(ui.inspectorSearch || '').trim();
+  const marketFilter = String(ui.inspectorMarket || 'ALL').toUpperCase();
+  const statusFilter = String(ui.inspectorStatus || 'ALL').toUpperCase();
+  const withSampleOnly = Boolean(ui.inspectorWithSample);
+  const pageSize = 20;
+
+  // Prefer live server envelope from GET /api/outreach-inspector; seamlessly fall back to state.outreachLogs
+  let items = [];
+  let total = 0;
+  let currentPage = safeNumber(ui.inspectorPage, 1, { min: 1 });
+  let totalPages = 1;
+  let summary = { totalSent: 0, withSamples: 0, repliedCount: 0, failedCount: 0 };
+
+  if (ui.inspectorData && Array.isArray(ui.inspectorData.items)) {
+    items = ui.inspectorData.items;
+    total = safeNumber(ui.inspectorData.total, items.length);
+    currentPage = safeNumber(ui.inspectorData.page, 1, { min: 1 });
+    totalPages = Math.max(1, safeNumber(ui.inspectorData.totalPages, 1));
+    summary = ui.inspectorData.summary || summary;
+  } else {
+    const raw = (state.outreachLogs || []).filter((r) => !(isLive && isDemoItem(r)));
+    summary = {
+      totalSent: raw.filter((r) => r.status !== 'FAILED' && r.status !== 'BOUNCED').length,
+      withSamples: raw.filter((r) => (r.sampleType && r.sampleType !== 'None') || r.samplePdfUrl || r.sampleContent?.plainText).length,
+      repliedCount: raw.filter((r) => r.status === 'REPLIED').length,
+      failedCount: raw.filter((r) => r.status === 'FAILED' || r.status === 'BOUNCED').length
+    };
+    const qLower = query.toLowerCase();
+    const filtered = raw.filter((r) => {
+      if (qLower && !`${r.brandName || ''} ${r.recipientEmail || ''} ${r.emailSubject || ''} ${r.niche || ''} ${r.sentFromInbox || ''}`.toLowerCase().includes(qLower)) return false;
+      if (marketFilter !== 'ALL' && String(r.market || '').toUpperCase() !== marketFilter) return false;
+      if (statusFilter !== 'ALL' && String(r.status || '').toUpperCase() !== statusFilter) return false;
+      if (withSampleOnly && !((r.sampleType && r.sampleType !== 'None') || r.samplePdfUrl || r.sampleContent?.plainText)) return false;
+      return true;
+    });
+    total = filtered.length;
+    totalPages = Math.max(1, Math.ceil(total / pageSize));
+    currentPage = Math.min(currentPage, totalPages);
+    items = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  }
+
+  const selectedRecord = (ui.inspectorSelectedRecord && items.some((x) => x.id === ui.inspectorSelectedRecord.id))
+    ? ui.inspectorSelectedRecord
+    : (items.find((x) => x.id === ui.inspectorSelectedId) || items[0] || null);
+
+  const hasFilters = Boolean(query || marketFilter !== 'ALL' || statusFilter !== 'ALL' || withSampleOnly);
+  const sampleObj = selectedRecord?.sampleContent || null;
+  const briefObj = selectedRecord?.painPointBrief || null;
+  const hasPdf = Boolean(selectedRecord && (selectedRecord.samplePdfUrl || selectedRecord.attachedFilename || selectedRecord.sampleType === '2-Page Custom Preview PDF'));
+  const pdfBaseUrl = selectedRecord
+    ? (selectedRecord.samplePdfUrl || `/api/outreach-inspector/${encodeURIComponent(selectedRecord.id)}/sample.pdf`)
+    : '';
+  const pdfDownloadUrl = pdfBaseUrl
+    ? `${pdfBaseUrl}${pdfBaseUrl.includes('?') ? '&' : '?'}download=1`
+    : '';
+
+  return `
+    <div class="tab-stage" id="outreach-inspector-page">
+      <div class="glass-page-head">
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('outreach', 'md')}
+          <div>
+            <h2 class="glass-page-title">Sent Emails &amp; Samples</h2>
+            <p class="glass-page-sub">Inspect every dispatched outreach email, sender inbox, custom brand pain-point brief, sample copy, and attached 2-Page Preview PDF.</p>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-sm btn-outline" data-action="refresh-outreach-inspector" id="btn-inspector-refresh">↻ Refresh</button>
+          <button type="button" class="btn btn-sm btn-gold" data-tab="api">Send Email Batch ↗</button>
+        </div>
+      </div>
+
+      <!-- 4 Compact Liquid-Glass KPI Counters -->
+      <section class="grid-4" aria-label="Outreach Inspector Summary Metrics">
+        <article class="kpi-tile" data-tip-title="Total Dispatched Outreach" data-tip-val="${summary.totalSent} delivered email & DM outreach record(s) logged">
+          <div class="kpi-label">Total Sent</div>
+          <div class="kpi-value">${summary.totalSent}</div>
+          <div class="kpi-note">${isLive ? 'Genuine LIVE sends only' : 'Includes sandbox test sends'}</div>
+        </article>
+        <article class="kpi-tile" data-tip-title="Custom Samples Delivered" data-tip-val="${summary.withSamples} record(s) include custom PDF preview, brief, or sample copy">
+          <div class="kpi-label">Samples Delivered</div>
+          <div class="kpi-value is-amber">${summary.withSamples}</div>
+          <div class="kpi-note">2-Page Preview PDFs &amp; Hooks</div>
+        </article>
+        <article class="kpi-tile" data-tip-title="Prospect Replies Captured" data-tip-val="${summary.repliedCount} outreach thread(s) received a prospect reply">
+          <div class="kpi-label">Replies</div>
+          <div class="kpi-value is-green">${summary.repliedCount}</div>
+          <div class="kpi-note">Auto-synced via reply webhook</div>
+        </article>
+        <article class="kpi-tile" data-tip-title="Failed or Bounced Sends" data-tip-val="${summary.failedCount} attempt(s) bounced or hit relay error">
+          <div class="kpi-label">Failed</div>
+          <div class="kpi-value ${summary.failedCount > 0 ? 'is-red' : ''}">${summary.failedCount}</div>
+          <div class="kpi-note">Bounced or relay failure logs</div>
+        </article>
+      </section>
+
+      <!-- Top Filter Bar (300ms Debounced Search + Market + Status + With Sample Toggle) -->
+      <section class="inspector-filter-bar" aria-label="Filter Sent Emails">
+        <div class="glass-search-wrap">
+          <span class="glass-search-ico" aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            class="glass-search-input"
+            id="search-inspector-input"
+            data-debounced-search="inspector"
+            value="${escapeHtml(query)}"
+            placeholder="Search brand, recipient email, subject, niche, or sender inbox…"
+            aria-label="Search sent emails and samples"
+          />
+        </div>
+
+        <select class="inspector-select" id="inspector-market-select" data-action="inspector-market-change" aria-label="Filter by Market">
+          <option value="ALL" ${marketFilter === 'ALL' ? 'selected' : ''}>All Markets</option>
+          <option value="IN" ${marketFilter === 'IN' ? 'selected' : ''}>🇮🇳 India (IN)</option>
+          <option value="US" ${marketFilter === 'US' ? 'selected' : ''}>🇺🇸 USA (US)</option>
+          <option value="UK" ${marketFilter === 'UK' ? 'selected' : ''}>🇬🇧 UK (UK)</option>
+          <option value="UAE" ${marketFilter === 'UAE' ? 'selected' : ''}>🇦🇪 UAE (UAE)</option>
+          <option value="EU" ${marketFilter === 'EU' ? 'selected' : ''}>🇪🇺 Europe (EU)</option>
+        </select>
+
+        <select class="inspector-select" id="inspector-status-select" data-action="inspector-status-change" aria-label="Filter by Status">
+          <option value="ALL" ${statusFilter === 'ALL' ? 'selected' : ''}>All Statuses</option>
+          <option value="SENT" ${statusFilter === 'SENT' ? 'selected' : ''}>SENT</option>
+          <option value="REPLIED" ${statusFilter === 'REPLIED' ? 'selected' : ''}>REPLIED</option>
+          <option value="FOLLOWUP_SENT" ${statusFilter === 'FOLLOWUP_SENT' ? 'selected' : ''}>FOLLOWUP_SENT</option>
+          <option value="FAILED" ${statusFilter === 'FAILED' ? 'selected' : ''}>FAILED</option>
+          <option value="BOUNCED" ${statusFilter === 'BOUNCED' ? 'selected' : ''}>BOUNCED</option>
+        </select>
+
+        <button
+          type="button"
+          class="glass-filter-pill ${withSampleOnly ? 'is-active' : ''}"
+          id="btn-inspector-sample-only"
+          data-action="toggle-inspector-sample-only"
+          aria-pressed="${withSampleOnly ? 'true' : 'false'}"
+        >
+          ${withSampleOnly ? '✓ With Sample Only' : 'With Sample Only'}
+        </button>
+
+        ${hasFilters ? '<button type="button" class="btn btn-sm btn-ghost" data-action="clear-inspector-filters">Reset</button>' : ''}
+      </section>
+
+      ${items.length === 0 ? `
+        <section class="empty-state-box mt-md" id="inspector-empty-state">
+          ${renderStudioEmblem('outreach', 'lg')}
+          <h3 class="empty-state-title">${hasFilters ? 'No sent outreach matches these filters' : 'No sent emails or samples logged yet'}</h3>
+          <p class="empty-state-desc">
+            ${hasFilters
+              ? 'Try clearing your search, market, or status filter to inspect all recorded emails and custom samples.'
+              : 'Send your first cold email batch or 2-Page Preview PDF inside API & Cashfree — every exact subject, email body, pain-point brief, and PDF sample will appear here automatically.'}
+          </p>
+          <div class="btn-row">
+            ${hasFilters ? '<button type="button" class="btn btn-sm btn-outline" data-action="clear-inspector-filters">Clear Filters</button>' : ''}
+            <button type="button" class="btn btn-sm btn-gold" data-tab="api">Open API &amp; Cashfree ↗</button>
+            <button type="button" class="btn btn-sm btn-outline" data-tab="global">Launch Lead Hunter ↗</button>
+          </div>
+        </section>
+      ` : `
+        <!-- SPLIT LIQUID-GLASS INSPECTOR (Left Paginated List + Right Full Email & Sample Reader) -->
+        <section class="inspector-split" aria-label="Sent Emails and Samples Split Inspector">
+          <!-- LEFT PANE: PAGINATED SENT LIST -->
+          <div class="inspector-list-pane" id="inspector-list-pane">
+            <div class="inspector-list-stack">
+              ${items.map((item) => {
+                const isSel = selectedRecord && selectedRecord.id === item.id;
+                const itemHasSample = Boolean((item.sampleType && item.sampleType !== 'None') || item.samplePdfUrl || item.attachedFilename || item.sampleContent?.plainText);
+                const flag = MARKET_FLAGS[item.market] || '🌍';
+                return `
+                  <button
+                    type="button"
+                    class="inspector-row ${isSel ? 'is-selected' : ''}"
+                    data-action="select-outreach-log"
+                    data-outreach-id="${escapeHtml(item.id)}"
+                    aria-pressed="${isSel ? 'true' : 'false'}"
+                  >
+                    <div class="inspector-row-top">
+                      <span class="inspector-row-brand">${flag} ${escapeHtml(item.brandName || 'Brand Prospect')}</span>
+                      <span class="badge ${inspectorStatusBadgeClass(item.status)}">${escapeHtml(item.status || 'SENT')}</span>
+                    </div>
+                    <div class="inspector-row-email mono">${escapeHtml(item.recipientEmail || item.handle || '—')}</div>
+                    <div class="inspector-row-meta">
+                      <span class="badge">${escapeHtml(item.market || 'IN')}</span>
+                      ${itemHasSample ? '<span class="badge badge-gold">Sample Attached</span>' : ''}
+                      <span>${escapeHtml(item.channel || 'Cold Email API')}</span>
+                      <span>·</span>
+                      <span class="mono">${escapeHtml(formatRelativeTime(item.sentAt))}</span>
+                    </div>
+                    ${item.sentFromInbox ? `<div class="muted mono" style="font-size:11px;">From: ${escapeHtml(item.sentFromInbox)}</div>` : ''}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            ${totalPages > 1 ? `
+              <div class="pagination-bar">
+                <span class="mono">Page ${currentPage} / ${totalPages} (${total} total)</span>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-sm btn-ghost" data-action="paginate" data-scope="inspector" data-page="${currentPage - 1}" ${currentPage <= 1 ? 'disabled' : ''}>← Prev</button>
+                  <button type="button" class="btn btn-sm btn-ghost" data-action="paginate" data-scope="inspector" data-page="${currentPage + 1}" ${currentPage >= totalPages ? 'disabled' : ''}>Next →</button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- RIGHT PANE: FULL EMAIL + SAMPLE INSPECTOR (Desktop Split · Mobile Slide-Over Drawer) -->
+          <div class="inspector-detail-pane ${ui.inspectorMobileOpen ? 'is-mobile-open' : ''}" id="inspector-detail-pane" aria-label="Selected Email and Sample Detail">
+            ${selectedRecord ? `
+              <article class="inspector-detail-card">
+                <div class="inspector-section-head">
+                  <div class="studio-head-cluster is-tight">
+                    ${renderStudioEmblem('outreach', 'sm')}
+                    <div>
+                      <h3 class="card-title" style="margin:0;">${MARKET_FLAGS[selectedRecord.market] || '🌍'} ${escapeHtml(selectedRecord.brandName)}</h3>
+                      <span class="muted mono">${escapeHtml(selectedRecord.recipientEmail || selectedRecord.handle || '')}</span>
+                    </div>
+                  </div>
+                  <div class="btn-row">
+                    <span class="badge ${inspectorStatusBadgeClass(selectedRecord.status)}">${escapeHtml(selectedRecord.status)}</span>
+                    <button type="button" class="btn btn-sm btn-outline btn-close-inspector-mobile" data-action="close-inspector-mobile">✕ Close</button>
+                  </div>
+                </div>
+
+                <!-- META HEADER -->
+                <div class="inspector-meta-grid">
+                  <div class="inspector-meta-item">
+                    <span class="inspector-meta-key">From (Sender Inbox)</span>
+                    <span class="inspector-meta-val mono">${escapeHtml(selectedRecord.sentFromInbox || 'Configured Relay')}</span>
+                  </div>
+                  <div class="inspector-meta-item">
+                    <span class="inspector-meta-key">Sent Timestamp</span>
+                    <span class="inspector-meta-val mono">${escapeHtml(selectedRecord.sentAt ? new Date(selectedRecord.sentAt).toLocaleString() : '—')}</span>
+                  </div>
+                  <div class="inspector-meta-item">
+                    <span class="inspector-meta-key">Market &amp; Niche</span>
+                    <span class="inspector-meta-val">${escapeHtml(selectedRecord.market || 'IN')} · ${escapeHtml(selectedRecord.niche || 'D2C Brand')}</span>
+                  </div>
+                  <div class="inspector-meta-item">
+                    <span class="inspector-meta-key">Channel &amp; Transport</span>
+                    <span class="inspector-meta-val">${escapeHtml(selectedRecord.channel || 'Cold Email API')}${selectedRecord.transport ? ` (${escapeHtml(selectedRecord.transport)})` : ''}</span>
+                  </div>
+                </div>
+
+                ${selectedRecord.errorDetail ? `
+                  <div class="policy-banner is-error">
+                    <div><strong>Delivery Diagnostic:</strong> <code>${escapeHtml(selectedRecord.errorDetail)}</code></div>
+                  </div>
+                ` : ''}
+
+                <!-- SECTION 1: EXACT EMAIL SENT -->
+                <div class="inspector-section">
+                  <div class="inspector-section-head">
+                    <h4 class="card-title" style="margin:0;">1. Exact Email Sent</h4>
+                    <button type="button" class="btn btn-sm btn-outline" data-action="copy-inspector-email" data-outreach-id="${escapeHtml(selectedRecord.id)}">1-Click Copy Email</button>
+                  </div>
+                  <div class="inspector-subject-line">Subject: ${escapeHtml(selectedRecord.emailSubject || '(No subject recorded)')}</div>
+                  <div class="inspector-reader-box" id="inspector-email-body">${escapeHtml(selectedRecord.emailBody || 'Sent before inspector logging enabled — metadata only')}</div>
+                </div>
+
+                <!-- SECTION 2: EXACT SAMPLE SENT -->
+                <div class="inspector-section">
+                  <div class="inspector-section-head">
+                    <div class="btn-row" style="gap:8px;">
+                      <h4 class="card-title" style="margin:0;">2. Exact Sample Sent</h4>
+                      <span class="badge badge-gold">${escapeHtml(selectedRecord.sampleType || 'None')}</span>
+                    </div>
+                    <div class="btn-row">
+                      ${(sampleObj?.plainText || briefObj?.diagnosis) ? `<button type="button" class="btn btn-sm btn-outline" data-action="copy-inspector-sample" data-outreach-id="${escapeHtml(selectedRecord.id)}">1-Click Copy Sample</button>` : ''}
+                      ${hasPdf ? `<a class="btn btn-sm btn-gold" href="${escapeHtml(pdfBaseUrl)}" target="_blank" rel="noopener noreferrer" id="btn-inspector-preview-pdf">👁 Preview Attached PDF</a>` : ''}
+                      ${hasPdf ? `<a class="btn btn-sm btn-outline" href="${escapeHtml(pdfDownloadUrl)}" download="${escapeHtml(selectedRecord.attachedFilename || 'sample-preview.pdf')}" id="btn-inspector-download-pdf">⬇ Download Sent PDF</a>` : ''}
+                    </div>
+                  </div>
+
+                  ${briefObj && (briefObj.diagnosis || (briefObj.gaps || []).length > 0) ? `
+                    <div class="inspector-sample-block is-full">
+                      <span class="inspector-meta-key">Brand Pain-Point Diagnosis</span>
+                      <div><strong>${escapeHtml(briefObj.diagnosis || '')}</strong></div>
+                      ${(briefObj.gaps || []).length > 0 ? `<ul style="margin:4px 0 0 18px; padding:0;">${briefObj.gaps.map((g) => `<li>${escapeHtml(g)}</li>`).join('')}</ul>` : ''}
+                      ${briefObj.quickWin ? `<div class="muted" style="margin-top:4px;"><strong>Quick Win:</strong> ${escapeHtml(briefObj.quickWin)}</div>` : ''}
+                    </div>
+                  ` : ''}
+
+                  ${sampleObj && ((sampleObj.productDescriptions || []).length > 0 || (sampleObj.captionsAndHooks || []).length > 0 || (sampleObj.paidAds || []).length > 0 || sampleObj.whatsappScript || sampleObj.hashtags) ? `
+                    <div class="inspector-sample-grid">
+                      ${(sampleObj.productDescriptions || []).length > 0 ? `
+                        <div class="inspector-sample-block is-full">
+                          <span class="inspector-meta-key">CRO Product Spotlight</span>
+                          <div style="white-space:pre-wrap;">${escapeHtml(sampleObj.productDescriptions.join('\n\n'))}</div>
+                        </div>
+                      ` : ''}
+                      ${(sampleObj.captionsAndHooks || []).length > 0 ? `
+                        <div class="inspector-sample-block">
+                          <span class="inspector-meta-key">Viral Reels Script &amp; 3-Sec Hook</span>
+                          <div style="white-space:pre-wrap;">${escapeHtml(sampleObj.captionsAndHooks.join('\n\n'))}</div>
+                        </div>
+                      ` : ''}
+                      ${(sampleObj.paidAds || []).length > 0 ? `
+                        <div class="inspector-sample-block">
+                          <span class="inspector-meta-key">Direct-Response Paid Ad Copy</span>
+                          <div style="white-space:pre-wrap;">${escapeHtml(sampleObj.paidAds.join('\n\n'))}</div>
+                        </div>
+                      ` : ''}
+                      ${sampleObj.whatsappScript ? `
+                        <div class="inspector-sample-block ${(sampleObj.paidAds || []).length > 0 ? 'is-full' : ''}">
+                          <span class="inspector-meta-key">WhatsApp / DM Sales-Closing Scripts</span>
+                          <div style="white-space:pre-wrap;">${escapeHtml(sampleObj.whatsappScript)}</div>
+                        </div>
+                      ` : ''}
+                      ${sampleObj.hashtags ? `
+                        <div class="inspector-sample-block is-full">
+                          <span class="inspector-meta-key">Bonus Niche Hashtag Cluster</span>
+                          <div class="mono" style="font-size:12px;">${escapeHtml(sampleObj.hashtags)}</div>
+                        </div>
+                      ` : ''}
+                    </div>
+                  ` : `
+                    <div class="inspector-sample-block">
+                      <span class="muted">${selectedRecord.legacyMetadataOnly ? 'Sent before inspector logging enabled — metadata only. You can still generate or download the brand preview PDF above if attached.' : 'No separate sample copy attached to this outreach message.'}</span>
+                    </div>
+                  `}
+                </div>
+              </article>
+            ` : ''}
+          </div>
+        </section>
+      `}
     </div>
   `;
 }
@@ -9202,6 +10062,15 @@ const ui = {
   crmLimit: 20,
   outboxPage: 1,
   outboxLimit: 20,
+  inspectorSearch: '',
+  inspectorMarket: 'ALL',
+  inspectorStatus: 'ALL',
+  inspectorWithSample: false,
+  inspectorPage: 1,
+  inspectorSelectedId: null,
+  inspectorSelectedRecord: null,
+  inspectorMobileOpen: false,
+  inspectorData: null,
   healthData: null,
   backups: [],
   backupRunning: false,
@@ -9687,6 +10556,40 @@ async function fetchHealthAndBackups() {
   if (changed && appState) renderApp();
 }
 
+async function fetchOutreachInspector({ showFeedback = false } = {}) {
+  const isLive = appState?.settings?.appMode === 'live';
+  const params = new URLSearchParams();
+  if (ui.inspectorSearch) params.set('search', ui.inspectorSearch);
+  if (ui.inspectorMarket && ui.inspectorMarket !== 'ALL') params.set('market', ui.inspectorMarket);
+  if (ui.inspectorStatus && ui.inspectorStatus !== 'ALL') params.set('status', ui.inspectorStatus);
+  if (ui.inspectorWithSample) params.set('withSample', 'true');
+  params.set('page', String(safeNumber(ui.inspectorPage, 1, { min: 1 })));
+  params.set('limit', '20');
+  if (isLive) params.set('hideDemo', 'true');
+
+  const res = await apiFetch(`/api/outreach-inspector?${params.toString()}`, { method: 'GET', timeoutMs: 7000 });
+  if (!res.offline && res.ok && Array.isArray(res.items)) {
+    ui.inspectorData = {
+      items: res.items,
+      total: res.total,
+      page: res.page,
+      totalPages: res.totalPages,
+      summary: res.summary
+    };
+    if (!ui.inspectorSelectedId || !res.items.some((x) => x.id === ui.inspectorSelectedId)) {
+      ui.inspectorSelectedId = res.items[0]?.id || null;
+      ui.inspectorSelectedRecord = res.items[0] || null;
+    } else {
+      ui.inspectorSelectedRecord = res.items.find((x) => x.id === ui.inspectorSelectedId) || res.items[0] || null;
+    }
+    if (showFeedback) showToast(`Sent Emails & Samples refreshed (${res.total} record(s)) ✓`, 'success');
+  } else {
+    ui.inspectorData = null;
+    if (showFeedback) showToast('Showing locally cached outreach logs.', 'info');
+  }
+  if (appState) renderApp();
+}
+
 /* --- Master Render Loop --- */
 function renderApp() {
   if (!appState) return;
@@ -9740,6 +10643,7 @@ function renderApp() {
     switch (ui.activeTab) {
       case 'analytics': main.innerHTML = renderAnalyticsTab(appState, ui); break;
       case 'revenue': main.innerHTML = renderRevenueUsageTab(appState, ui); break;
+      case 'outreach-inspector': main.innerHTML = renderOutreachInspectorTab(appState, ui); break;
       case 'manual': main.innerHTML = renderManualTab(appState, ui); break;
       case 'global': main.innerHTML = renderGlobalTab(appState, ui); break;
       case 'api': main.innerHTML = renderApiTab(appState, ui); break;
@@ -9785,9 +10689,13 @@ async function syncCall(path, { method = 'POST', body = {}, includeGeminiKey = f
     ui.offlineMode = false;
     if (res.ok && res.state) {
       appState = res.state;
+      ui.inspectorData = null;
       hydrateServerEnvelope(res);
       persistLocalMirror();
       renderApp();
+      if (ui.activeTab === 'outreach-inspector') {
+        fetchOutreachInspector();
+      }
       return res;
     }
     hydrateServerEnvelope(res, { chimeOnIncrease: false });
@@ -10092,8 +11000,12 @@ async function handleClick(e) {
   const tabBtn = e.target.closest('[data-tab]');
   if (tabBtn) {
     ui.activeTab = tabBtn.dataset.tab;
+    ui.inspectorMobileOpen = false;
     setMobileSidebarOpen(false);
     renderApp();
+    if (ui.activeTab === 'outreach-inspector') {
+      fetchOutreachInspector();
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
@@ -10216,7 +11128,82 @@ async function handleClick(e) {
       if (scope === 'leads') ui.leadsPage = nextPage;
       if (scope === 'crm') ui.crmPage = nextPage;
       if (scope === 'outbox') ui.outboxPage = nextPage;
+      if (scope === 'inspector') {
+        ui.inspectorPage = nextPage;
+        await fetchOutreachInspector();
+        break;
+      }
       renderApp();
+      break;
+    }
+
+    case 'select-outreach-log': {
+      const id = actionEl.dataset.outreachId;
+      if (!id) break;
+      ui.inspectorSelectedId = id;
+      ui.inspectorMobileOpen = window.innerWidth < 1024;
+      const existing = (ui.inspectorData?.items || appState?.outreachLogs || []).find((x) => x.id === id);
+      if (existing) ui.inspectorSelectedRecord = existing;
+      renderApp();
+      const detailRes = await apiFetch(`/api/outreach-inspector/${encodeURIComponent(id)}`, { method: 'GET', timeoutMs: 6000 });
+      if (!detailRes.offline && detailRes.ok && detailRes.record) {
+        ui.inspectorSelectedRecord = detailRes.record;
+        renderApp();
+      }
+      break;
+    }
+
+    case 'close-inspector-mobile': {
+      ui.inspectorMobileOpen = false;
+      renderApp();
+      break;
+    }
+
+    case 'toggle-inspector-sample-only': {
+      ui.inspectorWithSample = !ui.inspectorWithSample;
+      ui.inspectorPage = 1;
+      await fetchOutreachInspector();
+      break;
+    }
+
+    case 'refresh-outreach-inspector': {
+      await fetchOutreachInspector({ showFeedback: true });
+      break;
+    }
+
+    case 'clear-inspector-filters': {
+      ui.inspectorSearch = '';
+      ui.inspectorMarket = 'ALL';
+      ui.inspectorStatus = 'ALL';
+      ui.inspectorWithSample = false;
+      ui.inspectorPage = 1;
+      await fetchOutreachInspector();
+      break;
+    }
+
+    case 'copy-inspector-email': {
+      const id = actionEl.dataset.outreachId;
+      const rec = (ui.inspectorSelectedRecord && ui.inspectorSelectedRecord.id === id)
+        ? ui.inspectorSelectedRecord
+        : (ui.inspectorData?.items || appState?.outreachLogs || []).find((x) => x.id === id);
+      if (rec) {
+        const text = `Subject: ${rec.emailSubject || ''}\n\n${rec.emailBody || ''}`.trim();
+        await copyToClipboard(text, 'Sent Email');
+      }
+      break;
+    }
+
+    case 'copy-inspector-sample': {
+      const id = actionEl.dataset.outreachId;
+      const rec = (ui.inspectorSelectedRecord && ui.inspectorSelectedRecord.id === id)
+        ? ui.inspectorSelectedRecord
+        : (ui.inspectorData?.items || appState?.outreachLogs || []).find((x) => x.id === id);
+      if (rec) {
+        const parts = [];
+        if (rec.painPointBrief?.diagnosis) parts.push(`Pain-Point Diagnosis: ${rec.painPointBrief.diagnosis}`);
+        if (rec.sampleContent?.plainText) parts.push(rec.sampleContent.plainText);
+        await copyToClipboard(parts.join('\n\n').trim() || rec.emailBody || '', 'Sent Sample Copy');
+      }
       break;
     }
 
@@ -10234,6 +11221,7 @@ async function handleClick(e) {
       if (target === 'leads') { ui.searchLeads = ''; ui.leadsPage = 1; }
       if (target === 'crm') { ui.searchCrm = ''; ui.crmPage = 1; }
       if (target === 'outbox') { ui.searchOutbox = ''; ui.outboxPage = 1; }
+      if (target === 'inspector') { ui.inspectorSearch = ''; ui.inspectorPage = 1; await fetchOutreachInspector(); break; }
       renderApp();
       break;
     }
@@ -11317,6 +12305,18 @@ async function handleChange(e) {
     case 'coach-plan-change': ui.coachPlanId = el.value; break;
     case 'coach-lang-change': ui.coachLanguage = el.value; break;
     case 'set-batch-size': ui.emailBatchSize = safeNumber(el.value, 6, { min: 1, max: 60 }); renderApp(); break;
+    case 'inspector-market-change': {
+      ui.inspectorMarket = el.value || 'ALL';
+      ui.inspectorPage = 1;
+      await fetchOutreachInspector();
+      break;
+    }
+    case 'inspector-status-change': {
+      ui.inspectorStatus = el.value || 'ALL';
+      ui.inspectorPage = 1;
+      await fetchOutreachInspector();
+      break;
+    }
     case 'crm-change-plan': {
       const id = el.dataset.crmId;
       const planId = el.value;
@@ -12314,6 +13314,20 @@ function bindDebouncedSearchAndChartTooltips() {
     if (scope === 'leads') { ui.searchLeads = val; ui.leadsPage = 1; }
     if (scope === 'crm') { ui.searchCrm = val; ui.crmPage = 1; }
     if (scope === 'outbox') { ui.searchOutbox = val; ui.outboxPage = 1; }
+    if (scope === 'inspector') {
+      ui.inspectorSearch = val;
+      ui.inspectorPage = 1;
+      fetchOutreachInspector().then(() => {
+        if (inputId) {
+          const nextInput = document.getElementById(inputId) || document.querySelector('[data-debounced-search="inspector"]');
+          if (nextInput) {
+            nextInput.focus();
+            try { nextInput.setSelectionRange(val.length, val.length); } catch { /* ignore */ }
+          }
+        }
+      });
+      return;
+    }
     renderApp();
     if (inputId) {
       const nextInput = document.getElementById(inputId) || document.querySelector(`[data-debounced-search="${scope}"]`);
@@ -12381,6 +13395,10 @@ async function init() {
     if (e.key === 'Escape') {
       ['coach-modal', 'fulfillment-modal', 'install-modal', 'confirm-modal'].forEach(closeModal);
       setMobileSidebarOpen(false);
+      if (ui.inspectorMobileOpen) {
+        ui.inspectorMobileOpen = false;
+        renderApp();
+      }
       const drawer = document.getElementById('ai-cmd-drawer');
       if (drawer) drawer.hidden = true;
     }

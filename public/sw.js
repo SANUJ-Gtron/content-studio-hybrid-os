@@ -1,4 +1,4 @@
-const CACHE_NAME = 'content-studio-hybrid-os-v3.1.0';
+const CACHE_NAME = 'content-studio-hybrid-os-v3.2.1';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

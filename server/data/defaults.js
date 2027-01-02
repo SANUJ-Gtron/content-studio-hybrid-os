@@ -1,4 +1,5 @@
 import { computeContentHash } from '../lib/security.js';
+import { buildDemoOutreachLogs } from '../services/outreachInspector.js';
 
 export function createInitialState(env = {}) {
   const nowIso = new Date().toISOString();
@@ -810,6 +811,7 @@ export function createInitialState(env = {}) {
     executionAgents,
     parallelHunts,
     generationJobs: [],
+    outreachLogs: buildDemoOutreachLogs(plans, { agencyName: 'Content Studio' }),
     crmClients: crmClients.map((c) => ({ ...c, isDemo: true, isSample: true })),
     reviews: reviews.map((r) => ({ ...r, isDemo: true, isSample: true })),
     analyticsSeries,
@@ -869,6 +871,14 @@ export function loadDemoData(state, env = {}) {
     }
   }
 
+  if (!Array.isArray(state.outreachLogs)) state.outreachLogs = [];
+  const existingOutIds = new Set(state.outreachLogs.map((o) => o.id));
+  for (const dl of fresh.outreachLogs || []) {
+    if (!existingOutIds.has(dl.id)) {
+      state.outreachLogs.push(dl);
+    }
+  }
+
   if (!Array.isArray(state.analyticsSeries) || state.analyticsSeries.length === 0) {
     state.analyticsSeries = fresh.analyticsSeries;
   }
@@ -910,6 +920,10 @@ export function clearDemoData(state, { wipeAllLeadsAndClients = false } = {}) {
   state.reviews = wipeAllLeadsAndClients
     ? []
     : (state.reviews || []).filter((r) => !isRecordDemo(r));
+
+  state.outreachLogs = wipeAllLeadsAndClients
+    ? []
+    : (state.outreachLogs || []).filter((o) => !isRecordDemo(o));
 
   state.analyticsSeries = (state.analyticsSeries || []).filter((pt) => !isRecordDemo(pt));
 

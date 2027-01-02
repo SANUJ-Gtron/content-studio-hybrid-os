@@ -131,13 +131,14 @@ function watchClientReplies() {
 export const TAB_BACKDROPS = {
   analytics: { emblem: 'analytics', label: '01 / OVERVIEW' },
   revenue: { emblem: 'revenue', label: '02 / REVENUE & USAGE' },
-  manual: { emblem: 'outreach', label: '03 / MANUAL + AI REPLY' },
-  global: { emblem: 'agents', label: '04 / AGENTS & MULTI-HUNT' },
-  api: { emblem: 'cashfree', label: '05 / API & CASHFREE' },
-  crm: { emblem: 'crm', label: '06 / CRM & PLANS' },
-  reels: { emblem: 'reels', label: '07 / AI REELS & ADS' },
-  plans: { emblem: 'plans', label: '08 / PRICING MATRIX' },
-  app: { emblem: 'settings', label: '09 / SETTINGS' }
+  'outreach-inspector': { emblem: 'outreach', label: '03 / SENT EMAILS & SAMPLES' },
+  manual: { emblem: 'outreach', label: '04 / MANUAL + AI REPLY' },
+  global: { emblem: 'agents', label: '05 / AGENTS & MULTI-HUNT' },
+  api: { emblem: 'cashfree', label: '06 / API & CASHFREE' },
+  crm: { emblem: 'crm', label: '07 / CRM & PLANS' },
+  reels: { emblem: 'reels', label: '08 / AI REELS & ADS' },
+  plans: { emblem: 'plans', label: '09 / PRICING MATRIX' },
+  app: { emblem: 'settings', label: '10 / SETTINGS' }
 };
 
 /* ============================================================================
@@ -648,6 +649,361 @@ export function renderRevenueUsageTab(state, ui) {
           </div>
         `}
       </section>
+    </div>
+  `;
+}
+
+function formatRelativeTime(iso) {
+  const ts = new Date(iso || 0).getTime();
+  if (!Number.isFinite(ts) || ts <= 0) return '—';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return `${Math.floor(diffSec / 86400)}d ago`;
+}
+
+function inspectorStatusBadgeClass(status) {
+  switch (String(status || '').toUpperCase()) {
+    case 'REPLIED': return 'badge-green';
+    case 'SENT': return 'badge-sky';
+    case 'FOLLOWUP_SENT': return 'badge-gold';
+    case 'BOUNCED':
+    case 'FAILED': return 'badge-red';
+    default: return 'badge-amber';
+  }
+}
+
+/* ============================================================================
+   TAB 01C: SENT EMAILS & SAMPLES INSPECTOR (SPLIT LIQUID-GLASS READER)
+   ============================================================================ */
+export function renderOutreachInspectorTab(state, ui) {
+  const isLive = state.settings?.appMode === 'live';
+  const query = String(ui.inspectorSearch || '').trim();
+  const marketFilter = String(ui.inspectorMarket || 'ALL').toUpperCase();
+  const statusFilter = String(ui.inspectorStatus || 'ALL').toUpperCase();
+  const withSampleOnly = Boolean(ui.inspectorWithSample);
+  const pageSize = 20;
+
+  // Prefer live server envelope from GET /api/outreach-inspector; seamlessly fall back to state.outreachLogs
+  let items = [];
+  let total = 0;
+  let currentPage = safeNumber(ui.inspectorPage, 1, { min: 1 });
+  let totalPages = 1;
+  let summary = { totalSent: 0, withSamples: 0, repliedCount: 0, failedCount: 0 };
+
+  if (ui.inspectorData && Array.isArray(ui.inspectorData.items)) {
+    items = ui.inspectorData.items;
+    total = safeNumber(ui.inspectorData.total, items.length);
+    currentPage = safeNumber(ui.inspectorData.page, 1, { min: 1 });
+    totalPages = Math.max(1, safeNumber(ui.inspectorData.totalPages, 1));
+    summary = ui.inspectorData.summary || summary;
+  } else {
+    const raw = (state.outreachLogs || []).filter((r) => !(isLive && isDemoItem(r)));
+    summary = {
+      totalSent: raw.filter((r) => r.status !== 'FAILED' && r.status !== 'BOUNCED').length,
+      withSamples: raw.filter((r) => (r.sampleType && r.sampleType !== 'None') || r.samplePdfUrl || r.sampleContent?.plainText).length,
+      repliedCount: raw.filter((r) => r.status === 'REPLIED').length,
+      failedCount: raw.filter((r) => r.status === 'FAILED' || r.status === 'BOUNCED').length
+    };
+    const qLower = query.toLowerCase();
+    const filtered = raw.filter((r) => {
+      if (qLower && !`${r.brandName || ''} ${r.recipientEmail || ''} ${r.emailSubject || ''} ${r.niche || ''} ${r.sentFromInbox || ''}`.toLowerCase().includes(qLower)) return false;
+      if (marketFilter !== 'ALL' && String(r.market || '').toUpperCase() !== marketFilter) return false;
+      if (statusFilter !== 'ALL' && String(r.status || '').toUpperCase() !== statusFilter) return false;
+      if (withSampleOnly && !((r.sampleType && r.sampleType !== 'None') || r.samplePdfUrl || r.sampleContent?.plainText)) return false;
+      return true;
+    });
+    total = filtered.length;
+    totalPages = Math.max(1, Math.ceil(total / pageSize));
+    currentPage = Math.min(currentPage, totalPages);
+    items = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  }
+
+  const selectedRecord = (ui.inspectorSelectedRecord && items.some((x) => x.id === ui.inspectorSelectedRecord.id))
+    ? ui.inspectorSelectedRecord
+    : (items.find((x) => x.id === ui.inspectorSelectedId) || items[0] || null);
+
+  const hasFilters = Boolean(query || marketFilter !== 'ALL' || statusFilter !== 'ALL' || withSampleOnly);
+  const sampleObj = selectedRecord?.sampleContent || null;
+  const briefObj = selectedRecord?.painPointBrief || null;
+  const hasPdf = Boolean(selectedRecord && (selectedRecord.samplePdfUrl || selectedRecord.attachedFilename || selectedRecord.sampleType === '2-Page Custom Preview PDF'));
+  const pdfBaseUrl = selectedRecord
+    ? (selectedRecord.samplePdfUrl || `/api/outreach-inspector/${encodeURIComponent(selectedRecord.id)}/sample.pdf`)
+    : '';
+  const pdfDownloadUrl = pdfBaseUrl
+    ? `${pdfBaseUrl}${pdfBaseUrl.includes('?') ? '&' : '?'}download=1`
+    : '';
+
+  return `
+    <div class="tab-stage" id="outreach-inspector-page">
+      <div class="glass-page-head">
+        <div class="studio-head-cluster">
+          ${renderStudioEmblem('outreach', 'md')}
+          <div>
+            <h2 class="glass-page-title">Sent Emails &amp; Samples</h2>
+            <p class="glass-page-sub">Inspect every dispatched outreach email, sender inbox, custom brand pain-point brief, sample copy, and attached 2-Page Preview PDF.</p>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-sm btn-outline" data-action="refresh-outreach-inspector" id="btn-inspector-refresh">↻ Refresh</button>
+          <button type="button" class="btn btn-sm btn-gold" data-tab="api">Send Email Batch ↗</button>
+        </div>
+      </div>
+
+      <!-- 4 Compact Liquid-Glass KPI Counters -->
+      <section class="grid-4" aria-label="Outreach Inspector Summary Metrics">
+        <article class="kpi-tile" data-tip-title="Total Dispatched Outreach" data-tip-val="${summary.totalSent} delivered email & DM outreach record(s) logged">
+          <div class="kpi-label">Total Sent</div>
+          <div class="kpi-value">${summary.totalSent}</div>
+          <div class="kpi-note">${isLive ? 'Genuine LIVE sends only' : 'Includes sandbox test sends'}</div>
+        </article>
+        <article class="kpi-tile" data-tip-title="Custom Samples Delivered" data-tip-val="${summary.withSamples} record(s) include custom PDF preview, brief, or sample copy">
+          <div class="kpi-label">Samples Delivered</div>
+          <div class="kpi-value is-amber">${summary.withSamples}</div>
+          <div class="kpi-note">2-Page Preview PDFs &amp; Hooks</div>
+        </article>
+        <article class="kpi-tile" data-tip-title="Prospect Replies Captured" data-tip-val="${summary.repliedCount} outreach thread(s) received a prospect reply">
+          <div class="kpi-label">Replies</div>
+          <div class="kpi-value is-green">${summary.repliedCount}</div>
+          <div class="kpi-note">Auto-synced via reply webhook</div>
+        </article>
+        <article class="kpi-tile" data-tip-title="Failed or Bounced Sends" data-tip-val="${summary.failedCount} attempt(s) bounced or hit relay error">
+          <div class="kpi-label">Failed</div>
+          <div class="kpi-value ${summary.failedCount > 0 ? 'is-red' : ''}">${summary.failedCount}</div>
+          <div class="kpi-note">Bounced or relay failure logs</div>
+        </article>
+      </section>
+
+      <!-- Top Filter Bar (300ms Debounced Search + Market + Status + With Sample Toggle) -->
+      <section class="inspector-filter-bar" aria-label="Filter Sent Emails">
+        <div class="glass-search-wrap">
+          <span class="glass-search-ico" aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            class="glass-search-input"
+            id="search-inspector-input"
+            data-debounced-search="inspector"
+            value="${escapeHtml(query)}"
+            placeholder="Search brand, recipient email, subject, niche, or sender inbox…"
+            aria-label="Search sent emails and samples"
+          />
+        </div>
+
+        <select class="inspector-select" id="inspector-market-select" data-action="inspector-market-change" aria-label="Filter by Market">
+          <option value="ALL" ${marketFilter === 'ALL' ? 'selected' : ''}>All Markets</option>
+          <option value="IN" ${marketFilter === 'IN' ? 'selected' : ''}>🇮🇳 India (IN)</option>
+          <option value="US" ${marketFilter === 'US' ? 'selected' : ''}>🇺🇸 USA (US)</option>
+          <option value="UK" ${marketFilter === 'UK' ? 'selected' : ''}>🇬🇧 UK (UK)</option>
+          <option value="UAE" ${marketFilter === 'UAE' ? 'selected' : ''}>🇦🇪 UAE (UAE)</option>
+          <option value="EU" ${marketFilter === 'EU' ? 'selected' : ''}>🇪🇺 Europe (EU)</option>
+        </select>
+
+        <select class="inspector-select" id="inspector-status-select" data-action="inspector-status-change" aria-label="Filter by Status">
+          <option value="ALL" ${statusFilter === 'ALL' ? 'selected' : ''}>All Statuses</option>
+          <option value="SENT" ${statusFilter === 'SENT' ? 'selected' : ''}>SENT</option>
+          <option value="REPLIED" ${statusFilter === 'REPLIED' ? 'selected' : ''}>REPLIED</option>
+          <option value="FOLLOWUP_SENT" ${statusFilter === 'FOLLOWUP_SENT' ? 'selected' : ''}>FOLLOWUP_SENT</option>
+          <option value="FAILED" ${statusFilter === 'FAILED' ? 'selected' : ''}>FAILED</option>
+          <option value="BOUNCED" ${statusFilter === 'BOUNCED' ? 'selected' : ''}>BOUNCED</option>
+        </select>
+
+        <button
+          type="button"
+          class="glass-filter-pill ${withSampleOnly ? 'is-active' : ''}"
+          id="btn-inspector-sample-only"
+          data-action="toggle-inspector-sample-only"
+          aria-pressed="${withSampleOnly ? 'true' : 'false'}"
+        >
+          ${withSampleOnly ? '✓ With Sample Only' : 'With Sample Only'}
+        </button>
+
+        ${hasFilters ? '<button type="button" class="btn btn-sm btn-ghost" data-action="clear-inspector-filters">Reset</button>' : ''}
+      </section>
+
+      ${items.length === 0 ? `
+        <section class="empty-state-box mt-md" id="inspector-empty-state">
+          ${renderStudioEmblem('outreach', 'lg')}
+          <h3 class="empty-state-title">${hasFilters ? 'No sent outreach matches these filters' : 'No sent emails or samples logged yet'}</h3>
+          <p class="empty-state-desc">
+            ${hasFilters
+              ? 'Try clearing your search, market, or status filter to inspect all recorded emails and custom samples.'
+              : 'Send your first cold email batch or 2-Page Preview PDF inside API & Cashfree — every exact subject, email body, pain-point brief, and PDF sample will appear here automatically.'}
+          </p>
+          <div class="btn-row">
+            ${hasFilters ? '<button type="button" class="btn btn-sm btn-outline" data-action="clear-inspector-filters">Clear Filters</button>' : ''}
+            <button type="button" class="btn btn-sm btn-gold" data-tab="api">Open API &amp; Cashfree ↗</button>
+            <button type="button" class="btn btn-sm btn-outline" data-tab="global">Launch Lead Hunter ↗</button>
+          </div>
+        </section>
+      ` : `
+        <!-- SPLIT LIQUID-GLASS INSPECTOR (Left Paginated List + Right Full Email & Sample Reader) -->
+        <section class="inspector-split" aria-label="Sent Emails and Samples Split Inspector">
+          <!-- LEFT PANE: PAGINATED SENT LIST -->
+          <div class="inspector-list-pane" id="inspector-list-pane">
+            <div class="inspector-list-stack">
+              ${items.map((item) => {
+                const isSel = selectedRecord && selectedRecord.id === item.id;
+                const itemHasSample = Boolean((item.sampleType && item.sampleType !== 'None') || item.samplePdfUrl || item.attachedFilename || item.sampleContent?.plainText);
+                const flag = MARKET_FLAGS[item.market] || '🌍';
+                return `
+                  <button
+                    type="button"
+                    class="inspector-row ${isSel ? 'is-selected' : ''}"
+                    data-action="select-outreach-log"
+                    data-outreach-id="${escapeHtml(item.id)}"
+                    aria-pressed="${isSel ? 'true' : 'false'}"
+                  >
+                    <div class="inspector-row-top">
+                      <span class="inspector-row-brand">${flag} ${escapeHtml(item.brandName || 'Brand Prospect')}</span>
+                      <span class="badge ${inspectorStatusBadgeClass(item.status)}">${escapeHtml(item.status || 'SENT')}</span>
+                    </div>
+                    <div class="inspector-row-email mono">${escapeHtml(item.recipientEmail || item.handle || '—')}</div>
+                    <div class="inspector-row-meta">
+                      <span class="badge">${escapeHtml(item.market || 'IN')}</span>
+                      ${itemHasSample ? '<span class="badge badge-gold">Sample Attached</span>' : ''}
+                      <span>${escapeHtml(item.channel || 'Cold Email API')}</span>
+                      <span>·</span>
+                      <span class="mono">${escapeHtml(formatRelativeTime(item.sentAt))}</span>
+                    </div>
+                    ${item.sentFromInbox ? `<div class="muted mono" style="font-size:11px;">From: ${escapeHtml(item.sentFromInbox)}</div>` : ''}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            ${totalPages > 1 ? `
+              <div class="pagination-bar">
+                <span class="mono">Page ${currentPage} / ${totalPages} (${total} total)</span>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-sm btn-ghost" data-action="paginate" data-scope="inspector" data-page="${currentPage - 1}" ${currentPage <= 1 ? 'disabled' : ''}>← Prev</button>
+                  <button type="button" class="btn btn-sm btn-ghost" data-action="paginate" data-scope="inspector" data-page="${currentPage + 1}" ${currentPage >= totalPages ? 'disabled' : ''}>Next →</button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- RIGHT PANE: FULL EMAIL + SAMPLE INSPECTOR (Desktop Split · Mobile Slide-Over Drawer) -->
+          <div class="inspector-detail-pane ${ui.inspectorMobileOpen ? 'is-mobile-open' : ''}" id="inspector-detail-pane" aria-label="Selected Email and Sample Detail">
+            ${selectedRecord ? `
+              <article class="inspector-detail-card">
+                <div class="inspector-section-head">
+                  <div class="studio-head-cluster is-tight">
+                    ${renderStudioEmblem('outreach', 'sm')}
+                    <div>
+                      <h3 class="card-title" style="margin:0;">${MARKET_FLAGS[selectedRecord.market] || '🌍'} ${escapeHtml(selectedRecord.brandName)}</h3>
+                      <span class="muted mono">${escapeHtml(selectedRecord.recipientEmail || selectedRecord.handle || '')}</span>
+                    </div>
+                  </div>
+                  <div class="btn-row">
+                    <span class="badge ${inspectorStatusBadgeClass(selectedRecord.status)}">${escapeHtml(selectedRecord.status)}</span>
+                    <button type="button" class="btn btn-sm btn-outline btn-close-inspector-mobile" data-action="close-inspector-mobile">✕ Close</button>
+                  </div>
+                </div>
+
+                <!-- META HEADER -->
+                <div class="inspector-meta-grid">
+                  <div class="inspector-meta-item">
+                    <span class="inspector-meta-key">From (Sender Inbox)</span>
+                    <span class="inspector-meta-val mono">${escapeHtml(selectedRecord.sentFromInbox || 'Configured Relay')}</span>
+                  </div>
+                  <div class="inspector-meta-item">
+                    <span class="inspector-meta-key">Sent Timestamp</span>
+                    <span class="inspector-meta-val mono">${escapeHtml(selectedRecord.sentAt ? new Date(selectedRecord.sentAt).toLocaleString() : '—')}</span>
+                  </div>
+                  <div class="inspector-meta-item">
+                    <span class="inspector-meta-key">Market &amp; Niche</span>
+                    <span class="inspector-meta-val">${escapeHtml(selectedRecord.market || 'IN')} · ${escapeHtml(selectedRecord.niche || 'D2C Brand')}</span>
+                  </div>
+                  <div class="inspector-meta-item">
+                    <span class="inspector-meta-key">Channel &amp; Transport</span>
+                    <span class="inspector-meta-val">${escapeHtml(selectedRecord.channel || 'Cold Email API')}${selectedRecord.transport ? ` (${escapeHtml(selectedRecord.transport)})` : ''}</span>
+                  </div>
+                </div>
+
+                ${selectedRecord.errorDetail ? `
+                  <div class="policy-banner is-error">
+                    <div><strong>Delivery Diagnostic:</strong> <code>${escapeHtml(selectedRecord.errorDetail)}</code></div>
+                  </div>
+                ` : ''}
+
+                <!-- SECTION 1: EXACT EMAIL SENT -->
+                <div class="inspector-section">
+                  <div class="inspector-section-head">
+                    <h4 class="card-title" style="margin:0;">1. Exact Email Sent</h4>
+                    <button type="button" class="btn btn-sm btn-outline" data-action="copy-inspector-email" data-outreach-id="${escapeHtml(selectedRecord.id)}">1-Click Copy Email</button>
+                  </div>
+                  <div class="inspector-subject-line">Subject: ${escapeHtml(selectedRecord.emailSubject || '(No subject recorded)')}</div>
+                  <div class="inspector-reader-box" id="inspector-email-body">${escapeHtml(selectedRecord.emailBody || 'Sent before inspector logging enabled — metadata only')}</div>
+                </div>
+
+                <!-- SECTION 2: EXACT SAMPLE SENT -->
+                <div class="inspector-section">
+                  <div class="inspector-section-head">
+                    <div class="btn-row" style="gap:8px;">
+                      <h4 class="card-title" style="margin:0;">2. Exact Sample Sent</h4>
+                      <span class="badge badge-gold">${escapeHtml(selectedRecord.sampleType || 'None')}</span>
+                    </div>
+                    <div class="btn-row">
+                      ${(sampleObj?.plainText || briefObj?.diagnosis) ? `<button type="button" class="btn btn-sm btn-outline" data-action="copy-inspector-sample" data-outreach-id="${escapeHtml(selectedRecord.id)}">1-Click Copy Sample</button>` : ''}
+                      ${hasPdf ? `<a class="btn btn-sm btn-gold" href="${escapeHtml(pdfBaseUrl)}" target="_blank" rel="noopener noreferrer" id="btn-inspector-preview-pdf">👁 Preview Attached PDF</a>` : ''}
+                      ${hasPdf ? `<a class="btn btn-sm btn-outline" href="${escapeHtml(pdfDownloadUrl)}" download="${escapeHtml(selectedRecord.attachedFilename || 'sample-preview.pdf')}" id="btn-inspector-download-pdf">⬇ Download Sent PDF</a>` : ''}
+                    </div>
+                  </div>
+
+                  ${briefObj && (briefObj.diagnosis || (briefObj.gaps || []).length > 0) ? `
+                    <div class="inspector-sample-block is-full">
+                      <span class="inspector-meta-key">Brand Pain-Point Diagnosis</span>
+                      <div><strong>${escapeHtml(briefObj.diagnosis || '')}</strong></div>
+                      ${(briefObj.gaps || []).length > 0 ? `<ul style="margin:4px 0 0 18px; padding:0;">${briefObj.gaps.map((g) => `<li>${escapeHtml(g)}</li>`).join('')}</ul>` : ''}
+                      ${briefObj.quickWin ? `<div class="muted" style="margin-top:4px;"><strong>Quick Win:</strong> ${escapeHtml(briefObj.quickWin)}</div>` : ''}
+                    </div>
+                  ` : ''}
+
+                  ${sampleObj && ((sampleObj.productDescriptions || []).length > 0 || (sampleObj.captionsAndHooks || []).length > 0 || (sampleObj.paidAds || []).length > 0 || sampleObj.whatsappScript || sampleObj.hashtags) ? `
+                    <div class="inspector-sample-grid">
+                      ${(sampleObj.productDescriptions || []).length > 0 ? `
+                        <div class="inspector-sample-block is-full">
+                          <span class="inspector-meta-key">CRO Product Spotlight</span>
+                          <div style="white-space:pre-wrap;">${escapeHtml(sampleObj.productDescriptions.join('\n\n'))}</div>
+                        </div>
+                      ` : ''}
+                      ${(sampleObj.captionsAndHooks || []).length > 0 ? `
+                        <div class="inspector-sample-block">
+                          <span class="inspector-meta-key">Viral Reels Script &amp; 3-Sec Hook</span>
+                          <div style="white-space:pre-wrap;">${escapeHtml(sampleObj.captionsAndHooks.join('\n\n'))}</div>
+                        </div>
+                      ` : ''}
+                      ${(sampleObj.paidAds || []).length > 0 ? `
+                        <div class="inspector-sample-block">
+                          <span class="inspector-meta-key">Direct-Response Paid Ad Copy</span>
+                          <div style="white-space:pre-wrap;">${escapeHtml(sampleObj.paidAds.join('\n\n'))}</div>
+                        </div>
+                      ` : ''}
+                      ${sampleObj.whatsappScript ? `
+                        <div class="inspector-sample-block ${(sampleObj.paidAds || []).length > 0 ? 'is-full' : ''}">
+                          <span class="inspector-meta-key">WhatsApp / DM Sales-Closing Scripts</span>
+                          <div style="white-space:pre-wrap;">${escapeHtml(sampleObj.whatsappScript)}</div>
+                        </div>
+                      ` : ''}
+                      ${sampleObj.hashtags ? `
+                        <div class="inspector-sample-block is-full">
+                          <span class="inspector-meta-key">Bonus Niche Hashtag Cluster</span>
+                          <div class="mono" style="font-size:12px;">${escapeHtml(sampleObj.hashtags)}</div>
+                        </div>
+                      ` : ''}
+                    </div>
+                  ` : `
+                    <div class="inspector-sample-block">
+                      <span class="muted">${selectedRecord.legacyMetadataOnly ? 'Sent before inspector logging enabled — metadata only. You can still generate or download the brand preview PDF above if attached.' : 'No separate sample copy attached to this outreach message.'}</span>
+                    </div>
+                  `}
+                </div>
+              </article>
+            ` : ''}
+          </div>
+        </section>
+      `}
     </div>
   `;
 }
