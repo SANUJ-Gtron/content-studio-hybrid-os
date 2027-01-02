@@ -75,9 +75,14 @@ function renderPortalHtml({ client, state, message = '', error = '' }) {
     `;
   };
 
+  // Cashfree-only fallback (Razorpay fallback removed)
+  const cashfreeFallback =
+    state.settings?.cashfreeLinkBase ||
+    process.env.CASHFREE_PAYMENT_LINK_BASE ||
+    '';
   const payUrl = !client.advancePaid
-    ? (client.advancePaymentUrl || state.settings?.razorpayLinkBase || '')
-    : (client.finalPaymentUrl || state.settings?.razorpayLinkBase || '');
+    ? (client.advancePaymentUrl || cashfreeFallback)
+    : (client.finalPaymentUrl || cashfreeFallback);
   const payAmountLabel = !client.advancePaid
     ? formatMoney(fin.half, client.currency)
     : formatMoney(fin.balanceDue || fin.half, client.currency);
