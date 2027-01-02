@@ -92,7 +92,10 @@ export function resolvePaymentConfigForMarket({ settings = {}, env = {}, currenc
   const rawUpi = String(settings?.upiId || env?.DEFAULT_UPI_ID || '').trim();
   const isDefaultDummyUpi = !rawUpi || rawUpi.toLowerCase() === 'contentstudio@upi';
 
-  const cashfreeLinkBase = String(settings?.cashfreeLinkBase || env?.CASHFREE_PAYMENT_LINK_BASE || '').trim();
+  const rawCashfreeFallback = String(settings?.cashfreeLinkBase || env?.CASHFREE_PAYMENT_LINK_BASE || '').trim();
+  const cashfreeLinkBase = rawCashfreeFallback && !/merchant\.cashfree\.com|dashboard\.cashfree\.com|www\.cashfree\.com|\/webhook|razorpay\.io|rzp\.io/i.test(rawCashfreeFallback)
+    ? rawCashfreeFallback
+    : '';
   const hasCashfreeApi = Boolean(env?.CASHFREE_APP_ID && env?.CASHFREE_SECRET_KEY);
 
   const stripeLink = String(settings?.stripeLinkBase || env?.STRIPE_PAYMENT_LINK_URL || '').trim();

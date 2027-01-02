@@ -420,4 +420,116 @@ test('6. Bulk-replace demo emails with real emails and update runtime API keys w
   }
 });
 
+test('7. Portal 50% Pay button NEVER opens merchant.cashfree.com or /webhook/cashfree; /portal/:token/pay mints live Cashfree checkout (with 401 env auto-retry) or shows Instant UPI', async () => {
+  // Reject pasting merchant.cashfree.com or /webhook/cashfree into Settings
+  const calls = [];
+  const mockRetryFetch = async (url) => {
+    calls.push(url);
+    if (url.includes('api.cashfree.com/pg/links')) {
+      return { ok: false, status: 401, text: async () => JSON.stringify({ message: 'authentication Failed' }) };
+    }
+    if (url.includes('sandbox.cashfree.com/pg/links')) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          link_id: 'cf_retry_ok_1',
+          link_url: 'https://payments-test.cashfree.com/links/live_checkout_999'
+        })
+      };
+    }
+    return { ok: false, status: 404, text: async () => 'not found' };
+  };
+
+  const { server, baseUrl } = await startTestServer({
+    CASHFREE_APP_ID: 'CF_KEY_NO_PREFIX_123',
+    CASHFREE_SECRET_KEY: 'secret_no_prefix_xyz',
+    CASHFREE_ENV: 'PRODUCTION',
+    CASHFREE_PAYMENT_LINK_BASE: 'https://merchant.cashfree.com/content-studio',
+    DEFAULT_APP_MODE: 'live',
+    DEFAULT_UPI_ID: '9546058891@slc'
+  }, mockRetryFetch);
+
+  try {
+    // Settings API must block merchant.cashfree.com & /webhook/cashfree
+    const badMerchant = await reqJson(baseUrl, '/api/settings', {
+      method: 'PUT',
+      body: { cashfreeLinkBase: 'https://merchant.cashfree.com/content-studio' }
+    });
+    assert.equal(badMerchant.status, 400);
+
+    const badWebhook = await reqJson(baseUrl, '/api/settings', {
+      method: 'PUT',
+      body: { cashfreeLinkBase: 'https://contentcraft-content-studio.onrender.com/webhook/cashfree' }
+    });
+    assert.equal(badWebhook.status, 400);
+
+    // Create a client deal (no advancePaymentUrl yet, env fallback was poisoned with merchant.cashfree.com)
+    const leadRes = await reqJson(baseUrl, '/api/leads', {
+      method: 'POST',
+      body: { name: 'Fitness Eddy', handle: '@fitnesseddy', market: 'IN', planId: 'in-growth' }
+    });
+    const wonRes = await reqJson(baseUrl, '/api/crm/deal-won', {
+      method: 'POST',
+      body: { leadId: leadRes.json.lead.id }
+    });
+    const token = wonRes.json.client.portalToken;
+    assert.ok(token);
+
+    // Portal page must NEVER link to merchant.cashfree.com; it must point Pay button to /portal/:token/pay
+    const portalHtml = await (await fetch(`${baseUrl}/portal/${token}`)).text();
+    assert.equal(portalHtml.includes('merchant.cashfree.com'), false, 'Portal must NEVER link to merchant.cashfree.com');
+    assert.ok(portalHtml.includes(`/portal/${token}/pay`), 'Pay button must route to on-demand /portal/:token/pay');
+
+    // Clicking /portal/:token/pay tries PRODUCTION -> 401 -> auto-retries SANDBOX -> 302 redirects to real Cashfree checkout URL!
+    const payRes = await fetch(`${baseUrl}/portal/${token}/pay`, { redirect: 'manual' });
+    assert.equal(payRes.status, 302);
+    assert.equal(payRes.headers.get('location'), 'https://payments-test.cashfree.com/links/live_checkout_999');
+    assert.equal(calls.length, 2, 'Should try primary env then auto-retry alternate env on 401');
+  } finally {
+    server.close();
+  }
+
+  // If BOTH Cashfree hosts return 401, /portal/:token/pay must show Instant UPI Checkout Box instead of merchant.cashfree.com!
+  const always401Fetch = async () => ({
+    ok: false,
+    status: 401,
+    text: async () => JSON.stringify({ message: 'authentication Failed' })
+  });
+  const srv2 = await startTestServer({
+    CASHFREE_APP_ID: 'BAD_APP_ID',
+    CASHFREE_SECRET_KEY: 'BAD_SECRET',
+    CASHFREE_ENV: 'PRODUCTION',
+    CASHFREE_PAYMENT_LINK_BASE: 'https://merchant.cashfree.com/content-studio',
+    DEFAULT_APP_MODE: 'live',
+    DEFAULT_UPI_ID: '9546058891@slc'
+  }, always401Fetch);
+
+  try {
+    const leadRes = await reqJson(srv2.baseUrl, '/api/leads', {
+      method: 'POST',
+      body: { name: 'UPI Fallback Client', handle: '@upiclient', market: 'IN', planId: 'in-growth' }
+    });
+    const wonRes = await reqJson(srv2.baseUrl, '/api/crm/deal-won', {
+      method: 'POST',
+      body: { leadId: leadRes.json.lead.id }
+    });
+    const token = wonRes.json.client.portalToken;
+
+    const payRes = await fetch(`${srv2.baseUrl}/portal/${token}/pay`, { redirect: 'manual' });
+    assert.equal(payRes.status, 302);
+    const redirectLoc = payRes.headers.get('location') || '';
+    assert.match(redirectLoc, new RegExp(`/portal/${token}\\?pay=upi`));
+    assert.equal(redirectLoc.includes('merchant.cashfree.com'), false);
+
+    const upiPageHtml = await (await fetch(`${srv2.baseUrl}${redirectLoc}`)).text();
+    assert.match(upiPageHtml, /Instant UPI Payment/i);
+    assert.match(upiPageHtml, /9546058891@slc/);
+    assert.match(upiPageHtml, /upi:\/\/pay\?/);
+  } finally {
+    srv2.server.close();
+  }
+});
+
+
 

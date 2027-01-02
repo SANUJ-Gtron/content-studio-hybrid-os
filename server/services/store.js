@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createInitialState } from '../data/defaults.js';
+import { sanitizeCheckoutPaymentUrl } from './cashfreeService.js';
 
 const REMOTE_STATE_KEY = 'content_studio_hybrid_os_state_v3';
 
@@ -119,21 +120,22 @@ export class StateStore {
   _hydrateMissingKeys(existing) {
     const defaults = createInitialState(this.env);
     const mergedSettings = { ...defaults.settings, ...(existing.settings || {}) };
-    // Auto-migrate legacy persisted state cleanly off deprecated payment link keys
+    // Auto-migrate legacy persisted state cleanly off deprecated or non-checkout payment URLs
+    // (e.g. legacy gateways, merchant.cashfree.com dashboard URLs, or /webhook/cashfree URLs).
     if ('razorpayLinkBase' in mergedSettings) {
       delete mergedSettings.razorpayLinkBase;
     }
-    if (!mergedSettings.cashfreeLinkBase && this.env?.CASHFREE_PAYMENT_LINK_BASE) {
-      mergedSettings.cashfreeLinkBase = this.env.CASHFREE_PAYMENT_LINK_BASE;
-    }
+    mergedSettings.cashfreeLinkBase = sanitizeCheckoutPaymentUrl(
+      mergedSettings.cashfreeLinkBase || this.env?.CASHFREE_PAYMENT_LINK_BASE || ''
+    );
     if (!['SANDBOX', 'PRODUCTION'].includes(String(mergedSettings.cashfreeEnv || '').toUpperCase())) {
       mergedSettings.cashfreeEnv = defaults.settings.cashfreeEnv || 'SANDBOX';
     }
     const cleanClients = (Array.isArray(existing.crmClients) ? existing.crmClients : defaults.crmClients).map((c) => {
       if (!c || typeof c !== 'object') return c;
       const copy = { ...c };
-      if (/rzp\.io|razorpay/i.test(String(copy.advancePaymentUrl || ''))) copy.advancePaymentUrl = '';
-      if (/rzp\.io|razorpay/i.test(String(copy.finalPaymentUrl || ''))) copy.finalPaymentUrl = '';
+      if (copy.advancePaymentUrl) copy.advancePaymentUrl = sanitizeCheckoutPaymentUrl(copy.advancePaymentUrl);
+      if (copy.finalPaymentUrl) copy.finalPaymentUrl = sanitizeCheckoutPaymentUrl(copy.finalPaymentUrl);
       return copy;
     });
     return {

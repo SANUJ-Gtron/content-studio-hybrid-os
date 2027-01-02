@@ -1,6 +1,11 @@
 import express from 'express';
 import { escapeHtml, safeNumber } from '../lib/security.js';
 import { findPlanOrFocus, formatMoney } from '../services/aiCoach.js';
+import {
+  buildUpiDeepLink,
+  createCashfreePaymentLink,
+  sanitizeCheckoutPaymentUrl
+} from '../services/cashfreeService.js';
 import { calculateClientFinancials } from '../services/crmService.js';
 import {
   buildTwoPagePreviewPack,
@@ -27,7 +32,7 @@ function sliceDemoItems(arr = []) {
   };
 }
 
-function renderPortalHtml({ client, state, env = {}, message = '', error = '' }) {
+function renderPortalHtml({ client, state, env = {}, message = '', error = '', showUpiFallback = false }) {
   const agency = state.settings?.agencyName || 'Content Studio';
   const fin = calculateClientFinancials(client);
   const pkg = client.deliveryPackage || null;
@@ -75,13 +80,28 @@ function renderPortalHtml({ client, state, env = {}, message = '', error = '' })
     `;
   };
 
-  const fallbackCfUrl = String(state.settings?.cashfreeLinkBase || env?.CASHFREE_PAYMENT_LINK_BASE || process.env.CASHFREE_PAYMENT_LINK_BASE || '').trim();
-  const payUrl = !client.advancePaid
-    ? (client.advancePaymentUrl || client.finalPaymentUrl || fallbackCfUrl)
-    : (client.finalPaymentUrl || client.advancePaymentUrl || fallbackCfUrl);
-  const payAmountLabel = !client.advancePaid
-    ? formatMoney(fin.half, client.currency)
-    : formatMoney(fin.balanceDue || fin.half, client.currency);
+  // Strict checkout URL guard: NEVER link to Cashfree merchant landing page or webhook URL!
+  const directSavedUrl = sanitizeCheckoutPaymentUrl(
+    !client.advancePaid ? client.advancePaymentUrl : client.finalPaymentUrl
+  );
+  const fallbackCfUrl = sanitizeCheckoutPaymentUrl(
+    state.settings?.cashfreeLinkBase || env?.CASHFREE_PAYMENT_LINK_BASE || process.env.CASHFREE_PAYMENT_LINK_BASE || ''
+  );
+  const payAmountNumeric = !client.advancePaid ? fin.half : (fin.balanceDue || fin.half);
+  const payAmountLabel = formatMoney(payAmountNumeric, client.currency);
+  const upiId = String(state.settings?.upiId || env?.DEFAULT_UPI_ID || '').trim();
+  const upiDeepLink = client.currency === 'INR' && upiId
+    ? buildUpiDeepLink({
+        upiId,
+        agencyName: agency,
+        amount: payAmountNumeric,
+        note: `${client.planName || 'Content Studio'} ${!client.advancePaid ? '50% Advance' : 'Final 50%'}`
+      })
+    : '';
+  // If we already have a verified checkout URL (Cashfree /links/..., Stripe, Wise), open it directly;
+  // otherwise route via live on-demand /portal/:token/pay which mints a fresh Cashfree Checkout link!
+  const effectivePayHref = directSavedUrl || `/portal/${encodeURIComponent(client.portalToken)}/pay`;
+  const openInNewTab = Boolean(directSavedUrl);
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -145,10 +165,11 @@ function renderPortalHtml({ client, state, env = {}, message = '', error = '' })
 
       ${!isUnlocked ? `
         <div class="btn-row">
-          ${payUrl ? `<a class="btn btn-gold" href="${escapeHtml(payUrl)}" target="_blank" rel="noopener noreferrer">💳 ${!client.advancePaid ? `Pay 50% Advance (${escapeHtml(payAmountLabel)})` : `Pay Final 50% (${escapeHtml(payAmountLabel)}) & Unlock 100%`}</a>` : ''}
+          <a class="btn btn-gold" href="${escapeHtml(effectivePayHref)}"${openInNewTab ? ' target="_blank" rel="noopener noreferrer"' : ''}>💳 ${!client.advancePaid ? `Pay 50% Advance (${escapeHtml(payAmountLabel)})` : `Pay Final 50% (${escapeHtml(payAmountLabel)}) & Unlock 100%`}</a>
+          ${fallbackCfUrl && fallbackCfUrl !== directSavedUrl ? `<a class="btn btn-outline" href="${escapeHtml(fallbackCfUrl)}" target="_blank" rel="noopener noreferrer">🔗 Cashfree Quick Pay Form</a>` : ''}
           ${pkg ? `<a class="btn btn-outline" href="/portal/${escapeHtml(client.portalToken)}/copy-view">📋 1-Click Copy Preview</a>` : ''}
           <a class="btn btn-outline" href="/portal/${escapeHtml(client.portalToken)}/preview.pdf">📄 2-Page Preview PDF</a>
-          ${client.currency === 'INR' ? `<span class="badge gold">India UPI ID: ${escapeHtml(state.settings?.upiId || 'contentstudio@upi')}</span>` : ''}
+          ${client.currency === 'INR' && upiId ? `<span class="badge gold">India UPI ID: ${escapeHtml(upiId)}</span>` : ''}
         </div>
       ` : `
         <div class="btn-row">
@@ -161,6 +182,21 @@ function renderPortalHtml({ client, state, env = {}, message = '', error = '' })
 
     ${message ? `<div class="alert ok">${escapeHtml(message)}</div>` : ''}
     ${error ? `<div class="alert err">${escapeHtml(error)}</div>` : ''}
+
+    ${!isUnlocked && showUpiFallback && client.currency === 'INR' && upiId ? `
+      <section class="card card-gold" id="upi-instant-pay">
+        <h3>⚡ Instant UPI Payment (${escapeHtml(payAmountLabel)})</h3>
+        <p class="muted">Complete your ${!client.advancePaid ? '50% Advance' : 'Final 50% Balance'} directly via GPay, PhonePe, Paytm, or any UPI app:</p>
+        <div class="copy-box">
+          <strong>UPI ID:</strong> <code id="portal-upi-id">${escapeHtml(upiId)}</code> &nbsp;·&nbsp;
+          <strong>Amount:</strong> ${escapeHtml(payAmountLabel)}
+        </div>
+        <div class="btn-row">
+          <a class="btn btn-gold" href="${escapeHtml(upiDeepLink)}">📱 Open UPI App &amp; Pay ${escapeHtml(payAmountLabel)}</a>
+          <button type="button" class="btn btn-outline" onclick="navigator.clipboard&&navigator.clipboard.writeText('${escapeHtml(upiId)}').then(()=>{this.textContent='✓ UPI ID Copied';})">📋 Copy UPI ID</button>
+        </div>
+      </section>
+    ` : ''}
 
     ${!isUnlocked ? `
       <section class="card card-gold">
@@ -225,8 +261,60 @@ export function createPortalRouter({ store, env, fetchFn = globalThis.fetch }) {
     }
     const msg = String(req.query?.msg || '').trim();
     const err = String(req.query?.err || '').trim();
+    const showUpiFallback = String(req.query?.pay || '').toLowerCase() === 'upi';
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    return res.status(200).send(renderPortalHtml({ client, state, env, message: msg, error: err }));
+    return res.status(200).send(renderPortalHtml({ client, state, env, message: msg, error: err, showUpiFallback }));
+  });
+
+  // On-demand Cashfree Checkout Redirect: mints a fresh customer Cashfree Payment Link if missing/invalid,
+  // and NEVER dumps the buyer on merchant.cashfree.com or a webhook URL!
+  router.get('/:token/pay', async (req, res) => {
+    const state = store.getState();
+    const client = findClientByToken(state, req.params.token);
+    if (!client) {
+      return res.status(404).send('<h1>Portal link not found</h1><p>Please check your delivery link or contact Content Studio.</p>');
+    }
+    if (client.finalPaid) {
+      return res.redirect(`/portal/${encodeURIComponent(client.portalToken)}?msg=${encodeURIComponent('This order is already 100% paid and unlocked!')}`);
+    }
+
+    const stage = !client.advancePaid ? 'advance' : 'final';
+    const existingValid = sanitizeCheckoutPaymentUrl(stage === 'advance' ? client.advancePaymentUrl : client.finalPaymentUrl);
+    if (existingValid && String(req.query?.refresh || '') !== '1') {
+      return res.redirect(302, existingValid);
+    }
+
+    const plan = findPlanOrFocus(state.plans, client.planId, client.currency);
+    const appBase = String(env?.APP_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    const portalUrl = `${appBase}/portal/${encodeURIComponent(client.portalToken)}`;
+
+    const linkRes = await createCashfreePaymentLink({
+      client,
+      plan,
+      stage,
+      settings: state.settings,
+      env,
+      portalUrl,
+      fetchFn
+    });
+
+    const checkoutUrl = sanitizeCheckoutPaymentUrl(linkRes?.shortUrl);
+    if (checkoutUrl) {
+      store.update((s) => {
+        const target = findClientByToken(s, req.params.token);
+        if (!target) return;
+        if (stage === 'advance') target.advancePaymentUrl = checkoutUrl;
+        else target.finalPaymentUrl = checkoutUrl;
+        if (linkRes?.paymentLinkId) target.paymentLinkId = linkRes.paymentLinkId;
+        target.updatedAt = new Date().toISOString();
+      });
+      return res.redirect(302, checkoutUrl);
+    }
+
+    const reason = linkRes?.fallbackReason || linkRes?.note || 'Online Cashfree checkout is temporarily unavailable — please pay using Instant UPI below.';
+    return res.redirect(
+      `/portal/${encodeURIComponent(client.portalToken)}?pay=upi&err=${encodeURIComponent(reason)}`
+    );
   });
 
   // Client updates their brand/product description -> Agent #7 immediately refreshes their Demo Preview!

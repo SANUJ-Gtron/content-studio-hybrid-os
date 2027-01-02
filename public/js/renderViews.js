@@ -2351,7 +2351,7 @@ export function renderAppTab(state, ui) {
                   </div>
                   <div class="field"><label for="api-cf-ver">CASHFREE_API_VERSION</label><input class="input mono" id="api-cf-ver" name="CASHFREE_API_VERSION" value="${escapeHtml(keys.CASHFREE_API_VERSION || srv.cashfree?.apiVersion || '2026-01-01')}" placeholder="2026-01-01" /></div>
                 </div>
-                <div class="field"><label for="api-cf-fallback">Cashfree Fallback Payment Link</label><input class="input mono" id="api-cf-fallback" name="CASHFREE_PAYMENT_LINK_BASE" type="url" value="${escapeHtml(keys.CASHFREE_PAYMENT_LINK_BASE || s.cashfreeLinkBase || '')}" placeholder="https://payments.cashfree.com/forms/..." /></div>
+                <div class="field"><label for="api-cf-fallback">Cashfree Fallback Payment Form URL (Optional — leave blank for live API links)</label><input class="input mono" id="api-cf-fallback" name="CASHFREE_PAYMENT_LINK_BASE" type="url" value="${escapeHtml(keys.CASHFREE_PAYMENT_LINK_BASE || s.cashfreeLinkBase || '')}" placeholder="https://payments.cashfree.com/forms/... (never merchant.cashfree.com or /webhook)" /></div>
                 <div class="form-grid">
                   <div class="field"><label for="api-stripe-link">STRIPE_PAYMENT_LINK_URL</label><input class="input mono" id="api-stripe-link" name="STRIPE_PAYMENT_LINK_URL" type="url" value="${escapeHtml(keys.STRIPE_PAYMENT_LINK_URL || s.stripeLinkBase || '')}" placeholder="https://buy.stripe.com/..." /></div>
                   <div class="field"><label for="api-wise-link">WISE_PAYMENT_LINK_URL</label><input class="input mono" id="api-wise-link" name="WISE_PAYMENT_LINK_URL" type="url" value="${escapeHtml(keys.WISE_PAYMENT_LINK_URL || s.wiseLinkBase || '')}" placeholder="https://wise.com/pay/..." /></div>
@@ -2407,7 +2407,7 @@ export function renderAppTab(state, ui) {
         <form id="form-settings" class="form-grid form-grid-3 mt-sm" novalidate>
           <div class="field"><label for="set-agency">Agency Name</label><input class="input" id="set-agency" name="agencyName" value="${escapeHtml(s.agencyName || 'Content Studio')}" required /></div>
           <div class="field"><label for="set-upi">India UPI ID</label><input class="input" id="set-upi" name="upiId" value="${escapeHtml(s.upiId || 'contentstudio@upi')}" required /></div>
-          <div class="field"><label for="set-cf-fallback">Cashfree Fallback Payment Link</label><input class="input mono" id="set-cf-fallback" name="cashfreeLinkBase" type="url" value="${escapeHtml(s.cashfreeLinkBase || '')}" placeholder="https://payments.cashfree.com/forms/..." /></div>
+          <div class="field"><label for="set-cf-fallback">Cashfree Fallback Payment Form URL (Optional)</label><input class="input mono" id="set-cf-fallback" name="cashfreeLinkBase" type="url" value="${escapeHtml(s.cashfreeLinkBase || '')}" placeholder="https://payments.cashfree.com/forms/..." /></div>
           <div class="field">
             <label for="set-cf-env">Cashfree Mode</label>
             <select class="select" id="set-cf-env" name="cashfreeEnv">

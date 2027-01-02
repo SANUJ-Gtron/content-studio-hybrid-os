@@ -33,6 +33,7 @@ import {
   runParallelHunt
 } from '../services/agentsEngine.js';
 import { diagnoseLeadPainPoints, runLiveLeadHunt } from '../services/leadHunter.js';
+import { isValidCheckoutPaymentUrl } from '../services/cashfreeService.js';
 import {
   buildClientPortalUrl,
   ensureClientPortalFields,
@@ -300,6 +301,12 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
       }
       if (typeof body[key] === 'string') {
         const cleanVal = body[key].trim();
+        if (key === 'CASHFREE_PAYMENT_LINK_BASE' && cleanVal.length > 0 && !isValidCheckoutPaymentUrl(cleanVal)) {
+          return res.status(400).json({
+            ok: false,
+            error: 'Invalid Cashfree Fallback Link: do NOT paste merchant.cashfree.com or /webhook/cashfree here. Leave blank for automatic Cashfree API links, or paste a customer payment form URL (https://payments.cashfree.com/forms/...).'
+          });
+        }
         if (cleanVal.length > 0) {
           if (key === 'CASHFREE_ENV') {
             env[key] = cleanVal.toUpperCase() === 'PRODUCTION' ? 'PRODUCTION' : 'SANDBOX';
@@ -346,6 +353,12 @@ export function createApiRouter({ store, env, fetchFn = globalThis.fetch }) {
   // Update agency settings, Dual-Market Scheduler & Global Mode (Live vs Try/Demo)
   router.put('/settings', (req, res) => {
     const body = req.body || {};
+    if (typeof body.cashfreeLinkBase === 'string' && body.cashfreeLinkBase.trim().length > 0 && !isValidCheckoutPaymentUrl(body.cashfreeLinkBase)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Invalid Cashfree Fallback Link: do NOT paste merchant.cashfree.com or /webhook/cashfree here. Leave blank for automatic Cashfree API links, or paste a customer payment form URL (https://payments.cashfree.com/forms/...).'
+      });
+    }
     const state = store.update((s) => {
       if (typeof body.agencyName === 'string' && body.agencyName.trim()) {
         s.settings.agencyName = body.agencyName.trim().slice(0, 80);
