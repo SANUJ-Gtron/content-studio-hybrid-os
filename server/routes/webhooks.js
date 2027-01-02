@@ -1,3 +1,4 @@
+import Crypto from 'node:crypto';
 import express from 'express';
 import {
   getClientIp,
@@ -167,8 +168,82 @@ export function processRazorpayWebhook(state, payload = {}, meta = {}) {
   return { ok: true, event, stage, client: result.client, deduplicated: result.deduplicated };
 }
 
+function verifyCashfreeSignature(rawBody, signature, timestamp, secretKey) {
+  if (!signature || !timestamp || !secretKey) return false;
+  const expected = Crypto
+    .createHmac('sha256', secretKey)
+    .update(`${timestamp}${rawBody}`)
+    .digest('base64');
+  return timingSafeEqualStr(expected, signature);
+}
+
+export function processCashfreeWebhook(state, payload = {}, meta = {}) {
+  const event = String(payload.type || payload.event || '').toUpperCase();
+  const data = payload.data || payload;
+
+  // Cashfree Dashboard "Test" button ping -> return 200 OK immediately
+  if (!event || event.includes('TEST') || data?.test_object) {
+    return { ok: true, ignored: true, event: event || 'WEBHOOK_TEST', message: 'Cashfree webhook endpoint verified.' };
+  }
+
+  const paymentStatus = String(data?.payment?.payment_status || data?.link_status || '').toUpperCase();
+  const isPaidEvent =
+    event === 'PAYMENT_SUCCESS_WEBHOOK' ||
+    (event === 'PAYMENT_LINK_EVENT' && paymentStatus === 'PAID');
+
+  if (!isPaidEvent) {
+    return { ok: true, ignored: true, event, message: `Ignored non-settlement Cashfree event: ${event}` };
+  }
+
+  const order = data.order || {};
+  const customer = data.customer_details || data.customer || {};
+  const tags = order.order_tags || data.link_notes || payload.notes || {};
+
+  const handle = String(tags.handle || customer.customer_phone || customer.customer_email || payload.handle || '').trim();
+  const email = String(tags.email || customer.customer_email || payload.email || '').trim();
+  const name = String(tags.clientName || customer.customer_name || payload.name || 'Paid Client').trim();
+  const stage = String(tags.paymentStage || payload.paymentStage || 'advance').toLowerCase(); // 'advance' | 'final' | 'full'
+  const planId = tags.planId || payload.planId;
+  const paymentLinkId = String(order.order_id || data.link_id || data?.payment?.cf_payment_id || `cf_${Date.now()}`);
+  const market = String(tags.market || payload.market || 'IN').toUpperCase();
+
+  if (!handle) {
+    return { ok: false, status: 400, error: 'Missing client handle/phone/email in Cashfree webhook payload.' };
+  }
+
+  const advancePaid = stage === 'advance' || stage === 'full';
+  const finalPaid = stage === 'final' || stage === 'full';
+
+  const result = recordDealWon(state, {
+    name,
+    handle,
+    email,
+    market,
+    planId,
+    advancePaid,
+    finalPaid,
+    paymentLinkId
+  });
+
+  if (!result.ok) return result;
+
+  const nowIso = new Date().toISOString();
+  state.webhookEvents.unshift({
+    id: `wh-cf-${Date.now()}`,
+    at: nowIso,
+    channel: 'Cashfree Payment Sync',
+    status: 'PAID_SYNCED',
+    ip: meta.ip || 'internal',
+    isDemo: Boolean(meta.isDemo),
+    summary: `${event}: ${result.client.name} (${result.client.handle}) marked ${finalPaid ? 'Final' : '50% Advance'} Paid.`
+  });
+  state.webhookEvents = state.webhookEvents.slice(0, 60);
+
+  return { ok: true, event, stage, client: result.client, deduplicated: result.deduplicated };
+}
+
 /**
- * Normalizes both official Meta Instagram Graph webhook envelopes and simplified test payloads.
+- Normalizes both official Meta Instagram Graph webhook envelopes and simplified test payloads.
  */
 function normalizeInstagramPayload(payload = {}) {
   const changeVal = payload?.entry?.[0]?.changes?.[0]?.value;
@@ -237,7 +312,7 @@ export function processInstagramCommentWebhook(state, payload = {}, meta = {}) {
 }
 
 /**
- * Normalizes both official Meta WhatsApp Business Cloud API webhook envelopes and simplified test payloads.
+- Normalizes both official Meta WhatsApp Business Cloud API webhook envelopes and simplified test payloads.
  */
 function normalizeWhatsAppPayload(payload = {}) {
   const value = payload?.entry?.[0]?.changes?.[0]?.value;
@@ -341,6 +416,57 @@ export function createWebhookRouter({ store, env, fetchFn = globalThis.fetch }) 
     }
     const state = store.getState();
     const result = processRazorpayWebhook(state, req.body, { ip: getClientIp(req) });
+    if (!result.ok || result.ignored) {
+      store.update(() => {});
+      return res.status(result.ok ? 200 : result.status || 400).json(result);
+    }
+
+    let automation = null;
+    try {
+      if (result.stage === 'final' || result.stage === 'full') {
+        automation = await triggerFinalPaidHandoverFlow({
+          state,
+          client: result.client,
+          sendNotification: true,
+          env,
+          fetchFn
+        });
+      } else {
+        automation = await triggerAdvancePaidDemoFlow({
+          state,
+          client: result.client,
+          sendNotification: true,
+          env,
+          fetchFn
+        });
+      }
+    } catch {
+      // Never lose the paid sync even if outbound notification fails
+    }
+
+    store.update(() => {});
+    return res.status(200).json({
+      ...result,
+      portalUrl: automation?.portalUrl || '',
+      finalPaymentUrl: automation?.finalPaymentLink?.shortUrl || result.client?.finalPaymentUrl || '',
+      automationStage: result.client?.fulfillmentStage || ''
+    });
+  });
+
+  // 2B. Cashfree Payment Gateway & Payment Links Webhook
+  router.post('/cashfree', async (req, res) => {
+    const cfSecret = env.CASHFREE_SECRET_KEY || process.env.CASHFREE_SECRET_KEY || '';
+    if (cfSecret) {
+      const sig = req.get('x-webhook-signature') || '';
+      const ts = req.get('x-webhook-timestamp') || '';
+      const raw = req.rawBody || JSON.stringify(req.body || {});
+      if (!verifyCashfreeSignature(raw, sig, ts, cfSecret)) {
+        return res.status(401).json({ ok: false, error: 'Invalid Cashfree webhook signature.' });
+      }
+    }
+
+    const state = store.getState();
+    const result = processCashfreeWebhook(state, req.body, { ip: getClientIp(req) });
     if (!result.ok || result.ignored) {
       store.update(() => {});
       return res.status(result.ok ? 200 : result.status || 400).json(result);
@@ -511,4 +637,3 @@ export function createWebhookRouter({ store, env, fetchFn = globalThis.fetch }) 
 
   return router;
 }
-
